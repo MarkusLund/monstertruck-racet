@@ -73,24 +73,27 @@ function fmtTime(t) {
 // ?ai=N og ?lvl=N setter AI-valget fra adressen (standard: 1 motstander på nivå Middels).
 const aiParam = (key, max, fallback) => { const v = Number(params.get(key)); return params.has(key) && Number.isInteger(v) ? clamp(v, 0, max) : fallback; };
 const host = {
-  localCount: 2, peers: new Map(), slots: [], info: null, evBuf: [], step: 0,
+  off: new Set(), peers: new Map(), slots: [], info: null, evBuf: [], step: 0,
   ai: aiParam('ai', MAX_PLAYERS - 1, 1), lvl: aiParam('lvl', LEVELS.length - 1, 1), ais: [],
 };
 
-// Er alle fire kontrollerne (Joy-Con) koblet til, blir tastaturet spiller 5 og kontrollerne tar plass 1–4.
-const keyboardSeatFree = () => host.localCount === 2 && input.pads.every(Boolean);
+// Er alle fire kontrollerne (f.eks. Joy-Con) koblet til, blir tastaturet en egen spiller 5 og kontrollerne tar plass 1–4.
+const keyboardSeatFree = () => input.pads.every(Boolean);
+const seatKey = (s) => (s.kind === 'local' ? `l${s.k}` : `p${s.id}`);
+
+// Alle som kan være med i løpet, i plassrekkefølge: spiller 1–2 (tastatur og/eller kontroller 1–2), kontroller 3–4,
+// tastaturet som spiller 5 og fjernspillere. Spillere som er tatt ut i menyen ligger i host.off (nøkkel fra seatKey).
+function seats() {
+  const list = [{ kind: 'local', k: 0 }, { kind: 'local', k: 1 }];
+  for (let k = 2; k < PAD_SLOTS; k++) if (input.pads[k]) list.push({ kind: 'local', k });
+  if (keyboardSeatFree()) list.push({ kind: 'local', k: KEYBOARD_SEAT });
+  for (const p of host.peers.values()) if (!p.watch) list.push({ kind: 'peer', id: p.id });
+  return list;
+}
+const players = () => seats().filter((s) => !host.off.has(seatKey(s))).slice(0, MAX_PLAYERS);
 
 function lobbySlots() {
-  const slots = [];
-  // Spiller 1–2 følger P-valget (tastatur eller kontroller). Spiller 3–4 er kun kontrollere: én kontroller per spiller.
-  for (let k = 0; k < host.localCount; k++) slots.push({ kind: 'local', k });
-  for (let k = 2; k < PAD_SLOTS; k++) if (input.pads[k]) slots.push({ kind: 'local', k });
-  if (keyboardSeatFree()) slots.push({ kind: 'local', k: KEYBOARD_SEAT });
-  for (const p of host.peers.values()) {
-    if (slots.length >= MAX_PLAYERS) break;
-    if (p.watch) continue;
-    slots.push({ kind: 'peer', id: p.id });
-  }
+  const slots = players();
   // AI-motstandere fyller opp ledige plasser etter lokale og online spillere.
   const bots = Math.min(host.ai, MAX_PLAYERS - slots.length);
   for (let k = 0; k < bots; k++) slots.push({ kind: 'ai', k });
@@ -99,10 +102,22 @@ function lobbySlots() {
 
 const countAi = (slots) => slots.filter((s) => s.kind === 'ai').length;
 
-// Endrer AI-valget (antall og nivå) i menyen og forteller klientene om det.
+// AI-valget er antallet boter som faktisk er med. Tar en spiller en plass, forsvinner en bot for godt, så en plass
+// som blir ledig igjen (spilleren tas ut eller kobler fra) står ledig i stedet for at en bot fyller den.
+function fitAi() { host.ai = Math.min(host.ai, MAX_PLAYERS - players().length); }
+
+// Endrer AI-valget (antall og nivå) i menyen og forteller klientene om det. Antallet går rundt innenfor de ledige plassene.
 function setAi(n, lvl) {
-  host.ai = ((Math.round(n) % MAX_PLAYERS) + MAX_PLAYERS) % MAX_PLAYERS;
+  const choices = MAX_PLAYERS - players().length + 1;
+  host.ai = ((Math.round(n) % choices) + choices) % choices;
   host.lvl = ((Math.round(lvl) % LEVELS.length) + LEVELS.length) % LEVELS.length;
+  sendLobby();
+}
+
+// Tar en spiller ut av eller med i neste løp (klikk i lobbyen eller P).
+function toggleSeat(key) {
+  if (!host.off.delete(key)) host.off.add(key);
+  fitAi();
   sendLobby();
 }
 
@@ -116,7 +131,11 @@ function sendLobby() {
 }
 
 function startRace() {
-  host.slots = lobbySlots();
+  const planned = lobbySlots();
+  if (!planned.length) return;
+  host.slots = planned;
+  // Tastaturplassen ligger fast gjennom løpet, selv om en kontroller faller ut.
+  input.keyboardSeat = keyboardSeatFree();
   game.start(host.slots.length);
   host.evBuf = [];
   host.ais = host.slots.map((s, i) => (s.kind === 'ai' ? createAI(game.seed, i, host.lvl) : null));
@@ -136,7 +155,7 @@ function goMenu() {
 function hostMessage(m) {
   if (m.t === 'peer') {
     if (m.open) host.peers.set(m.id, { id: m.id, input: IDLE });
-    else host.peers.delete(m.id);
+    else { host.peers.delete(m.id); host.off.delete(`p${m.id}`); }
     if (game.state === 'menu') sendLobby();
     else if (m.open) net.send({ t: 'lobby', to: m.id, you: -1, n: game.trucks.length, state: game.state, ai: countAi(host.slots), lvl: host.lvl });
   } else if (m.t === 'watch') {
@@ -227,11 +246,11 @@ let lastInputs = [IDLE, IDLE];
 function simStep() {
   input.poll();
   if (input.pressed.size || input.padEdges.size) sound.unlock();
-  // Under et løp ligger tastaturplassen fast, selv om en kontroller faller ut.
-  input.keyboardSeat = game.state === 'menu' || !host.slots.length ? keyboardSeatFree() : host.slots.some((s) => s.kind === 'local' && s.k === KEYBOARD_SEAT);
 
   if (game.state === 'menu') {
-    if (input.pressed.has('KeyP')) { host.localCount = host.localCount === 2 ? 1 : 2; sendLobby(); }
+    // P tar tastaturets andre spiller ut eller med: spiller 2, eller spiller 5 når tastaturet har egen plass.
+    if (input.pressed.has('KeyP')) toggleSeat(keyboardSeatFree() ? `l${KEYBOARD_SEAT}` : 'l1');
+    fitAi(); // en kontroller eller fjernspiller kan ha tatt en plass
     const nav = input.menuNav();
     const dn = (input.pressed.has('KeyN') ? 1 : 0) + nav.dy, dl = (input.pressed.has('KeyV') ? 1 : 0) + nav.dx;
     if (dn || dl) setAi(host.ai + dn, host.lvl + dl);
@@ -403,10 +422,13 @@ function updateHud(views = currentViews()) {
       ps.classList.toggle('on', !!pad);
       if (i >= 2) ps.classList.toggle('hidden', !pad);
     }
-    $('ctl-p2').classList.toggle('off', host.localCount < 2);
-    $('ctl-kb').classList.toggle('hidden', !keyboardSeatFree());
-    $('ctl-p1').classList.toggle('hidden', keyboardSeatFree());
-    $('ctl-p2').classList.toggle('hidden', keyboardSeatFree());
+    const kb = keyboardSeatFree();
+    $('ctl-p1').classList.toggle('off', host.off.has('l0'));
+    $('ctl-p2').classList.toggle('off', host.off.has('l1'));
+    $('ctl-kb').classList.toggle('off', host.off.has(`l${KEYBOARD_SEAT}`));
+    $('ctl-p1').classList.toggle('hidden', kb);
+    $('ctl-p2').classList.toggle('hidden', kb);
+    $('ctl-kb').classList.toggle('hidden', !kb);
     setText($('ai-count'), `AI-motstandere: ${countAi(lobbySlots())}`);
     setText($('ai-level'), `Vanskelighet: ${LEVEL_LABELS[host.lvl]}`);
     renderLobby();
@@ -476,26 +498,42 @@ function updateHud(views = currentViews()) {
 let lobbyKey = '';
 function renderLobby() {
   const slots = lobbySlots();
-  const local = (k) => (k === KEYBOARD_SEAT ? 'Host · tastatur (piltaster, S, mellomrom)' : k === 0 ? 'Host · S 1 2 3 / kontroller 1' : k === 1 ? 'Host · piltaster / kontroller 2' : `Host · kontroller ${k + 1}`);
+  // Når tastaturet er spiller 5, styres spiller 1–2 bare med kontroller.
+  const kb = keyboardSeatFree();
+  const label = (s) => (s.kind === 'peer' ? `Fjernspiller #${s.id}`
+    : s.k === KEYBOARD_SEAT ? 'Host · tastatur (piltaster, S, mellomrom)'
+    : s.k === 0 && !kb ? 'Host · S 1 2 3 / kontroller 1'
+    : s.k === 1 && !kb ? 'Host · piltaster / kontroller 2'
+    : `Host · kontroller ${s.k + 1}`);
   const cells = Array.from({ length: MAX_PLAYERS }, (_, i) => {
     const s = slots[i];
-    if (!s) return `<div class="slot empty c${i}"><b>Spiller ${i + 1}</b><span>Ledig</span></div>`;
-    if (s.kind === 'ai') return `<div class="slot c${i}"><b>Bot ${s.k + 1} (${COLOR_NAMES[i]})</b><span>Datastyrt · ${LEVEL_LABELS[host.lvl]}</span></div>`;
-    const label = s.kind === 'local' ? local(s.k) : `Fjernspiller #${s.id}`;
-    return `<div class="slot c${i}"><b>Spiller ${i + 1} (${COLOR_NAMES[i]})</b><span>${label}</span></div>`;
+    if (!s) return `<div class="slot empty c${i}" data-act="bot" title="Klikk for å legge til en bot"><b>Spiller ${i + 1}</b><span>Ledig · klikk for bot</span></div>`;
+    if (s.kind === 'ai') return `<div class="slot c${i}" data-act="unbot" title="Klikk for å fjerne boten"><b>Bot ${s.k + 1} (${COLOR_NAMES[i]})</b><span>Datastyrt · ${LEVEL_LABELS[host.lvl]}</span></div>`;
+    return `<div class="slot c${i}" data-act="seat" data-key="${seatKey(s)}" title="Klikk for å ta spilleren ut"><b>Spiller ${i + 1} (${COLOR_NAMES[i]})</b><span>${label(s)}</span></div>`;
   }).join('');
+  // Spillere som er tatt ut, står i en egen rad så de kan tas med igjen.
+  const offCells = seats().filter((s) => host.off.has(seatKey(s))).map((s) =>
+    `<div class="slot off" data-act="seat" data-key="${seatKey(s)}" title="Klikk for å ta spilleren med"><b>Ute</b><span>${label(s)}</span></div>`).join('');
   const urls = host.info
     ? [...host.info.lan, host.info.public].filter(Boolean).map((u) => `<b>${esc(u)}</b>`).join(' &nbsp;·&nbsp; ')
     : '';
   const join = !online ? '' : urls
     ? `Andre blir med ved å åpne: ${urls}`
     : 'Henter adresser …';
-  const key = cells + join;
+  const key = cells + offCells + join;
   if (key === lobbyKey) return;
   lobbyKey = key;
-  $('lobby').innerHTML = `<div class="slots">${cells}</div><div class="joinurls">${join}</div>`;
+  $('lobby').innerHTML = `<div class="slots">${cells}</div>${offCells ? `<div class="slots">${offCells}</div>` : ''}<div class="joinurls">${join}</div>`;
   $('joininfo').innerHTML = urls ? `Bli med: ${urls}` : '';
 }
+
+// Klikk på en plass i lobbyen: ta spilleren ut/med, eller legg til/fjern en bot.
+$('lobby').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || game.state !== 'menu') return;
+  if (el.dataset.act === 'seat') toggleSeat(el.dataset.key);
+  else setAi(countAi(lobbySlots()) + (el.dataset.act === 'bot' ? 1 : -1), host.lvl);
+});
 
 function renderClientPanel() {
   const msgs = {

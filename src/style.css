@@ -60,8 +60,13 @@ kbd { display: inline-block; min-width: 30px; padding: 3px 8px; border-radius: 6
 /* Lobby: hvem som er med, og hvordan andre blir med. */
 .lobby { margin: 14px auto 0; display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .slots { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-.slot { min-width: 150px; padding: 8px 12px; border-radius: 10px; background: #131722; border-left: 6px solid var(--c); text-align: left; }
+.slot { min-width: 150px; padding: 8px 12px; border-radius: 10px; background: #131722; border-left: 6px solid var(--c); text-align: left;
+  cursor: pointer; user-select: none; -webkit-user-select: none; }
+.slot:hover { filter: brightness(1.35); }
 .slot.empty { opacity: .4; border-left-color: #555; }
+/* Spillere som er tatt ut av neste løp (klikk for å ta dem med igjen). */
+.slot.off { opacity: .45; border-left: 6px dashed #888; }
+.slot.off b { color: #aaa; }
 .slot b { display: block; font-size: 15px; color: var(--c); text-transform: uppercase; }
 .slot span { font-size: 12px; opacity: .8; }
 .joinurls { font-size: 15px; line-height: 1.6; }
