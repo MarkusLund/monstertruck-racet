@@ -24,9 +24,9 @@
       <div id="menu" class="overlay">
         <div class="panel">
           <h1>MONSTERTRUCK<span>-RACET</span></h1>
-          <p class="tagline">Kjør tre runder, og først i mål vinner. Opptil 4 spillere.</p>
+          <p class="tagline">Kjør tre runder, og først i mål vinner. Opptil 5 spillere.</p>
           <div class="controls">
-            <div class="ctl p1">
+            <div class="ctl p1" id="ctl-p1">
               <h2>Spiller 1</h2>
               <div class="pad-status" id="pad-status-0"></div>
               <table>
@@ -49,13 +49,24 @@
               </table>
             </div>
           </div>
+          <div class="controls">
+            <div class="ctl p5 hidden" id="ctl-kb">
+              <h2>Tastaturet (spiller 5)</h2>
+              <table>
+                <tr><td>Gass</td><td><kbd>S</kbd> <kbd>↑</kbd></td></tr>
+                <tr><td>Rygg / brems</td><td><kbd>↓</kbd></td></tr>
+                <tr><td>Hopp</td><td><kbd>Mellomrom</kbd> <kbd>A</kbd></td></tr>
+                <tr><td>Sving</td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
+              </table>
+            </div>
+          </div>
           <div class="extrapads">
             <div class="pad-status" id="pad-status-2"></div>
             <div class="pad-status" id="pad-status-3"></div>
           </div>
           <div class="lobby" id="lobby"></div>
           <p class="aiopts"><b id="ai-count"></b> <kbd>N</kbd> / <kbd>↑</kbd><kbd>↓</kbd> &nbsp;·&nbsp; <b id="ai-level"></b> <kbd>V</kbd> / <kbd>←</kbd><kbd>→</kbd></p>
-          <p class="tips">Spiller 3 og 4 kobler til kontroller (DualSense eller Switch 2) og blir med automatisk. <kbd>P</kbd> slår spiller 2 av og på · <kbd>M</kbd> slår musikken av og på.<br />
+          <p class="tips">Spiller 3 og 4 kobler til kontroller (DualSense eller Switch 2) og blir med automatisk. Med fire kontrollere blir tastaturet spiller 5. <kbd>P</kbd> slår spiller 2 av og på · <kbd>M</kbd> slår musikken av og på.<br />
             Kjør gjennom <b>?</b>-boksene for power-ups, tett bak andre for slipstream, og ta rampene for å hoppe.</p>
           <p class="start blink">Trykk <kbd>Enter</kbd> / <kbd>Mellomrom</kbd> eller <kbd>✕</kbd> / <kbd>Options</kbd> for å starte</p>
         </div>

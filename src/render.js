@@ -13,12 +13,17 @@ export const PLAYER_COLORS = [
   { body: 0x2f7fe8, dark: 0x1a4fa8 },
   { body: 0x2fb84a, dark: 0x1b7a2e },
   { body: 0xf2b21a, dark: 0xb07a00 },
+  { body: 0xa35ae0, dark: 0x6a2fa8 },
 ];
 
-// Plassering av spillerskjermene (brøkdeler av lerretet). 1 = full skjerm, 2 = side ved side, 3–4 = rutenett.
+// Plassering av spillerskjermene (brøkdeler av lerretet). 1 = full skjerm, 2 = side ved side, 3–4 = rutenett 2×2, 5 = 3×2 med den sjette ruta tom.
 export function layoutViews(n) {
   if (n <= 1) return [{ x: 0, y: 0, w: 1, h: 1 }];
   if (n === 2) return [{ x: 0, y: 0, w: 0.5, h: 1 }, { x: 0.5, y: 0, w: 0.5, h: 1 }];
+  if (n >= 5) {
+    const t = 1 / 3;
+    return [0, 1, 2].map((c) => ({ x: c * t, y: 0, w: t, h: 0.5 })).concat([0, 1].map((c) => ({ x: c * t, y: 0.5, w: t, h: 0.5 })));
+  }
   return [{ x: 0, y: 0, w: 0.5, h: 0.5 }, { x: 0.5, y: 0, w: 0.5, h: 0.5 }, { x: 0, y: 0.5, w: 0.5, h: 0.5 }, { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }];
 }
 
@@ -291,13 +296,13 @@ export class Renderer {
     this.renderer.info.autoReset = false;
     this.scene.background = skyTexture();
     this.scene.fog = new THREE.Fog(FOG_COLOR, 420, 4300); // dis gjør fjellene i horisonten blålige
-    this.cameras = [0, 1, 2, 3].map(() => new THREE.PerspectiveCamera(60, 1, 0.8, 9000));
-    this.camAngle = [0, 0, 0, 0];
-    this.camY = [0, 0, 0, 0]; // glattet kamerahøyde (hopper ikke når den løftes over en fjellside)
-    this.camLook = [0, 0, 0, 0]; // glattet høyde på punktet kameraet ser mot
-    this.camRoll = [0, 0, 0, 0];
-    this.camSpeed = [0, 0, 0, 0]; // glattet fart (styrer hvor lavt og langt bak kameraet ligger)
-    this.camGround = [0, 0, 0, 0]; // glattet bakkehøyde under hver spiller (kameraet skal ikke riste over bulker)
+    this.cameras = [0, 1, 2, 3, 4].map(() => new THREE.PerspectiveCamera(60, 1, 0.8, 9000));
+    this.camAngle = [0, 0, 0, 0, 0];
+    this.camY = [0, 0, 0, 0, 0]; // glattet kamerahøyde (hopper ikke når den løftes over en fjellside)
+    this.camLook = [0, 0, 0, 0, 0]; // glattet høyde på punktet kameraet ser mot
+    this.camRoll = [0, 0, 0, 0, 0];
+    this.camSpeed = [0, 0, 0, 0, 0]; // glattet fart (styrer hvor lavt og langt bak kameraet ligger)
+    this.camGround = [0, 0, 0, 0, 0]; // glattet bakkehøyde under hver spiller (kameraet skal ikke riste over bulker)
     this.camReady = false;
     this.trucks = [];
     this.coinMeshes = [];
@@ -759,7 +764,7 @@ export class Renderer {
     renderer.info.reset(); // statistikken dekker bare de to spillerskjermene, ikke nedtellingen
     const rects = layoutViews(views.length);
     renderer.setScissorTest(false);
-    renderer.setClearColor(0x10131a); // ledige ruter (3 spillere i 2×2) skal være mørke
+    renderer.setClearColor(0x10131a); // ledige ruter (3 spillere i 2×2, 5 i 3×2) skal være mørke
     renderer.clear();
     renderer.setScissorTest(true);
     views.forEach((ti, k) => {

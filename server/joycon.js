@@ -17,7 +17,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 export function parsePacket(buf) {
   if (buf.length >= 28 && buf.toString('latin1', 0, 4) === 'S2B1') {
-    return { t: 'j', b: buf.readUInt32LE(8), lx: buf.readFloatLE(12), ly: buf.readFloatLE(16) };
+    return { t: 'j', b: buf.readUInt32LE(8), lx: buf.readFloatLE(12), ly: buf.readFloatLE(16), rx: buf.readFloatLE(20), ry: buf.readFloatLE(24) };
   }
   if (buf.length > 4 && buf.toString('latin1', 0, 4) === 'S2N1') return { t: 'n', n: buf.toString('utf8', 4) };
   return null;

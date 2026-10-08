@@ -17,8 +17,8 @@ export const ROCKET_HIT_HEIGHT = 1.2; // er trucken høyere oppe enn dette, flyr
 const BARRICADE_AHEAD = 60;
 const BARRICADE_LIFE = 14;
 export const BARRICADE_HALF_WIDTH = HALF_WIDTH + 0.4; // dekker hele asfalten: den som ligger foran må kjøre omveien i gresset
-export const MAX_PLAYERS = 4;
-const GRID = [{ lat: -3.5, back: 7 }, { lat: 3.5, back: 7 }, { lat: -3.5, back: 15 }, { lat: 3.5, back: 15 }]; // startoppstilling bak streken
+export const MAX_PLAYERS = 5;
+const GRID = [{ lat: -3.5, back: 7 }, { lat: 3.5, back: 7 }, { lat: -3.5, back: 15 }, { lat: 3.5, back: 15 }, { lat: -3.5, back: 23 }]; // startoppstilling bak streken
 
 const wrapDiff = (d, length) => d - Math.round(d / length) * length;
 
@@ -50,7 +50,7 @@ export class Game {
     this.newRace();
   }
 
-  // Antall trucker (2–4). Kalles før et løp starter.
+  // Antall trucker (1–5). Kalles før et løp starter.
   setPlayers(n) {
     n = Math.max(1, Math.min(MAX_PLAYERS, n));
     if (this.trucks.length === n) return;

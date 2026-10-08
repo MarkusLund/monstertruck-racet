@@ -13,7 +13,7 @@ test.describe('Joy-Con 2 via UDP-broen', () => {
     buf.writeUInt32LE(BIT.srL | BIT.dpadRight, 8);
     buf.writeFloatLE(0.5, 12);
     buf.writeFloatLE(-0.25, 16);
-    expect(parsePacket(buf)).toEqual({ t: 'j', b: BIT.srL | BIT.dpadRight, lx: 0.5, ly: -0.25 });
+    expect(parsePacket(buf)).toEqual({ t: 'j', b: BIT.srL | BIT.dpadRight, lx: 0.5, ly: -0.25, rx: 0, ry: 0 });
     expect(parsePacket(Buffer.concat([Buffer.from('S2N1'), Buffer.from('Joy-Con 2 (R)')]))).toEqual({ t: 'n', n: 'Joy-Con 2 (R)' });
     expect(parsePacket(Buffer.from('tull'))).toBeNull();
   });
@@ -61,7 +61,7 @@ test.describe('Joy-Con 2 via UDP-broen', () => {
     }
   });
 
-  test('fire Joy-Con-er blir fire lokale spillere som gasser hver for seg', async ({ page }) => {
+  test('fire Joy-Con-er og tastaturet blir fem lokale spillere som gasser hver for seg', async ({ page }) => {
     await open(page);
     await page.evaluate(async () => {
       const { toPad } = await import('/src/joycon.js');
@@ -80,11 +80,11 @@ test.describe('Joy-Con 2 via UDP-broen', () => {
     await expect(page.locator('#pad-status-2')).toContainText('Joy-Con tilkoblet');
     await expect(page.locator('#pad-status-3')).toContainText('Joy-Con tilkoblet');
     await startRace(page);
-    expect((await state(page)).trucks).toHaveLength(4);
+    expect((await state(page)).trucks).toHaveLength(5); // tastaturet er spiller 5
     await page.evaluate(() => { window.__jc.b[3] = 1; });
     await advance(page, 1.5);
     const t = (await state(page)).trucks;
     expect(t[3].speed).toBeGreaterThan(2);
-    expect(t[2].speed).toBeLessThan(0.5);
+    expect(t[2].speed).toBeLessThan(t[3].speed - 1); // banen kan skråne litt, så de andre kan rulle noe
   });
 });

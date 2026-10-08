@@ -1,5 +1,5 @@
 import { Game, DT, LAPS, MAX_PLAYERS, BARRICADE_HALF_WIDTH } from './game.js';
-import { Input, PAD_SLOTS } from './input.js';
+import { Input, PAD_SLOTS, KEYBOARD_SEAT } from './input.js';
 import { JoyconBridge } from './joycon.js';
 import { rumbleFor } from './rumble.js';
 import { Renderer, layoutViews } from './render.js';
@@ -48,8 +48,8 @@ function playerId() {
   } catch { return fresh(); }
 }
 
-const COLORS = ['#ff6a50', '#5aa2ff', '#4fd36a', '#ffc83a'];
-const COLOR_NAMES = ['rød', 'blå', 'grønn', 'gul'];
+const COLORS = ['#ff6a50', '#5aa2ff', '#4fd36a', '#ffc83a', '#b678ff'];
+const COLOR_NAMES = ['rød', 'blå', 'grønn', 'gul', 'lilla'];
 const IDLE = { throttle: 0, steer: 0, brake: 0, jump: false };
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -77,11 +77,15 @@ const host = {
   ai: aiParam('ai', MAX_PLAYERS - 1, 1), lvl: aiParam('lvl', LEVELS.length - 1, 1), ais: [],
 };
 
+// Er alle fire kontrollerne (Joy-Con) koblet til, blir tastaturet spiller 5 og kontrollerne tar plass 1–4.
+const keyboardSeatFree = () => host.localCount === 2 && input.pads.every(Boolean);
+
 function lobbySlots() {
   const slots = [];
   // Spiller 1–2 følger P-valget (tastatur eller kontroller). Spiller 3–4 er kun kontrollere: én kontroller per spiller.
   for (let k = 0; k < host.localCount; k++) slots.push({ kind: 'local', k });
   for (let k = 2; k < PAD_SLOTS; k++) if (input.pads[k]) slots.push({ kind: 'local', k });
+  if (keyboardSeatFree()) slots.push({ kind: 'local', k: KEYBOARD_SEAT });
   for (const p of host.peers.values()) {
     if (slots.length >= MAX_PLAYERS) break;
     if (p.watch) continue;
@@ -223,6 +227,8 @@ let lastInputs = [IDLE, IDLE];
 function simStep() {
   input.poll();
   if (input.pressed.size || input.padEdges.size) sound.unlock();
+  // Under et løp ligger tastaturplassen fast, selv om en kontroller faller ut.
+  input.keyboardSeat = game.state === 'menu' || !host.slots.length ? keyboardSeatFree() : host.slots.some((s) => s.kind === 'local' && s.k === KEYBOARD_SEAT);
 
   if (game.state === 'menu') {
     if (input.pressed.has('KeyP')) { host.localCount = host.localCount === 2 ? 1 : 2; sendLobby(); }
@@ -369,7 +375,9 @@ function updateHud(views = currentViews()) {
   const showCenter = center && (game.state === 'countdown' || game.state === 'racing');
   const rcCls = `n${views.length}${showCenter ? '' : ' hidden'}`;
   if (rc.className !== rcCls) rc.className = rcCls;
-  if (showCenter) raceCenter.update(game, { badge: spec ? (watch ? 'Tilskuer' : 'Tilskuer · du er med i neste løp') : '', name: truckName });
+  // Med 3 eller 5 skjermer er én rute ledig: da flytter tid og «Bli med» dit, og toppfeltet fjernes så rutene blir større.
+  document.body.classList.toggle('hud-cell', showCenter && (views.length === 3 || views.length === 5));
+  if (showCenter) raceCenter.update(game, { badge: spec ? (watch ? 'Tilskuer' : 'Tilskuer · du er med i neste løp') : '', join: $('joininfo').textContent, name: truckName });
 
   let status = '';
   if (game.state === 'menu') status = 'Klar?';
@@ -396,6 +404,9 @@ function updateHud(views = currentViews()) {
       if (i >= 2) ps.classList.toggle('hidden', !pad);
     }
     $('ctl-p2').classList.toggle('off', host.localCount < 2);
+    $('ctl-kb').classList.toggle('hidden', !keyboardSeatFree());
+    $('ctl-p1').classList.toggle('hidden', keyboardSeatFree());
+    $('ctl-p2').classList.toggle('hidden', keyboardSeatFree());
     setText($('ai-count'), `AI-motstandere: ${countAi(lobbySlots())}`);
     setText($('ai-level'), `Vanskelighet: ${LEVEL_LABELS[host.lvl]}`);
     renderLobby();
@@ -465,7 +476,7 @@ function updateHud(views = currentViews()) {
 let lobbyKey = '';
 function renderLobby() {
   const slots = lobbySlots();
-  const local = (k) => (k === 0 ? 'Host · S 1 2 3 / kontroller 1' : k === 1 ? 'Host · piltaster / kontroller 2' : `Host · kontroller ${k + 1}`);
+  const local = (k) => (k === KEYBOARD_SEAT ? 'Host · tastatur (piltaster, S, mellomrom)' : k === 0 ? 'Host · S 1 2 3 / kontroller 1' : k === 1 ? 'Host · piltaster / kontroller 2' : `Host · kontroller ${k + 1}`);
   const cells = Array.from({ length: MAX_PLAYERS }, (_, i) => {
     const s = slots[i];
     if (!s) return `<div class="slot empty c${i}"><b>Spiller ${i + 1}</b><span>Ledig</span></div>`;
@@ -492,7 +503,7 @@ function renderClientPanel() {
     nohost: 'Venter på at verten åpner spillet …',
     lobby: watch ? 'Tilskuerskjerm. Løpet vises her når det starter.' : client.rdy ? 'Koblet til! Løpet starter når alle spillerne er klare.' : 'Koblet til! Trykk Enter (eller ✕) for å starte løpet.',
     spectate: watch ? 'Tilskuerskjerm. Et løp pågår, venter på bilder fra verten …' : 'Et løp pågår. Du blir med i neste løp.',
-    full: 'Løpet er fullt (maks 4 spillere). Du blir med i neste løp hvis det er plass.',
+    full: 'Løpet er fullt (maks 5 spillere). Du blir med i neste løp hvis det er plass.',
     playing: 'Venter på data fra verten …',
   };
   setText($('client-status'), msgs[client.status] || '');

@@ -1,4 +1,4 @@
-// Input: tastatur (to spillere på ett tastatur) + opptil fire kontrollere (PS5 DualSense og Nintendo Switch 2), én per spiller.
+// Input: tastatur (to spillere på ett tastatur, eller én når fire kontrollere er koblet til) + opptil fire kontrollere (PS5 DualSense og Nintendo Switch 2), én per spiller.
 // Each player's input is the combination of their keys and their assigned controller,
 // so keyboard and controllers can be mixed freely.
 
@@ -11,7 +11,10 @@ export const KEYS = {
     left: ['ArrowLeft'],
     right: ['ArrowRight'],
   },
+  // Spiller 5: tastaturet alene når fire kontrollere (Joy-Con) tar plass 1–4. Da slutter tastene til spiller 1 og 2 å virke.
+  4: { accel: ['KeyS', 'ArrowUp'], back: ['ArrowDown'], jump: ['Space', 'KeyA'], left: ['ArrowLeft'], right: ['ArrowRight'] },
 };
+export const KEYBOARD_SEAT = 4;
 
 // Standard Gamepad mapping (Chrome/Safari/Firefox on macOS map DualSense to this).
 const BTN_CROSS = 0; // X
@@ -59,6 +62,7 @@ export class Input {
     this.padEdges = new Map(); // gamepad index -> Set(button) newly pressed this poll
     this.pads = Array(PAD_SLOTS).fill(null);
     this.rumbles = []; // per spiller: { strong, weak, until, sent, on } i performance.now()-tid
+    this.keyboardSeat = false; // true: tastaturet er spiller 5, og spiller 1–2 styres bare med kontroller
     this.bridge = null; // JoyconBridge (UDP-bro) når switch2mac ikke kan lage virtuelle gamepader
 
     target.addEventListener('keydown', (e) => {
@@ -173,7 +177,7 @@ export class Input {
 
   // Returns { throttle: 0..1, steer: -1..1 (positiv = høyre) }
   player(i) {
-    const k = KEYS[i] || NO_KEYS;
+    const k = (this.keyboardSeat && i < 2 ? NO_KEYS : KEYS[i]) || NO_KEYS;
     const pad = this.pads[i];
     const held = (codes) => codes.some((c) => this.down.has(c));
     let throttle = held(k.accel) ? 1 : 0;

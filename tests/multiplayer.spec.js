@@ -83,18 +83,18 @@ test.describe('Flerspiller', () => {
     for (const p of [host, ...clients]) expect(p.errors, 'ingen JavaScript-feil').toEqual([]);
   });
 
-  test('en femte spiller får beskjed om at løpet er fullt', async ({ browser }) => {
+  test('en sjette spiller får beskjed om at løpet er fullt', async ({ browser }) => {
     const room = `t-${Date.now()}-b`;
     const host = await openHost(browser, room);
     const clients = [];
-    for (let i = 0; i < 3; i++) clients.push(await openClient(browser, room));
-    await wait(host, () => window.__game.host.peers.size === 3);
+    for (let i = 0; i < 4; i++) clients.push(await openClient(browser, room));
+    await wait(host, () => window.__game.host.peers.size === 4);
     await host.keyboard.press('Enter');
     await host.evaluate(() => window.__game.advance(0.05));
-    // Verten spiller selv med to lokale spillere, så bare to fjernspillere får plass (maks 4 totalt).
+    // Verten spiller selv med to lokale spillere, så bare tre fjernspillere får plass (maks 5 totalt).
     const s = await host.evaluate(() => window.__game.state());
-    expect(s.trucks).toHaveLength(4);
-    await wait(clients[2], () => window.__game.client.status === 'full');
+    expect(s.trucks).toHaveLength(5);
+    await wait(clients[3], () => window.__game.client.status === 'full');
   });
 
   test('en klient som kobler til uten vert venter, og får beskjed når verten kommer', async ({ browser }) => {

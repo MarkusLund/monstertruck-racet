@@ -43,7 +43,9 @@ export function toPad(slot, st, name = '') {
     buttons[BTN_L2] = press(has((flip ? sr : sl) | fDown));
     buttons[BTN_SQUARE] = press(has((flip ? sl : sr) | fUp | fLeft | SHOULDER));
     buttons[BTN_OPTIONS] = press(has(B.plus | B.minus));
-    axes[0] = (side === 'L' ? -1 : 1) * (flip ? -1 : 1) * st.ly;
+    // Høyre Joy-Con kan melde stikken som høyre stikke (rx/ry) i stedet for venstre; bruk den som utslår.
+    const ly = Math.abs(st.ly || 0) >= Math.abs(st.ry || 0) ? st.ly || 0 : st.ry;
+    axes[0] = (side === 'L' ? -1 : 1) * (flip ? -1 : 1) * ly;
   } else {
     // Pro Controller, Joy-Con-par og lignende: vanlig kontrolleroppsett (ZR gass, ZL brems, stikke styrer).
     buttons[BTN_R2] = press(has(B.zr));
@@ -55,7 +57,7 @@ export function toPad(slot, st, name = '') {
   return { id, index: 100 + slot, connected: true, mapping: 'standard', buttons, axes };
 }
 
-const IDLE = { b: 0, lx: 0, ly: 0 };
+const IDLE = { b: 0, lx: 0, ly: 0, rx: 0, ry: 0 };
 const RECONNECT_MS = [1000, 5000, 30000];
 
 export class JoyconBridge {

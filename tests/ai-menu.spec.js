@@ -28,8 +28,8 @@ test.describe('AI-meny', () => {
     await expect(page.locator('#ai-level')).toHaveText('Vanskelighet: Lett');
   });
 
-  test('antallet går rundt fra 3 til 0', async ({ page }) => {
-    await open(page, { query: 'ai=3' });
+  test('antallet går rundt fra 4 til 0', async ({ page }) => {
+    await open(page, { query: 'ai=4' });
     await page.keyboard.press('KeyP');
     await page.keyboard.press('KeyN');
     await advance(page, 0.05);
@@ -48,13 +48,13 @@ test.describe('AI-meny', () => {
     }
   });
 
-  test('totalt aldri flere enn 4 trucks', async ({ page }) => {
-    await open(page, { query: 'ai=3' }); // to lokale spillere + 3 AI skal trimmes til 4
+  test('totalt aldri flere enn 5 trucks', async ({ page }) => {
+    await open(page, { query: 'ai=4' }); // to lokale spillere + 4 AI skal trimmes til 5
     await page.keyboard.press('Enter');
     await advance(page, 0.05);
     const s = await state(page);
-    expect(s.trucks.length).toBe(4);
-    expect(s.net.aiSlots).toBe(2);
+    expect(s.trucks.length).toBe(5);
+    expect(s.net.aiSlots).toBe(3);
   });
 
   test('AI-trucks kjører fremover og heter Bot', async ({ page }) => {

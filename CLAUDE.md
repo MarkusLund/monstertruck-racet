@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Monstertruck-racet: 3D-racing i nettleseren (three.js, Gamepad API) for 1–4 spillere på delt skjerm og/eller flere maskiner. Ren JavaScript (ES-moduler), ingen TypeScript, ingen linter og ingen byggetrinn utover Vite. UI-tekst, kodekommentarer, testnavn og commit-meldinger skrives på norsk (en test i `game.spec.js` sjekker at all synlig tekst er norsk).
+Monstertruck-racet: 3D-racing i nettleseren (three.js, Gamepad API) for 1–5 spillere på delt skjerm og/eller flere maskiner. Ren JavaScript (ES-moduler), ingen TypeScript, ingen linter og ingen byggetrinn utover Vite. UI-tekst, kodekommentarer, testnavn og commit-meldinger skrives på norsk (en test i `game.spec.js` sjekker at all synlig tekst er norsk).
 
 ## Kommandoer
 
@@ -41,6 +41,9 @@ Klientsiden (`clientMessage`/`clientStep` i `main.js`) er den samme i begge modi
 `src/net.js`: WebSocket for lobby og signalering, pluss forsøk på direkte WebRTC-datakanal (uordnet, uten gjensending) for `snap` og `in`. Faller tilbake til WebSocket. Øyeblikksbilder har løpenummer `q`, og gamle bilder kastes.
 
 Cloudflare-lobbyen (kun `worker.js`; relayen/verten støtter den ikke, og klienten faller tilbake til gammel `start`-oppførsel når `lobby` mangler `rdy`): `ready` (klient → server) veksler spillerens klar-markering (Enter/kontroller-bekreft), og løpet starter når alle ikke-tilskuere er klare (alene: umiddelbart). `go` («start nå», tasten `S`) tvinger start. `lobby` har feltet `rdy` (0/1 per spiller, samme rekkefølge som `you`). `start` brukes fortsatt for «finished → nytt løp». En spiller med `pid` som kobler til mens et løp pågår overtar siste AI-truck (`assign` + `lobby`); finnes ingen, ser hen på som før.
+
+### Fem spillere (fire kontrollere + tastatur)
+`MAX_PLAYERS = 5`. Er alle fire kontroller-plassene (`input.pads`) fylt og P-valget er to lokale spillere, blir tastaturet en egen spiller 5 (`KEYBOARD_SEAT`, `lobbySlots`/`keyboardSeatFree` i `main.js`) og tastene til spiller 1–2 slutter å virke (`input.keyboardSeat`). Tastene: piltaster venstre/høyre = sving, Space eller A = hopp, S eller ↑ = gass, ↓ = rygg. Med færre enn fire kontrollere er tastaturet spiller 1–2 som før. Fem ruter bruker 3×2-oppsett (`layoutViews`) der den sjette ruta har tilskuerpanelet (`#racecenter.n5`). Arrayer per truck i `render.js`/`fx.js` må ha fem elementer.
 
 ### Joy-Con 2 via UDP-bro
 `server/joycon.js` (Vite-plugin, bare dev) leser UDP fra switch2mac («Finally the Controller Works») på 127.0.0.1:24800–24803 og sender tilstanden over WebSocket `/joycon` (kun loopback). `src/joycon.js` (`JoyconBridge`, kun på localhost uten `?manual`) gjør hver kontroller om til et Gamepad-lignende objekt (indeks 100+plass, `mapping: 'standard'`) som `Input.poll` blander inn med `navigator.getGamepads()`. Brukes når appen ikke kan lage virtuelle gamepader (mangler Apples HID-entitlement, se issue #3 hos switch2mac). Enkelt Joy-Con holdt sidelengs: stikken styrer (som Mario Kart), knappen til høyre = gass, SL eller knappen nedenfor = brems/rygg, SR, knappene oppe og til venstre eller L/ZL/R/ZR = hopp, +/− = bekreft (venstre Joy-Con er rotert mot klokka, høyre med klokka; se `FACE_DIRS`). `?jcflip=1` snur oppsettet (skinnen ned). Appen sender bare tilstand når noe endres og melder ikke frakobling, så en kontroller regnes som tilkoblet til siden lastes på nytt.

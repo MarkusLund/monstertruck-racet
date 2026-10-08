@@ -3,7 +3,7 @@ import { LAPS } from './game.js';
 // Tilskuerpanelet midt på delt skjerm: minikart over banen, hvor mange runder som gjenstår og stillingen.
 // Vises for tilskuere (fjernspillere som ikke er med i løpet) og på vertens skjerm når den viser flere spillere.
 
-const COLORS = ['#ff6a50', '#5aa2ff', '#4fd36a', '#ffc83a'];
+const COLORS = ['#ff6a50', '#5aa2ff', '#4fd36a', '#ffc83a', '#b678ff'];
 
 export class RaceCenter {
   constructor(el) {
@@ -12,7 +12,8 @@ export class RaceCenter {
       <div class="rc-laps"><span id="rc-lap"></span><small id="rc-left"></small></div>
       <canvas class="rc-map"></canvas>
       <div class="rc-time" id="rc-time"></div>
-      <ol class="rc-list" id="rc-list"></ol>`;
+      <ol class="rc-list" id="rc-list"></ol>
+      <div class="rc-join" id="rc-join"></div>`;
     this.canvas = el.querySelector('canvas');
     this.ctx = this.canvas.getContext('2d');
     this.base = null; // ferdigtegnet bane (lages på nytt når banen eller størrelsen endres)
@@ -71,7 +72,7 @@ export class RaceCenter {
     return { canvas: c, map };
   }
 
-  update(game, { badge = '', name = (i) => `Spiller ${i + 1}` } = {}) {
+  update(game, { badge = '', join = '', name = (i) => `Spiller ${i + 1}` } = {}) {
     const { canvas, ctx } = this;
     const css = canvas.clientWidth;
     if (!css) return;
@@ -125,6 +126,7 @@ export class RaceCenter {
     this.text('rc-left', game.state === 'countdown' ? `${LAPS} runder` : left === 0 ? 'Siste runde!' : `${left} ${left === 1 ? 'runde' : 'runder'} igjen`);
     this.el.classList.toggle('final', game.state === 'racing' && left === 0);
     this.text('rc-time', fmtTime(game.time));
+    this.text('rc-join', join);
 
     // Stillingen: plass, navn, runde og avstand til lederen.
     const { length } = game.track;

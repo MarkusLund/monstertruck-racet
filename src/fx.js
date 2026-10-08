@@ -114,10 +114,10 @@ export class Fx {
     this._s = new THREE.Vector3();
     this._c = new THREE.Color();
 
-    this.trauma = [0, 0, 0, 0]; // 0..1 per spillerskjerm
-    this.kick = [0, 0, 0, 0]; // zoom-støt (synkende FOV) per spillerskjerm
+    this.trauma = [0, 0, 0, 0, 0]; // 0..1 per spillerskjerm
+    this.kick = [0, 0, 0, 0, 0]; // zoom-støt (synkende FOV) per spillerskjerm
     this.slow = 0; // gjenstående sakte-film (virkelig tid)
-    this.dustAcc = [0, 0, 0, 0];
+    this.dustAcc = [0, 0, 0, 0, 0];
     this.stats = { hits: 0, bumps: 0 }; // brukes av tester
   }
 
