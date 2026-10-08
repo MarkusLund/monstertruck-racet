@@ -2,6 +2,13 @@
 // Veien følger en egen høydeprofil langs banen (lange stigninger og utforkjøringer, flat ved start/mål).
 // Utenfor barrierene går terrenget bratt over i et fjellfelt: høye tinder på den ene siden, stup ned mot fjorden på den andre.
 import { SPACING, RAMP_LEN, WALL_LAT } from './track.js';
+import { BIOMES, biomeForSeed } from './biomes.js';
+import fjord from './biomes/fjord.js';
+import orken from './biomes/orken.js';
+import sno from './biomes/sno.js';
+import strand from './biomes/strand.js';
+
+const BIOME_TERRAIN = { fjord, orken, sno, strand };
 
 const CELL = 3; // oppløsning på rutenettet som forteller hvor langt vi er fra veien
 const MARGIN = 150; // hvor langt utenfor banen rutenettet går (her slipper fjellene fri)
@@ -28,13 +35,9 @@ function mulberry(seed) {
 
 // Små kuler på og ved veien: [bølgelengde, amplitude].
 const BUMPS = [[230, 4.2], [130, 3.2], [80, 2.4], [48, 1.4], [30, 0.9]];
-// Fjellfeltet: brede massiver og daler, pluss kortere rygger og skar.
-const PEAKS = [[620, 1], [330, 0.62], [170, 0.34], [85, 0.16], [40, 0.06]];
-const MOUNTAIN_AMP = 42; // grunnhøyde på fjellfeltet (forsterkes rundt veinivå så det blir bratt)
-const UP_SLOPE = 0.95, DOWN_SLOPE = 2.6; // hvor bratt terrenget kan reise seg / falle fra veikanten i snitt (høyde per meter)
-const CRAG = 26; // ekstra brattkant der fjellfeltet krysser veinivå
+// Fjellfeltets form (PEAKS, MOUNTAIN_AMP, UP_SLOPE, DOWN_SLOPE, CRAG, vannstand og shape-kroken) kommer fra biomet i src/biomes/<navn>.js.
 
-let active = null; // { track, seed, bumps, peaks, noise, grid, profile, base, water, top, cx, cz, reach }
+let active = null; // { track, seed, biome, params, bumps, peaks, noise, grid, profile, base, water, top, cx, cz, reach }
 
 // Gradientstøy (Perlin) med egen seed: gir naturlige rygger, skar og daler i fjellene.
 function makeNoise(r) {
@@ -96,9 +99,10 @@ const sumWaves = (ws, x, z) => {
 // Bygger terrenget for en bane. Kalles når en ny bane lages (verten og klientene med samme seed gir samme terreng).
 export function setTerrain(track, seed) {
   if (active && active.track === track && active.seed === seed) return;
+  const biome = biomeForSeed(seed), params = BIOME_TERRAIN[biome];
   const r = mulberry((seed ^ 0x9e3779b9) >>> 0);
   const bumps = waves(r, BUMPS);
-  const peaks = waves(r, PEAKS);
+  const peaks = waves(r, params.peaks);
   const profile = roadProfile(track, r);
   let base = 0;
   for (const h of profile) base += h;
@@ -107,10 +111,10 @@ export function setTerrain(track, seed) {
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
   const reach = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2 + 120;
   const noise = makeNoise(mulberry((seed ^ 0x51ed27f3) >>> 0)); // egen strøm, så veiprofilen ikke endres
-  active = { track, seed, bumps, peaks, noise, profile, base, cx, cz, reach };
+  active = { track, seed, biome, params, bumps, peaks, noise, profile, base, cx, cz, reach };
   active.grid = buildGrid(track, profile);
   const lo = Math.min(...profile);
-  active.water = Math.min(lo - 9, base - 22); // fjorden ligger godt under det laveste punktet på veien
+  active.water = params.waterBelow ? params.waterBelow(lo, base) : -Infinity; // vannflaten relativt til veien (fjorden ligger godt under det laveste punktet); -Infinity = ingen vann
   active.top = Math.max(...profile);
 }
 
@@ -202,15 +206,16 @@ function sample(arr, grid, x, z, fallback) {
 // og skar på toppen. Lenger fra banen reiser fjellene seg høyere, så horisonten blir en fjellkjede. Rundt veinivå (base)
 // forsterkes høyden, så åssidene blir bratte – opp mot tinder eller ned mot fjorden.
 function mountain(x, z) {
-  const { noise: N, base } = active;
+  const { noise: N, base, params: P } = active;
   const wx = x + 90 * N.fbm(x * 0.0019, z * 0.0019, 2), wz = z + 90 * N.fbm(x * 0.0019 + 31.7, z * 0.0019 - 12.3, 2);
   const broad = sumWaves(active.peaks, wx, wz) / 1.5; // omtrent -1..1: daler og massiver
   const far = smooth(active.reach, active.reach + 1100, Math.hypot(x - active.cx, z - active.cz));
   const land = smooth(-0.55, 0.35, broad); // ingen rygger i fjordbunnen
   const ridge = N.ridged(wx * 0.0024, wz * 0.0024, 6);
-  let m = broad * MOUNTAIN_AMP + (ridge - 0.3) * (45 + 150 * far) * land + far * 75 * land;
+  let m = broad * P.mountainAmp + (ridge - 0.3) * (45 + 150 * far) * land + far * 75 * land;
   m += N.fbm(x * 0.017, z * 0.017, 3) * (2.5 + 4 * land); // småknauser og ur
-  return base + m + CRAG * Math.tanh(m / 9) + Math.max(0, m - 25) * 0.5;
+  if (P.shape) m = P.shape(m, x, z, { noise: N, base, broad, far, land, smooth });
+  return base + m + P.crag * Math.tanh(m / 9) + Math.max(0, m - 25) * 0.5;
 }
 
 // Terrenghøyde i (x, z). Faller tilbake til 0 før terrenget er bygget.
@@ -225,7 +230,7 @@ export function groundHeight(x, z) {
   // så man ser lia og skogen og ikke en vegg rett bak barrieren. Lenger ute slipper fjellet fri.
   const d = sample(grid.dist, grid, x, z, 1e4), t = d - CLIFF_IN;
   const off = mountain(x, z) - r;
-  const A = off > 0 ? 8 + UP_SLOPE * t : 4 + DOWN_SLOPE * t;
+  const A = off > 0 ? 8 + active.params.upSlope * t : 4 + active.params.downSlope * t;
   const held = A * Math.tanh(off / A);
   const free = smooth(MARGIN - 75, MARGIN - 12, d);
   return r + (held + (off - held) * free) * c + bumps;
@@ -239,10 +244,13 @@ export function roadDistance(x, z) {
   return active ? sample(active.grid.dist, active.grid, x, z, 999) : 999;
 }
 
-// Nøkkelhøyder for rendereren: vannflaten i fjorden, midlere veihøyde og høyeste punkt på veien.
+// Nøkkelhøyder for rendereren: vannflaten (fjorden), midlere veihøyde og høyeste punkt på veien.
 export function terrainLevels() {
-  return active ? { water: active.water, base: active.base, top: active.top } : { water: -20, base: 0, top: 0 };
+  return active ? { water: active.water, hasWater: active.water > -Infinity, base: active.base, top: active.top } : { water: -20, hasWater: true, base: 0, top: 0 };
 }
+
+// Biomet (navn) til banen som er bygget.
+export const terrainBiome = () => (active ? active.biome : BIOMES[0]);
 
 // Veiprofilens høyde i avstand s langs banen (uten småkuler).
 export function roadHeight(s) {

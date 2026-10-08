@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { posAt, heightAt, SPACING } from './track.js';
 import { MAX_SPEED, driftTier, RESCUE_TIME, RESCUE_SWAP } from './truck.js';
 import { buildFences } from './fencemesh.js';
-import { groundHeight, groundSlope, roadDistance } from './terrain.js';
-import { buildScenery, SUN_DIR, FOG_COLOR } from './scenery.js';
+import { groundHeight, groundSlope, roadDistance, terrainBiome } from './terrain.js';
+import { buildScenery, SUN_DIR } from './scenery.js';
+import { visualForBiome } from './biome-visuals.js';
 import { PAD_LENGTH, PAD_HALF_WIDTH } from './pads.js';
 import { Countdown3D } from './countdown.js';
 import { Fx } from './fx.js';
@@ -97,15 +98,12 @@ function tireTexture() {
   });
 }
 
-function skyTexture() {
+function skyTexture(stops) {
   const c = document.createElement('canvas');
   c.width = 16; c.height = 256;
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#2b6cc4');
-  grad.addColorStop(0.45, '#6fa9e0');
-  grad.addColorStop(0.8, '#b3d3ec');
-  grad.addColorStop(1, '#d4e4ee');
+  for (const [at, color] of stops) grad.addColorStop(at, color);
   g.fillStyle = grad;
   g.fillRect(0, 0, 16, 256);
   const t = new THREE.CanvasTexture(c);
@@ -289,13 +287,10 @@ export class Renderer {
     this.renderer.setClearColor(0x10131a);
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
     this.scene = new THREE.Scene();
     this.countdown = new Countdown3D();
     this.fx = new Fx(this.scene, PLAYER_COLORS);
     this.renderer.info.autoReset = false;
-    this.scene.background = skyTexture();
-    this.scene.fog = new THREE.Fog(FOG_COLOR, 420, 4300); // dis gjør fjellene i horisonten blålige
     this.cameras = [0, 1, 2, 3, 4].map(() => new THREE.PerspectiveCamera(60, 1, 0.8, 9000));
     this.camAngle = [0, 0, 0, 0, 0];
     this.camY = [0, 0, 0, 0, 0]; // glattet kamerahøyde (hopper ikke når den løftes over en fjellside)
@@ -310,8 +305,9 @@ export class Renderer {
     this.size = { w: 1, h: 1 };
 
     // Myk himmellys + varm sol. Solas skyggekart flyttes til hver spiller før hver visning tegnes.
-    this.scene.add(new THREE.HemisphereLight(0xc4dcf5, 0x3b4a2c, 1.05));
-    const sun = new THREE.DirectionalLight(0xffeccc, 3.4);
+    this.hemi = new THREE.HemisphereLight();
+    this.scene.add(this.hemi);
+    const sun = new THREE.DirectionalLight();
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
@@ -320,6 +316,23 @@ export class Renderer {
     sun.shadow.normalBias = 0.06;
     this.scene.add(sun, sun.target);
     this.sun = sun;
+    // Farger, himmel, tåke og lys er biomets (banen er ikke kjent ennå, så start med fjord; buildWorld bytter ved ny bane).
+    this.applyVisual(visualForBiome('fjord'));
+  }
+
+  // Himmel, tåke, lys og eksponering fra biomets visual-fil.
+  applyVisual(v) {
+    if (this.visual === v) return; // ingenting å bytte (og three.js trekker Math.random for hver ny tekstur)
+    this.visual = v;
+    this.renderer.toneMappingExposure = v.exposure;
+    this.scene.background?.dispose();
+    this.scene.background = skyTexture(v.sky);
+    this.scene.fog = new THREE.Fog(v.fog.color, v.fog.near, v.fog.far);
+    this.hemi.color.set(v.hemi.sky);
+    this.hemi.groundColor.set(v.hemi.ground);
+    this.hemi.intensity = v.hemi.intensity;
+    this.sun.color.set(v.sunColor);
+    this.sun.intensity = v.sunIntensity;
   }
 
   // Bygger banen, bakken og dekorasjonen en gang.
@@ -340,7 +353,8 @@ export class Renderer {
     this.world = scene;
     const hw = track.halfWidth;
 
-    // Fjell, fjord, skog, hus, fosser og skyer.
+    // Biomets bakke, vann og dekorasjon (fjell, fjord, skog, hus, fosser og skyer for fjord).
+    this.applyVisual(visualForBiome(terrainBiome()));
     this.scenery = buildScenery(track, this.renderer);
     scene.add(this.scenery.group);
 
