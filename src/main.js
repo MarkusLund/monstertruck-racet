@@ -1,4 +1,4 @@
-import { Game, DT, LAPS, MAX_PLAYERS, BARRICADE_HALF_WIDTH } from './game.js';
+import { Game, DT, LAPS, MAX_PLAYERS, barricadeHalfWidth } from './game.js';
 import { Input, PAD_SLOTS, KEYBOARD_SEAT } from './input.js';
 import { JoyconBridge } from './joycon.js';
 import { rumbleFor } from './rumble.js';
@@ -6,6 +6,7 @@ import { Renderer, layoutViews } from './render.js';
 import { Sound } from './sound.js';
 import { driftTier } from './truck.js';
 import { groundHeight } from './terrain.js';
+import { deckAt } from './track.js';
 import { Net, lerpSnapshot } from './net.js';
 import { loadRecords, submitTime } from './records.js';
 import { RaceCenter } from './racecenter.js';
@@ -251,6 +252,7 @@ function simStep() {
     // P tar tastaturets andre spiller ut eller med: spiller 2, eller spiller 5 når tastaturet har egen plass.
     if (input.pressed.has('KeyP')) toggleSeat(keyboardSeatFree() ? `l${KEYBOARD_SEAT}` : 'l1');
     fitAi(); // en kontroller eller fjernspiller kan ha tatt en plass
+    if (input.pressed.has('KeyK')) input.bridge?.forget();
     const nav = input.menuNav();
     const dn = (input.pressed.has('KeyN') ? 1 : 0) + nav.dy, dl = (input.pressed.has('KeyV') ? 1 : 0) + nav.dx;
     if (dn || dl) setAi(host.ai + dn, host.lvl + dl);
@@ -595,6 +597,16 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) toast(sound.toggleMusic() ? 'Musikk på' : 'Musikk av');
 });
 window.addEventListener('pointerdown', () => sound.unlock());
+// Menyvalg med musepila: antall AI og vanskelighet.
+const menuClicks = {
+  'ai-count': () => setAi(host.ai + 1, host.lvl),
+  'ai-level': () => setAi(host.ai, host.lvl + 1),
+};
+for (const [id, act] of Object.entries(menuClicks)) {
+  const el = $(id);
+  el.classList.add('clickable');
+  el.addEventListener('click', () => { if (role === 'host' && game.state === 'menu') act(); });
+}
 
 const dbg = new URLSearchParams(location.search).has('debug') ? document.body.appendChild(Object.assign(document.createElement('pre'), { style: 'position:fixed;left:6px;bottom:6px;z-index:99;margin:0;padding:4px 6px;background:#000a;color:#8f8;font:11px monospace;pointer-events:none' })) : null;
 let fpsN = 0, fpsT = performance.now(), fps = 0;
@@ -657,7 +669,7 @@ window.__game = {
         x: t.x, z: t.z, theta: t.theta, speed: t.speed, score: t.score,
         lat: t.lat, s: t.s, dist: t.dist, lap: game.lap(t), place: game.place(t),
         onRoad: t.onRoad, wrongWay: t.wrongWay, offTime: t.offTime, rescue: t.rescue,
-        y: t.y, ground: groundHeight(t.x, t.z), air: t.air, drift: t.drift, turbo: t.turbo, shield: t.shield, stun: t.stun, slick: t.slick, draft: t.draft, catchup: t.catchup, msg: t.msg,
+        y: t.y, ground: groundHeight(t.x, t.z), deck: deckAt(game.track, t.s), air: t.air, drift: t.drift, turbo: t.turbo, shield: t.shield, stun: t.stun, slick: t.slick, draft: t.draft, catchup: t.catchup, msg: t.msg,
       })),
       boxes: game.boxes.length,
       barricades: game.barricades.map((b) => ({ s: b.s, life: b.life })),
@@ -683,7 +695,7 @@ window.__game = {
   },
   addBarricade(s) {
     const p = game.track.pts[Math.round(s / 2) % game.track.count];
-    game.barricades.push({ s, x: p.x, z: p.z, theta: Math.atan2(p.tz, p.tx), lat: 0, halfWidth: BARRICADE_HALF_WIDTH, life: 14, hit: false });
+    game.barricades.push({ s, x: p.x, z: p.z, theta: Math.atan2(p.tz, p.tx), lat: 0, halfWidth: barricadeHalfWidth(game.track, s), life: 14, hit: false });
   },
   addCoin(i, s, lat = 0) {
     const p = game.track.pts[Math.round(s / 2) % game.track.count];
