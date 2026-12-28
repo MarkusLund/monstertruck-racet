@@ -331,7 +331,7 @@ test.describe('Spillmekanikk', () => {
         g.start(2, seed);
         const { track } = g;
         const run = track.fences.runs.find((r) => r.len > 35 && r.i0 > 150 && r.i0 + r.len < track.count - 150);
-        if (run) return { s: (run.i0 + 4) * 2, side: run.side ? 1 : -1, fence: F.fenceLat(track, run.i0 + 4, run.kind) };
+        if (run) return { s: (run.i0 + 4) * 2, side: run.side ? 1 : -1, kind: run.kind };
       }
       return null;
     });
@@ -339,16 +339,24 @@ test.describe('Spillmekanikk', () => {
     await page.evaluate(() => window.__game.quiet());
     await advance(page, 3.3);
     await teleport(page, 0, spot.s, spot.side * 8);
-    // Pek trucken skrått ut mot gjerdet og gi gass.
+    // Pek trucken skrått ut mot gjerdet, gi gass og hold svingen utover et øyeblikk (ellers retter den seg mot veien selv).
     await page.evaluate((sd) => { const t = window.__game.game.trucks[0]; t.theta += sd * 0.6; }, spot.side);
     await page.keyboard.down('s');
-    let maxLat = 0;
+    await page.keyboard.down(spot.side > 0 ? '3' : '1');
+    // Avstanden til gjerdet (negativ = innenfor). Gjerdet følger veibredden, som varierer langs banen.
+    const beyond = () => page.evaluate(async (kind) => {
+      const F = await import('/src/fences.js');
+      const { game } = window.__game, t = game.trucks[0];
+      return Math.abs(t.lat) - F.fenceLat(game.track, t.nearest.index, kind);
+    }, spot.kind);
+    let max = -Infinity;
     for (let i = 0; i < 8; i++) {
+      if (i === 1) await page.keyboard.up(spot.side > 0 ? '3' : '1');
       await advance(page, 0.25);
-      maxLat = Math.max(maxLat, Math.abs((await state(page)).trucks[0].lat));
+      max = Math.max(max, await beyond());
     }
-    expect(maxLat).toBeLessThanOrEqual(spot.fence + 0.01);
-    expect(maxLat).toBeGreaterThan(spot.fence - 0.5); // traff faktisk gjerdet
+    expect(max).toBeLessThanOrEqual(0.05);
+    expect(max).toBeGreaterThan(-0.5); // traff faktisk gjerdet
     const s = await state(page);
     expect(s.trucks[0].rescue).toBe(0);
     // Trucken retter seg langs banen og kommer seg videre.

@@ -53,17 +53,17 @@ test('vekter: hjulstyv bare bakerst, fly bare de to bakerste', async ({ page }) 
   expect(r.noN.plane).toBe(0);
 });
 
-test('wheelLossTime: lederen lengst, lineært kortere ned til 1,5 s for trucken rett foran', async ({ page }) => {
+test('wheelLossTime: lederen lengst, lineært kortere ned til 1,2 s for trucken rett foran', async ({ page }) => {
   const t = await page.evaluate(async () => {
     const { wheelLossTime } = await import('/src/powerups.js');
     return { four: [1, 2, 3].map((p) => wheelLossTime(p, 4)), five: [1, 2, 3, 4].map((p) => wheelLossTime(p, 5)), two: wheelLossTime(1, 2) };
   });
-  expect(t.four[0]).toBeCloseTo(4.5);
-  expect(t.four[1]).toBeCloseTo(3);
-  expect(t.four[2]).toBeCloseTo(1.5);
-  expect(t.five[0]).toBeCloseTo(4.5);
-  expect(t.five[3]).toBeCloseTo(1.5);
-  expect(t.two).toBeCloseTo(4.5);
+  expect(t.four[0]).toBeCloseTo(3);
+  expect(t.four[1]).toBeCloseTo(2.1);
+  expect(t.four[2]).toBeCloseTo(1.2);
+  expect(t.five[0]).toBeCloseTo(3);
+  expect(t.five[3]).toBeCloseTo(1.2);
+  expect(t.two).toBeCloseTo(3);
 });
 
 test('hjulstyv: alle foran mister hjulene (avtagende tid), den bakerste beholder dem', async ({ page }) => {
@@ -74,17 +74,17 @@ test('hjulstyv: alle foran mister hjulene (avtagende tid), den bakerste beholder
     g.giveItem(g.trucks[3], 'wheelloss');
   });
   const nw = await noWheels(page);
-  expect(nw[0]).toBeCloseTo(4.5);
-  expect(nw[1]).toBeCloseTo(3);
-  expect(nw[2]).toBeCloseTo(1.5);
+  expect(nw[0]).toBeCloseTo(3);
+  expect(nw[1]).toBeCloseTo(2.1);
+  expect(nw[2]).toBeCloseTo(1.2);
   expect(nw[3]).toBe(0);
   const hits = await page.evaluate(() => window.__game.game.events.filter((e) => e.type === 'hit' && e.cause === 'wheelloss').map((e) => e.truck));
   expect(hits.sort()).toEqual([0, 1, 2]);
-  await advance(page, 1.6);
+  await advance(page, 1.3);
   const after = await noWheels(page);
   expect(after[2]).toBe(0);
-  expect(after[1]).toBeGreaterThan(1);
-  await advance(page, 3);
+  expect(after[1]).toBeGreaterThan(0.6);
+  await advance(page, 1.8);
   expect((await noWheels(page)).every((v) => v === 0)).toBe(true);
 });
 

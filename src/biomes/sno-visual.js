@@ -1,7 +1,7 @@
 // Utseendet til snø: kald, disig vinter med snødekte graner, bare steiner, frosne innsjøer, hytter, snømenn, isspir og fallende snø.
 import * as THREE from 'three';
 import { groundHeight, roadDistance } from '../terrain.js';
-import { HORIZON, mix, clamp01, mergeGeometries, canvasTex, softBlob, instancedCells } from '../scenery-util.js';
+import { mix, clamp01, mergeGeometries, canvasTex, softBlob, instancedCells } from '../scenery-util.js';
 
 // Bakkefarger (lineære RGB, ganges med den grå teksturen). Snøen er blålig i skygge og nesten hvit i sol.
 const C_SNOW = [0.86, 0.9, 0.98], C_SHADE = [0.46, 0.57, 0.8], C_DEEP = [0.3, 0.38, 0.58];
@@ -232,30 +232,6 @@ function cabins(track, cx, cz, inner, rand, levels, out) {
   }
 }
 
-// Diset, grått skylag høyt oppe.
-function clouds(cx, cz, inner, rand, levels, out) {
-  const tex = canvasTex(256, (g, s) => {
-    for (let i = 0; i < 26; i++) {
-      const x = s * (0.2 + rand() * 0.6), y = s * (0.4 + rand() * 0.25), r = s * (0.08 + rand() * 0.14);
-      const grad = g.createRadialGradient(x, y, 0, x, y, r);
-      grad.addColorStop(0, 'rgba(225,232,240,.7)');
-      grad.addColorStop(0.6, 'rgba(205,215,228,.3)');
-      grad.addColorStop(1, 'rgba(210,220,230,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, s, s);
-    }
-  });
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.8 });
-  for (let i = 0; i < 28; i++) {
-    const a = rand() * Math.PI * 2, r = inner * 0.6 + rand() * (HORIZON * 0.9);
-    const sp = new THREE.Sprite(mat);
-    const w = 450 + rand() * 600;
-    sp.scale.set(w, w * 0.4, 1);
-    sp.position.set(cx + Math.cos(a) * r, levels.base + 300 + rand() * 260, cz + Math.sin(a) * r);
-    out.add(sp);
-  }
-}
-
 // Fallende snø: en fast boks av punkter som vrapper rundt kameraet i vertex-shaderen (cameraPosition), så den følger hver spillerskjerm uten kamerakrok.
 const SNOW_BOX = [90, 50, 90];
 function snowfall(rand, out) {
@@ -293,7 +269,7 @@ function snowfall(rand, out) {
 }
 
 export default {
-  // Himmelen (render.js skyTexture): lav kontrast, gråblå mot nesten hvit horisont.
+  // Himmelen (sky.js): lav kontrast, gråblå mot nesten hvit horisont.
   sky: [[0, '#6f869e'], [0.45, '#9db0c4'], [0.8, '#cbd7e3'], [1, '#e4eaf0']],
   env: { horizon: [0.8, 0.85, 0.9], zenith: [0.32, 0.43, 0.58], below: [0.45, 0.53, 0.58] },
   fog: { color: 0xd5dee8, near: 240, far: 3000 }, // tettere dis: fjellene blir bleke og blålige
@@ -303,14 +279,34 @@ export default {
   sunGlow: 0xfff0e0,
   exposure: 0.92,
   water: { color: 0x84b2ba, roughness: 0.4, normalScale: 0.04, envMapIntensity: 0.3 }, // frosne innsjøer: matt is
+  clouds: { cover: 0.72, color: 0xf2f5f8, shade: 0x9fb0c2, scale: 0.7, opacity: 0.85 },
+  road: { asphalt: 0x6d7580, dust: 0xe9eff8, dustAmount: 0.8, shoulder: 0xdfe7f2 },
   groundColor,
+  moods: [
+    { // Klar, kald formiddag: knallblå himmel og glitrende snø.
+      sky: [[0, '#1d58ad'], [0.42, '#5a97d6'], [0.78, '#b4d4ee'], [1, '#e6f0f7']],
+      env: { horizon: [0.82, 0.9, 0.97], zenith: [0.14, 0.36, 0.72], below: [0.5, 0.58, 0.68] },
+      fog: { color: 0xcfe0ee, near: 420, far: 4200 },
+      hemi: { sky: 0xb4d0f6, ground: 0xb4c2d8, intensity: 1.05 },
+      sunColor: 0xfff0d6, sunIntensity: 3.1, sunGlow: 0xfff6de, sunDir: [-95, 62, 55], exposure: 0.9,
+      clouds: { cover: 0.3, color: 0xffffff, shade: 0xa9c0da, scale: 0.9, opacity: 0.9 },
+    },
+    { // Blåtimen: rosa rand i horisonten, blå snø og de første stjernene.
+      sky: [[0, '#1c2f66'], [0.4, '#4a5f9e'], [0.7, '#a58fbd'], [0.88, '#eba9a6'], [1, '#ffc9a2']],
+      env: { horizon: [0.86, 0.62, 0.66], zenith: [0.17, 0.26, 0.56], below: [0.32, 0.36, 0.54] },
+      fog: { color: 0xb39ab8, near: 260, far: 3400 },
+      hemi: { sky: 0xa6b6ea, ground: 0x8f98bf, intensity: 1.35 },
+      sunColor: 0xffb894, sunIntensity: 2.7, sunGlow: 0xffc4a0, sunDir: [-95, 26, 55], exposure: 1.02,
+      clouds: { cover: 0.42, color: 0xffc9bc, shade: 0x6d6a9c, scale: 0.6, opacity: 0.85 },
+      stars: 0.5,
+    },
+  ],
   decorate(ctx) {
     const { track, cx, cz, inner, rand, levels, group } = ctx;
     forest(track, cx, cz, inner, rand, levels, group);
     rocks(track, cx, cz, inner, rand, levels, group);
     iceSpires(track, cx, cz, inner, rand, levels, group);
     cabins(track, cx, cz, inner, rand, levels, group);
-    clouds(cx, cz, inner, rand, levels, group);
     const snow = snowfall(rand, group);
     return { update: (dt, t) => { snow.uniforms.time.value = t; } };
   },

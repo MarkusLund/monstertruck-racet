@@ -13,6 +13,8 @@ npm test                  # alle Playwright-tester
 npx playwright test tests/game.spec.js            # én fil
 npx playwright test tests/game.spec.js -g "mynter"       # tester med navn som matcher
 TEST_SEED=3 npx playwright test tests/terrain.spec.js    # annen bane (standard-frø er 7)
+# hele pakken i parallelle deler (hver TEST_PORT får egen server, eget hurtiglager og egen resultatmappe):
+TEST_PORT=5331 npx playwright test --shard=1/4 --workers=3
 npm run cf:dev            # bygg + wrangler dev på :8787 (åpne med ?role=client, ellers blir localhost vert)
 npm run deploy            # bygg + deploy til Cloudflare
 npm run tunnel            # cloudflared-tunnel mot :5173 (adressen vises på startskjermen)
@@ -23,14 +25,23 @@ Playwright starter selv en egen Vite på port 5199 (`reuseExistingServer`) og br
 ## Arkitektur
 
 ### Simuleringen er ren og delt
-`src/game.js` (`Game`) og det den importerer (`truck.js`, `track.js`, `terrain.js`, `fences.js`, `pads.js`, `powerups.js`) er ren spillogikk uten DOM eller three.js. Den samme koden kjøres både i nettleseren (`src/main.js`) og i Cloudflare-workeren (`server/worker.js`). Ikke importer three.js, `window` eller DOM i disse filene. Alt som er visuelt ligger i `render.js`, `scenery.js`, `fencemesh.js`, `fx.js`, `countdown.js` og `camera.js` (f.eks. `fences.js` = kollisjonslogikk, `fencemesh.js` = geometri). Lyden ligger i `sound.js`, `engine-sound.js` og `music.js`.
+`src/game.js` (`Game`) og det den importerer (`truck.js`, `track.js`, `tracknames.js`, `terrain.js`, `biomes.js` og `biomes/<navn>.js`, `surfaces.js`, `wrecks.js`, `fences.js`, `pads.js`, `powerups.js`), pluss `ai.js` og `evlog.js`, er ren spillogikk uten DOM eller three.js. Den samme koden kjøres både i nettleseren (`src/main.js`) og i Cloudflare-workeren (`server/worker.js`). Ikke importer three.js, `window` eller DOM i disse filene. Alt som er visuelt ligger i `render.js` (scene, skygger, ruter), `roadmesh.js`, `roadside.js`, `scenery*.js`, `biomes/<navn>-visual.js`, `sky.js`, `truckmesh.js`/`truckgeo.js`, `propmesh.js` (mynter, bokser, raketter, feller), `wreckmesh.js`, `fencemesh.js`, `fx.js`, `skidmarks.js`, `chasecam.js`, `quality.js` (senker oppløsningen når det går tregt) og `countdown.js`. HUD-en ligger i `hud.js`, `stats.js` (stilpoeng og rundetider, telles lokalt fra hendelsene), `moves.js` (figurene på startskjermen) og `racecenter.js` (f.eks. `fences.js` = kollisjonslogikk, `fencemesh.js` = geometri). Lyden ligger i `sound.js`, `engine-sound.js` og `music.js`.
 
 - Fast tidssteg `DT = 1/60`. `game.step(inputs)` tar én input per truck (`{ throttle, steer, brake, jump }`).
 - Tilstander: `menu` → `countdown` → `racing` → `finished`.
 - Simuleringen legger hendelser i `game.events` (lyd/effekter). Kalleren tømmer listen etter hvert steg og sender dem videre i øyeblikksbildet (`s.ev`).
 
 ### Determinisme fra ett frø
-Bane, terreng, gjerder og mynter genereres fra `game.seed` med `mulberry(seed)`. Klienter mottar bare frøet og bygger identisk bane selv (`applySnapshot` kaller `newRace(sn.seed)` når frøet endres). Ny tilfeldighet i banegenereringen må bruke den seedede generatoren som sendes inn, aldri `Math.random`. `terrain.js` har modulnivå-tilstand (`active`) som settes av `setTerrain`; `groundHeight` m.fl. leser fra den.
+Bane, terreng, gjerder og mynter genereres fra `game.seed` med `mulberry(seed)`. Klienter mottar bare frøet og bygger identisk bane selv (`applySnapshot` kaller `newRace(sn.seed)` når frøet endres). Ny tilfeldighet i banegenereringen må bruke den seedede generatoren som sendes inn, aldri `Math.random`. `terrain.js` har modulnivå-tilstand (`active`) som settes av `setTerrain`; `groundHeight` m.fl. leser fra den. Flere rom deler modulen i Cloudflare-workeren, så hvert `Game` har sitt eget `game.terrain`, og `useTerrain(game.terrain)` kalles før det regnes (`step`, `applySnapshot`, `giveItem`, `tick` i workeren). Biomene i `biomes/<navn>.js` skal ikke ha egen modultilstand: bruk `water` og `mem` som `shape()` får.
+
+### Baner og biomer
+- `biomeForSeed(seed)` = `BIOMES[(seed + 1) % 8]`: fjord (7), ørken (8), snø (9), strand (10), vulkan (11), høst (12), måne (13, `gravity` 0,55), by (14). Tallene er frø som gir biomet.
+- `STYLES` i `track.js` har seks karakterer (`fart`, `teknisk`, `atter`, `motocross`, `fjellpass`, `rundbane`). Veibredden varierer: bruk `track.pts[i].hw` eller `halfWidthAt(track, s)`, ikke `track.halfWidth` (bare nominell).
+- Ramper kan dekke bare en del av bredden (`lat0`/`lat1`). `heightAt` = rampe + brodekke, `deckAt` = bare brodekket. Høyde over underlaget er `t.y - t.floor`; `clearance(t)` måler fra bakken og er feil på broer.
+- Feller og raketter har `deck` (brodekkets høyde), så de bare treffer på sin egen vei der banen krysser seg selv.
+
+### Kjøreregler (truck.js)
+Drift i tre nivåer (`DRIFT_TIERS`) gir turbo når den slippes, og hopp-drift lader raskere. Hopp i lufta gir triks (`trick`, `trickKind`), ren landing gir turbo. Rakettstart krever at gassen trykkes inn de siste `START_WINDOW` sekundene (AI-en får derfor også input under nedtellingen). Vrak (`game.wrecks`) knuses og kommer tilbake hver runde. Den som er truffet er immun en liten stund (`immune`).
 
 ### Nettverk: to servermodi, samme protokoll
 1. **Vite-relay** (`server/relay.js`, Vite-plugin): «dum» videresending per rom. Én nettleser er vert (localhost, eller `?role=host`), kjører simuleringen i `main.js` (`simStep`, `hostMessage`) og sender øyeblikksbilder. Serveren har også `/api/info` (LAN- og tunneladresser).
@@ -40,7 +51,7 @@ Klientsiden (`clientMessage`/`clientStep` i `main.js`) er den samme i begge modi
 
 `src/net.js`: WebSocket for lobby og signalering, pluss forsøk på direkte WebRTC-datakanal (uordnet, uten gjensending) for `snap` og `in`. Faller tilbake til WebSocket. Øyeblikksbilder har løpenummer `q`, og gamle bilder kastes.
 
-Cloudflare-lobbyen (kun `worker.js`; relayen/verten støtter den ikke, og klienten faller tilbake til gammel `start`-oppførsel når `lobby` mangler `rdy`): `ready` (klient → server) veksler spillerens klar-markering (Enter/kontroller-bekreft), og løpet starter når alle ikke-tilskuere er klare (alene: umiddelbart). `go` («start nå», tasten `S`) tvinger start. `lobby` har feltet `rdy` (0/1 per spiller, samme rekkefølge som `you`). `start` brukes fortsatt for «finished → nytt løp». En spiller med `pid` som kobler til mens et løp pågår overtar siste AI-truck (`assign` + `lobby`); finnes ingen, ser hen på som før.
+Cloudflare-lobbyen (kun `worker.js`; relayen/verten støtter den ikke, og klienten faller tilbake til gammel `start`-oppførsel når `lobby` mangler `rdy`): `ready` (klient → server) veksler spillerens klar-markering (Enter/kontroller-bekreft), og løpet starter når alle ikke-tilskuere er klare (alene: umiddelbart). `go` («start nå», tasten `S`) tvinger start. `lobby` har feltet `rdy` (0/1 per spiller, samme rekkefølge som `you`). `start` brukes fortsatt for «finished → nytt løp». En spiller med `pid` som kobler til mens et løp pågår overtar den første AI-trucken, så botene fortsatt ligger sist (`assign` + `lobby`); finnes ingen, ser hen på som før.
 
 ### Fem spillere (fire kontrollere + tastatur)
 `MAX_PLAYERS = 5`. Er alle fire kontroller-plassene (`input.pads`) fylt, blir tastaturet en egen spiller 5 (`KEYBOARD_SEAT`, `keyboardSeatFree` i `main.js`) og tastene til spiller 1–2 slutter å virke (`input.keyboardSeat`, settes ved løpsstart). Tastene: piltaster venstre/høyre = sving, Space eller A = hopp, S eller ↑ = gass, ↓ = rygg. Med færre enn fire kontrollere er tastaturet spiller 1–2 som før. Fem ruter bruker 3×2-oppsett (`layoutViews`) der den sjette ruta har tilskuerpanelet (`#racecenter.n5`). Arrayer per truck i `render.js`/`fx.js` må ha fem elementer.
@@ -58,14 +69,14 @@ Alt er syntetisert med Web Audio (ingen lydfiler) og startes av første tastetry
 - Feil i lydkoden fanges i `Sound.update`/`Sound.event` og i sequenceren, så de aldri stopper spill-løkka eller gjentar et steg.
 
 ### Øyeblikksbilder
-30 per sekund (hvert andre steg). `Game.snapshot()`/`applySnapshot()` i `game.js` serialiserer kompakt. Truck-felt som klienter trenger må stå i `TRUCK_FIELDS`. `lerpSnapshot` (net.js) interpolerer feltene i `SMOOTH`. Klienten spiller av fra en jitterbuffer der forsinkelsen tilpasses p95 av gapene mellom bildene (`updateSnapDelay` i main.js).
+30 per sekund (hvert andre steg). `Game.snapshot()`/`applySnapshot()` i `game.js` serialiserer kompakt. Truck-felt som klienter trenger må stå i `TRUCK_FIELDS`. Hendelsene (`s.ev`) sendes som `[[løpenummer, hendelser], …]` og gjentas i åtte bilder (`EventLog`), og klienten tar hver bunke én gang (`EventReader`), så tapte bilder ikke gir tapte hendelser. `lerpSnapshot` (net.js) interpolerer feltene i `SMOOTH`. Klienten spiller av fra en jitterbuffer der forsinkelsen tilpasses p95 av gapene mellom bildene (`updateSnapDelay` i main.js).
 
 ### URL-parametre (main.js)
 `?manual=1` (ingen sanntidsløkke, testene styrer tiden), `?room=navn`, `?role=host|client`, `?watch` (ren tilskuerskjerm), `?restart` (nullstiller rommet på Cloudflare), `?debug` (fps/nettverks-overlay). Uten `manual` (eller med `room`) kobler siden til `/ws`.
 
 ## Tester
 
-Testene driver spillet via `window.__game` (definert nederst i `main.js`): `advance(s)` (simuler og tegn), `simulate(s)` (uten tegning, raskt), `state()`, `teleport`, `quiet`, `addBarricade`, `addCoin`. Utvid disse krokene når en ny test trenger tilgang til intern tilstand.
+Testene driver spillet via `window.__game` (definert nederst i `main.js`): `advance(s)` (simuler og tegn), `simulate(s)` (uten tegning, raskt), `state()`, `teleport`, `quiet`, `addBarricade`, `addCoin`, `addWreck(s, lat, color)`, `addSurface(kind, s0, s1, lat0, lat1)`. Utvid disse krokene når en ny test trenger tilgang til intern tilstand.
 
 `tests/helpers.js`:
 - `open(page)` erstatter `Math.random` med en seedet generator (`TEST_SEED`) og åpner `?manual=1`, så banene er like hver gang.

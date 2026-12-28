@@ -1,9 +1,18 @@
 import { LAPS } from './game.js';
+import { fmtTime } from './stats.js';
+import { terrainBiome } from './terrain.js';
 
 // Tilskuerpanelet midt på delt skjerm: minikart over banen, hvor mange runder som gjenstår og stillingen.
 // Vises for tilskuere (fjernspillere som ikke er med i løpet) og på vertens skjerm når den viser flere spillere.
 
 const COLORS = ['#ff6a50', '#5aa2ff', '#4fd36a', '#ffc83a', '#b678ff'];
+const SURFACE_COLORS = ['', '#6b4a2b', '#8fdcff', '#c9a25a', '#8a6238']; // gjørme, is, grus og jord (se surfaces.js)
+// Bakkefargen på kartet (midten og kanten) følger biomet.
+const GROUND = {
+  fjord: ['#2c4a2a', '#1c2c1d'], orken: ['#8a5a2e', '#57371d'], sno: ['#7f93a8', '#4f6175'], strand: ['#2f7a72', '#1c4a4c'],
+  vulkan: ['#4a2620', '#211316'], host: ['#6b4420', '#3a2817'], mane: ['#4a4d5c', '#22242e'], by: ['#2c2f55', '#171930'],
+};
+const LIST_EVERY = 200; // ms mellom hver gang avstandene skrives, så de kan leses
 
 export class RaceCenter {
   constructor(el) {
@@ -19,6 +28,13 @@ export class RaceCenter {
     this.base = null; // ferdigtegnet bane (lages på nytt når banen eller størrelsen endres)
     this.baseKey = '';
     this.listKey = '';
+    this.listAt = -Infinity;
+    this.final = false; // lederen er på siste runde
+    this.texts = Object.fromEntries(['badge', 'lap', 'left', 'time', 'join'].map((id) => [id, el.querySelector(`#rc-${id}`)]));
+    this.list = el.querySelector('#rc-list');
+    // Bredden måles bare når den endres, så tegningen aldri tvinger fram ny layout.
+    this.width = 0;
+    new ResizeObserver(([e]) => { this.width = e.contentRect.width; }).observe(this.canvas);
   }
 
   // Skalerer banen inn i et kvadrat med litt luft rundt. x mot høyre, z nedover (sett rett ovenfra).
@@ -49,6 +65,17 @@ export class RaceCenter {
     g.strokeStyle = '#c9ced8';
     g.lineWidth = size * 0.032;
     g.stroke();
+    // Felt med annet underlag (og snarveier ved siden av veien) i egen farge.
+    for (const f of track.surfaces || []) {
+      const lat = (f.lat0 + f.lat1) / 2;
+      g.beginPath();
+      for (let i = Math.ceil(f.s0 / 2); i <= f.s1 / 2; i++) {
+        const p = track.pts[i % track.count], [x, y] = map(p.x + p.nx * lat, p.z + p.nz * lat);
+        g.lineTo(x, y);
+      }
+      g.strokeStyle = SURFACE_COLORS[f.kind] || '#c9ced8';
+      g.stroke();
+    }
     // Ramper og boost-pads som små markeringer langs banen.
     const mark = (p, color) => {
       const [x, y] = map(p.x, p.z);
@@ -72,14 +99,28 @@ export class RaceCenter {
     return { canvas: c, map };
   }
 
-  update(game, { badge = '', join = '', name = (i) => `Spiller ${i + 1}` } = {}) {
+  // now: tidspunktet i ms (Infinity: oppdater alt med en gang).
+  update(game, { badge = '', join = '', name = (i) => `Spiller ${i + 1}`, now = Infinity } = {}) {
+    const order = game.order();
+    if (this.width) this.drawMap(game, order);
+    this.updateTexts(game, order[0], badge, join);
+    if (now - this.listAt < LIST_EVERY && now !== Infinity) return;
+    this.listAt = now === Infinity ? -Infinity : now;
+    this.updateList(game, order, name);
+  }
+
+  drawMap(game, order) {
     const { canvas, ctx } = this;
-    const css = canvas.clientWidth;
-    if (!css) return;
-    const size = Math.round(css * Math.min(window.devicePixelRatio || 1, 2));
+    const size = Math.round(this.width * Math.min(window.devicePixelRatio || 1, 2));
     if (canvas.width !== size) canvas.width = canvas.height = size;
-    const key = `${game.seed}|${size}|${game.track.pads?.length}|${game.track.jumps?.length}`;
-    if (key !== this.baseKey) { this.baseKey = key; this.base = this.drawBase(game.track, size); }
+    const key = `${game.seed}|${size}|${game.track.pads?.length}|${game.track.jumps?.length}|${game.track.surfaces?.length}`;
+    if (key !== this.baseKey) {
+      this.baseKey = key;
+      this.base = this.drawBase(game.track, size);
+      const [inner, outer] = GROUND[terrainBiome()] || GROUND.fjord;
+      canvas.style.setProperty('--in', inner);
+      canvas.style.setProperty('--out', outer);
+    }
     const { map } = this.base;
 
     ctx.clearRect(0, 0, size, size);
@@ -96,8 +137,8 @@ export class RaceCenter {
       ctx.beginPath(); ctx.arc(x, y, size * 0.012, 0, Math.PI * 2); ctx.fill();
     }
     // Truckene, den bakerste tegnes først så lederen ligger øverst.
-    const order = game.order();
-    for (const t of [...order].reverse()) {
+    for (let k = order.length - 1; k >= 0; k--) {
+      const t = order[k];
       const [x, y] = map(t.x, t.z);
       const r = size * (t === order[0] ? 0.042 : 0.034);
       ctx.save();
@@ -116,20 +157,23 @@ export class RaceCenter {
       ctx.fill();
       ctx.restore();
     }
+  }
 
-    const leader = order[0];
+  updateTexts(game, leader, badge, join) {
     const lap = game.lap(leader);
     const left = LAPS - lap;
-    this.text('rc-badge', badge);
-    this.el.querySelector('#rc-badge').classList.toggle('hidden', !badge);
-    this.text('rc-lap', game.state === 'countdown' ? 'Klar …' : `Runde ${lap}/${LAPS}`);
-    this.text('rc-left', game.state === 'countdown' ? `${LAPS} runder` : left === 0 ? 'Siste runde!' : `${left} ${left === 1 ? 'runde' : 'runder'} igjen`);
-    this.el.classList.toggle('final', game.state === 'racing' && left === 0);
-    this.text('rc-time', fmtTime(game.time));
-    this.text('rc-join', join);
+    this.text('badge', badge);
+    this.texts.badge.classList.toggle('hidden', !badge);
+    this.text('lap', game.state === 'countdown' ? 'Klar …' : `Runde ${lap}/${LAPS}`);
+    this.text('left', game.state === 'countdown' ? `${LAPS} runder` : left === 0 ? 'Siste runde!' : `${left} ${left === 1 ? 'runde' : 'runder'} igjen`);
+    this.final = game.state === 'racing' && left === 0;
+    this.text('time', fmtTime(game.time));
+    this.text('join', join);
+  }
 
+  updateList(game, order, name) {
     // Stillingen: plass, navn, runde og avstand til lederen.
-    const { length } = game.track;
+    const { length } = game.track, leader = order[0];
     const rows = order.map((t, i) => {
       const behind = Math.max(0, leader.dist - t.dist);
       const laps = Math.floor(behind / length);
@@ -138,16 +182,11 @@ export class RaceCenter {
       const prog = Math.round(game.progress(t) * 100);
       return `<li class="c${t.id}"><b>${i + 1}</b><span class="nm">${name(t.id)}</span><span class="gp">${gap}</span><i style="width:${prog}%"></i></li>`;
     }).join('');
-    if (rows !== this.listKey) { this.listKey = rows; this.el.querySelector('#rc-list').innerHTML = rows; }
+    if (rows !== this.listKey) { this.listKey = rows; this.list.innerHTML = rows; }
   }
 
   text(id, value) {
-    const e = this.el.querySelector(`#${id}`);
+    const e = this.texts[id];
     if (e.textContent !== value) e.textContent = value;
   }
-}
-
-function fmtTime(t) {
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 }

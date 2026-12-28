@@ -1,69 +1,241 @@
-import { mulberry } from './game.js';
-import { posAt, wrapS, SPACING } from './track.js';
-import { MAX_SPEED } from './truck.js';
+import { mulberry, DT, START_WINDOW } from './game.js';
+import { posAt, wrapS, nearest, halfWidthAt, SPACING } from './track.js';
+import { fenceAt, fenceLat } from './fences.js';
+import { SURFACE, DIRT } from './surfaces.js';
+import { MAX_SPEED, TRICK_TIME, turnRate } from './truck.js';
 
 // AI-motstander: ren funksjon av spilltilstanden (ingen DOM, ingen Math.random). Tilfeldighet kommer fra mulberry.
 export const LEVELS = ['lett', 'middels', 'vanskelig'];
 export const LEVEL_LABELS = ['Lett', 'Middels', 'Vanskelig'];
 
-// tempo: andel av topptempoet i svinger og på rette; look: lookahead (m) ved stå og per m/s;
+// tempo/burst: andel av topptempoet uten og med turbo; look: lookahead (m) ved stå og per m/s;
 // gain: P-forsterkning på vinkelfeil; delay: reaksjonsforsinkelse i steg; wobble: feil i sideplassering (m) og styring;
-// rubber: gummibånd (maks nedbremsing for leder).
+// rubber/chase: gummibånd (maks nedbremsing for lederen, og ekstra innsats for den som henger etter); line: hvor tett den følger innersvingene (0..1).
+// Sjanser (0..1): alert: ser miner, olje og raketter i tide, hop: hopp-drift i en sving, trick: triks i et stort svev, start: rakettstart.
 const PARAMS = [
-  { tempo: 0.7, look: 9, lookSpeed: 0.45, gain: 1.6, delay: 14, wobble: 4, steerErr: 0.22, rubber: 0.12 },
-  { tempo: 0.88, look: 11, lookSpeed: 0.5, gain: 2, delay: 8, wobble: 2, steerErr: 0.1, rubber: 0.04 },
-  { tempo: 1, look: 13, lookSpeed: 0.55, gain: 2.4, delay: 3, wobble: 0.6, steerErr: 0.02, rubber: 0 },
+  { tempo: 0.7, burst: 0.92, look: 10, lookSpeed: 0.5, gain: 1.5, delay: 10, wobble: 4, steerErr: 0.22, rubber: 0.14, chase: 0.16, line: 0.15, alert: 0.35, hop: 0, trick: 0.25, start: 0.1 },
+  { tempo: 0.88, burst: 1.2, look: 11, lookSpeed: 0.5, gain: 2, delay: 8, wobble: 2, steerErr: 0.1, rubber: 0.09, chase: 0.13, line: 0.45, alert: 0.65, hop: 0.35, trick: 0.55, start: 0.35 },
+  { tempo: 1, burst: 1.5, look: 13, lookSpeed: 0.55, gain: 2.4, delay: 3, wobble: 0.6, steerErr: 0.02, rubber: 0.03, chase: 0, line: 0.75, alert: 0.92, hop: 0.8, trick: 0.9, start: 0.65 },
+];
+
+// Personlighet per truck: hva den er mest glad i. item/coin/wreck/ramp: hvor sterkt den trekkes mot dem, hop/trick: ganges med sjansene.
+const CHARACTERS = [
+  { item: 1, coin: 0.8, wreck: 1, ramp: 0.8, hop: 1, trick: 1 }, // allsidig
+  { item: 1, coin: 1.8, wreck: 0.8, ramp: 0.5, hop: 0.8, trick: 0.7 }, // samleren: mynter
+  { item: 0.9, coin: 0.6, wreck: 2, ramp: 2, hop: 0.7, trick: 1.05 }, // stuntkjøreren: ramper, vrak og triks
+  { item: 0.9, coin: 0.7, wreck: 1, ramp: 0.7, hop: 1.4, trick: 0.8 }, // drifteren
+  { item: 1.8, coin: 0.7, wreck: 1.4, ramp: 1, hop: 0.9, trick: 1 }, // bråkmakeren: power-ups
 ];
 
 const QUIET = { throttle: 0, steer: 0, brake: 0, jump: false };
 const STUCK_SPEED = 1.5; // under dette regnes trucken som stillestående
 const STUCK_TIME = 2; // sekunder stillestående før rygging
 const REVERSE_TIME = 1.3;
-const CORNER_GRIP = 0.8; // andel av teoretisk svingegrense vi tør å ta
+const CORNER_GRIP = 0.82; // andel av svinghastigheten vi regner med å få brukt i en sving
+const BRAKE_DECEL = 16; // m/s² når fartsprofilen regnes ut
 const BRAKE_ZONE = 8; // m/s over målfart før full brems
+const PLAN_EVERY = 5; // sideplasseringen planlegges på nytt så ofte (steg)
+const PLAN_AHEAD = 75; // meter framover som planleggingen ser
+const LANES = 9; // så mange sideplasseringer vurderes
+const CORNER_K = 0.009; // krappere enn dette (rad/m) regnes som en sving
+const HOP_ANGLE = 0.6; // svinger som dreier mindre enn dette er ikke verdt en hopp-drift
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-// Krumning (rad/m) per banepunkt, glattet over noen punkter. Bufres per bane.
-const curvCache = new WeakMap();
-function curvatureOf(track) {
-  let k = curvCache.get(track);
-  if (k) return k;
+// Alt AI-en trenger å vite om banen, regnet ut én gang per bane: glattet krumning med fortegn (positiv = høyre),
+// fartsprofil (m/s, tar høyde for bremselengden), ideell sideplassering (-1..1 av halve bredden) og svingene.
+const infoCache = new WeakMap();
+function trackInfo(track) {
+  let info = infoCache.get(track);
+  if (info) return info;
   const { pts, count } = track;
-  const raw = pts.map((p, i) => {
-    const q = pts[(i + 1) % count];
-    return Math.abs(Math.atan2(p.tx * q.tz - p.tz * q.tx, p.tx * q.tx + p.tz * q.tz)) / SPACING;
-  });
-  k = raw.map((_, i) => {
+  const at = (i) => (i + count) % count;
+  const smooth = (arr, r) => arr.map((_, i) => {
     let sum = 0;
-    for (let o = -2; o <= 2; o++) sum += raw[(i + o + count) % count];
-    return sum / 5;
+    for (let o = -r; o <= r; o++) sum += arr[at(i + o)];
+    return sum / (2 * r + 1);
   });
-  curvCache.set(track, k);
-  return k;
+  const raw = pts.map((p, i) => {
+    const q = pts[at(i + 1)];
+    return Math.atan2(p.tx * q.tz - p.tz * q.tx, p.tx * q.tx + p.tz * q.tz) / SPACING;
+  });
+  const k = smooth(raw, 2);
+  const speed = k.map((c) => {
+    let v = MAX_SPEED * 1.5;
+    while (v > 12 && turnRate(v) * CORNER_GRIP < v * Math.abs(c)) v -= 0.5;
+    return v;
+  });
+  for (let n = 2 * count - 1; n >= 0; n--) {
+    const i = n % count;
+    // I svevet etter en rampe kan man ikke bremse.
+    const fly = track.jumps.some((j) => i * SPACING > j.s1 - 2 && i * SPACING < j.s1 + 45);
+    speed[i] = Math.min(speed[i], Math.sqrt(speed[at(i + 1)] ** 2 + 2 * (fly ? 0 : BRAKE_DECEL) * SPACING));
+  }
+  const line = smooth(k.map((c) => clamp(c / 0.018, -1, 1)), 10);
+  // Svinger: sammenhengende punkter som dreier samme vei. corner[i] = svingen punkt i ligger i (eller null).
+  const corner = new Array(count).fill(null);
+  for (let i = 0; i < count; i++) {
+    const dir = Math.abs(k[i]) > CORNER_K ? Math.sign(k[i]) : 0;
+    if (!dir) continue;
+    const prev = i ? corner[i - 1] : null;
+    const c = prev && prev.dir === dir ? prev : { dir, i0: i, i1: i, angle: 0 };
+    c.i1 = i;
+    c.angle += Math.abs(k[i]) * SPACING;
+    corner[i] = c;
+  }
+  info = { k, speed, line, corner };
+  infoCache.set(track, info);
+  return info;
+}
+
+// Sideforskyvningen til mynter og bokser (de har bare s og x/z). Bufres per liste.
+const latCache = new WeakMap();
+function latsOf(track, list) {
+  let c = latCache.get(list);
+  if (!c || c.length !== list.length) {
+    c = list.map((o) => {
+      const p = track.pts[Math.round(wrapS(track, o.s) / SPACING) % track.count];
+      return (o.x - p.x) * p.nx + (o.z - p.z) * p.nz;
+    });
+    latCache.set(list, c);
+  }
+  return c;
+}
+
+// Hvor langs banen en mine eller oljeflekk ligger. Bufres per felle.
+const trapCache = new WeakMap();
+function trapSpot(track, o) {
+  let n = trapCache.get(o);
+  if (!n) trapCache.set(o, n = nearest(track, o.x, o.z));
+  return n;
 }
 
 export function createAI(seed, truckId, level) {
-  const p = PARAMS[Math.max(0, Math.min(PARAMS.length - 1, Math.round(level)))];
+  const p = PARAMS[clamp(Math.round(level), 0, PARAMS.length - 1)];
+  const me = CHARACTERS[truckId % CHARACTERS.length];
   const rand = mulberry((seed * 7919 + truckId * 104729 + 17) | 0);
   const steerHist = new Array(p.delay + 1).fill(0);
   let wobbleLat = 0, wobbleTarget = 0, wobbleTimer = 0;
   let steerErr = 0;
   let stillTime = 0, reverseTime = 0;
+  let gasAt = null; // nedtellingen da gassen trykkes inn
+  let plan = 0, goal = 0, lane = null; // steg til neste planlegging, valgt og glattet sideplassering
+  let corner = null, hopHere = false; // svingen vi er i (eller på vei inn i), og om den tas med hopp-drift
+  let flying = false, stunts = false; // i lufta, og om vi gjør triks i dette svevet
+  let ramp = null, rampJump = false; // rampen vi er på vei opp, og om vi hopper fra kanten
+  let held = false; // hopp var inne i forrige steg (ett trykk = ett hopp)
+  const noticed = new WeakMap(); // farer (olje, miner, raketter, sperrer, snarveier) -> om vi reagerer på dem
+
+  const notices = (o, chance) => {
+    if (!noticed.has(o)) noticed.set(o, rand() < chance);
+    return noticed.get(o);
+  };
+
+  // Velger sideplassering: innersving, item-bokser, pads, mynter, vrak og ramper trekker, mens farer og dårlig underlag støter.
+  function chooseLane(game, t, info) {
+    const { track } = game;
+    const { length } = track;
+    const hw = halfWidthAt(track, t.s + 20) - 2.2;
+    const ahead = (s) => { const d = s - t.s; return d - Math.round(d / length) * length; };
+    const spots = []; // { lat, half, value }
+    const add = (s, lat, half, value) => {
+      const d = ahead(s);
+      if (d < 6 || d > PLAN_AHEAD || Math.abs(lat - t.lat) > 3 + 0.3 * d) return; // bak oss, for langt fram eller for langt til siden
+      spots.push({ lat, half, value: value * (1 - 0.5 * d / PLAN_AHEAD) });
+    };
+
+    for (const bar of game.barricades) {
+      const d = ahead(bar.s);
+      if (d < -5 || d > PLAN_AHEAD || t.shield > 0 || jumpsOver(bar)) continue;
+      // Rundt sperren via gresset, på den siden som er åpen og nærmest.
+      const at = Math.round(wrapS(track, bar.s) / SPACING) % track.count;
+      const out = bar.halfWidth + 3;
+      const open = (side) => { const kind = fenceAt(track, at, side); return !kind || fenceLat(track, at, kind) > out; };
+      const near = Math.sign(t.lat) || 1;
+      return out * (open(near) || !open(-near) ? near : -near);
+    }
+    for (const c of track.shortcuts || []) {
+      if (notices(c, p.line) && ahead(c.s0) < 12 && ahead(c.s1) > 25) return (c.lat0 + c.lat1) / 2;
+    }
+
+    const boxLat = latsOf(track, game.boxes), coinLat = latsOf(track, game.coins);
+    game.boxes.forEach((b, n) => { if (b.cooldown <= 0.5) add(b.s, boxLat[n], 3, 2.2 * me.item); });
+    game.coins.forEach((c, n) => { if (!c.taken) add(c.s, coinLat[n], 2, 0.35 * me.coin); });
+    for (const pad of track.pads) add(pad.s, pad.lat, 3.5, 2);
+    for (const w of game.wrecks) if (!w.crushed) add(w.s, w.lat, 2.2, 1.2 * me.wreck);
+    for (const j of track.jumps) if (j.lat0 !== undefined) add(j.s0, (j.lat0 + j.lat1) / 2, (j.lat1 - j.lat0) / 2, me.ramp * p.trick * 1.5);
+    for (const m of game.mines) if (notices(m, p.alert)) add(trapSpot(track, m).s, trapSpot(track, m).lat, 4.5, -6);
+    for (const o of game.oils) if (notices(o, p.alert)) add(trapSpot(track, o).s, trapSpot(track, o).lat, 5.5, -4);
+    for (const f of track.surfaces) {
+      const bad = 1 - Math.min(SURFACE[f.kind].top, 0.4 + SURFACE[f.kind].grip * 0.6);
+      if (f.kind !== DIRT) add(Math.max(f.s0, Math.min(f.s1, t.s + 15)), (f.lat0 + f.lat1) / 2, (f.lat1 - f.lat0) / 2 + 1.5, -5 * bad * p.line);
+    }
+    for (const o of game.trucks) {
+      if (o === t || o.plane > 0 || o.rescue > 0) continue;
+      const d = ahead(o.s);
+      if (d > 5 && d < 26) add(o.s, o.lat, 4, d < 11 && o.speed < t.speed - 2 ? -1.2 : 0.3 * p.line); // forbi den trege, i dragsuget bak de raske
+    }
+
+    const i = Math.round(wrapS(track, t.s + 18) / SPACING) % track.count;
+    const ideal = info.line[i] * hw * p.line;
+    let best = 0, bestV = -Infinity;
+    for (let n = 0; n < LANES; n++) {
+      const lat = hw * (2 * n / (LANES - 1) - 1);
+      let v = -0.018 * (lat - ideal) ** 2 - 0.02 * Math.abs(lat - goal) - 0.04 * Math.abs(lat - t.lat);
+      for (const q of spots) v += q.value * Math.max(0, 1 - Math.abs(q.lat - lat) / (q.half + 1));
+      if (v > bestV) { bestV = v; best = lat; }
+    }
+    return best;
+  }
+
+  const jumpsOver = (bar) => p.hop > 0 && notices(bar, p.alert);
+
+  // Skal hoppknappen inn nå for å unngå noe rett foran (eller en rakett bakfra)?
+  function dodge(game, t) {
+    const { track } = game;
+    for (const r of game.projectiles) {
+      if (r.target !== t.id || r.missed) continue;
+      const closing = 60 - t.speed * Math.cos(r.dir - Math.atan2(t.vz, t.vx));
+      if (Math.hypot(r.x - t.x, r.z - t.z) < 3 + closing * 0.28 && notices(r, p.alert)) return true;
+    }
+    if (t.speed < 12) return false;
+    const fx = t.vx / t.speed, fz = t.vz / t.speed;
+    const inPath = (o, half, time) => {
+      const dx = o.x - t.x, dz = o.z - t.z, d = dx * fx + dz * fz;
+      return d > 0 && d < half + t.speed * time && Math.abs(dz * fx - dx * fz) < half;
+    };
+    for (const m of game.mines) if (inPath(m, 2.8, 0.22) && notices(m, p.alert)) return true;
+    for (const o of game.oils) if (inPath(o, 4, 0.16) && notices(o, p.alert)) return true;
+    for (const bar of game.barricades) {
+      let d = bar.s - t.s;
+      d -= Math.round(d / track.length) * track.length;
+      if (d > 4 && d < 4.5 + t.speed * 0.22 && Math.abs(t.lat) < bar.halfWidth + 1.4 && t.shield <= 0 && jumpsOver(bar)) return true;
+    }
+    return false;
+  }
 
   return {
     input(game, i) {
       const t = game.trucks[i];
+      if (game.state === 'countdown') {
+        // Rakettstart: noen treffer vinduet rett før GO, de andre er for tidlig ute.
+        if (gasAt === null) gasAt = rand() < p.start ? START_WINDOW * (0.1 + 0.8 * rand()) : START_WINDOW + 0.4 + rand();
+        return { ...QUIET, throttle: game.countdown <= gasAt ? 1 : 0 };
+      }
       if (game.state !== 'racing' || t.finished || t.rescue > 0 || t.noWheels > 0 || t.plane > 0) {
         stillTime = reverseTime = 0;
+        held = false;
+        lane = null;
         return { ...QUIET };
       }
       const { track } = game;
+      const info = trackInfo(track);
       const speed = t.speed;
       const vf = t.vx * Math.cos(t.theta) + t.vz * Math.sin(t.theta);
 
       // Feil: sideplasseringen drifter mot nye mål med jevne mellomrom, og styringen har et lavpassfiltrert avvik.
-      wobbleTimer -= 1 / 60;
+      wobbleTimer -= DT;
       if (wobbleTimer <= 0) {
         wobbleTarget = (rand() * 2 - 1) * p.wobble;
         wobbleTimer = 0.8 + rand() * 1.6;
@@ -72,50 +244,94 @@ export function createAI(seed, truckId, level) {
       steerErr += ((rand() * 2 - 1) * p.steerErr - steerErr) * 0.1;
 
       // Stuck: nesten stille i flere sekunder uten redning -> rygg mens vi styrer mot sentrallinja.
-      stillTime = speed < STUCK_SPEED ? stillTime + 1 / 60 : 0;
+      stillTime = speed < STUCK_SPEED ? stillTime + DT : 0;
       if (stillTime > STUCK_TIME) {
         reverseTime = REVERSE_TIME;
         stillTime = 0;
       }
 
+      if (--plan <= 0 || lane === null) {
+        plan = PLAN_EVERY;
+        goal = chooseLane(game, t, info);
+        lane ??= t.lat;
+      }
+      lane += clamp(goal - lane, -0.25, 0.25);
+
       const look = p.look + speed * p.lookSpeed;
-      const target = posAt(track, t.s + look, wobbleLat);
+      const target = posAt(track, t.s + look, lane + wobbleLat);
       const want = Math.atan2(target.z - t.z, target.x - t.x);
-      const err = angleDiff(want, t.theta);
+      // Styr etter der trucken faktisk er på vei, blandet med der nesa peker (i en sladd peker den inn i svingen).
+      const slip = vf > 6 ? angleDiff(t.theta, Math.atan2(t.vz, t.vx)) : 0;
+      const err = angleDiff(want, t.theta - slip * (t.hop || t.hopJump ? 0.75 : 0.45));
 
       if (reverseTime > 0) {
-        reverseTime -= 1 / 60;
+        reverseTime -= DT;
         // Bakover snur styringen retningen trucken dreier.
         steerHist.fill(0);
-        return { throttle: 0, steer: Math.max(-1, Math.min(1, -err * 2)), brake: 1, jump: false };
+        held = false;
+        return { throttle: 0, steer: clamp(-err * 2, -1, 1), brake: 1, jump: false };
       }
 
-      // Fart: ut fra største krumning de neste meterne, og bremselengde fram til den.
-      const k = curvatureOf(track);
-      const span = 20 + speed * 1.4;
-      let kMax = 0;
-      for (let d = 0; d <= span; d += SPACING * 2) {
-        const idx = Math.floor(wrapS(track, t.s + d) / SPACING) % track.count;
-        kMax = Math.max(kMax, k[idx]);
+      // Fart: fra banens fartsprofil litt framme, skalert etter nivået.
+      const here = Math.round(t.s / SPACING) % track.count;
+      const cornerSpeed = info.speed[(here + Math.round(speed * 0.25 / SPACING)) % track.count] * (0.8 + 0.2 * p.tempo);
+      let tempo = t.turbo > 0 ? p.burst : p.tempo;
+      // Gummibånd: lederen slakker litt av, mer jo større ledelse, og den som henger etter tar i mer.
+      if (game.trucks.length > 1) {
+        let best = -Infinity;
+        for (const o of game.trucks) if (o !== t) best = Math.max(best, o.dist);
+        const lead = t.dist - best;
+        tempo *= lead > 0 ? 1 - p.rubber * Math.min(1, lead / 80) : 1 + p.chase * clamp((-lead - 20) / 100, 0, 1);
       }
-      const cornerSpeed = (CORNER_GRIP * 1.9) / (kMax + 0.0166);
-      let tempo = p.tempo;
-      // Gummibånd: bare lederen bremses litt, mer jo større ledelse.
-      if (p.rubber > 0 && game.trucks.length > 1) {
-        const lead = t.dist - Math.max(...game.trucks.filter((o) => o !== t).map((o) => o.dist));
-        if (lead > 0) tempo *= 1 - p.rubber * Math.min(1, lead / 80);
-      }
-      const targetSpeed = Math.min(MAX_SPEED * tempo, cornerSpeed * (0.85 + 0.15 * p.tempo));
-      const over = vf - targetSpeed;
+      const over = vf - Math.min(MAX_SPEED * tempo, cornerSpeed);
       const throttle = over < 0 ? 1 : 0;
       const brake = over > 3 ? Math.min(1, (over - 3) / BRAKE_ZONE) : 0;
 
       // Styring: P-regulering mot vinkelfeil, forsinket med reaksjonstiden.
-      steerHist.push(Math.max(-1, Math.min(1, err * p.gain)));
-      const delayed = steerHist.shift();
-      const steer = Math.max(-1, Math.min(1, delayed + steerErr));
+      steerHist.push(clamp(err * p.gain, -1, 1));
+      let steer = clamp(steerHist.shift() + steerErr, -1, 1);
+      let jump = false;
 
-      return { throttle, steer, brake, jump: false };
+      // Hopp-drift: hopp inn i svingen, hold styringen inn til svingen er nesten over, og slipp så boosten.
+      const next = info.corner[(here + Math.round(speed * 0.3 / SPACING)) % track.count];
+      if (next !== corner) {
+        corner = next;
+        hopHere = !!corner && corner.angle > HOP_ANGLE && rand() < p.hop * me.hop;
+      }
+      if (corner && hopHere) {
+        const left = ((corner.i1 - here + track.count) % track.count) * SPACING;
+        if (!t.air && !t.hop && speed > 24 && corner === info.corner[(here + Math.round(speed * 0.12 / SPACING)) % track.count] && left > speed * 1.3 && Math.abs(t.lat) < halfWidthAt(track, t.s)) {
+          jump = true;
+          steer = corner.dir;
+        } else if ((t.hop || t.hopJump) && left > speed * 0.25 && err * corner.dir > -0.5) {
+          steer = corner.dir * Math.max(t.hop ? 0.25 : 0.55, steer * corner.dir);
+        }
+        if (t.landed && !t.hop) hopHere = false; // bommet: ikke prøv igjen i samme sving
+      }
+
+      // Ramper: stuntkjørerne hopper fra kanten for å få et ekstra langt svev (bare når det er rett framover).
+      const j = track.jumps.find((q) => t.s >= q.s0 && t.s < q.s1);
+      if (j && j !== ramp) rampJump = p.hop > 0 && rand() < 0.3 * p.trick * me.trick && maxCurve(info, track, here, 45) < 0.012;
+      ramp = j;
+      if (rampJump && j && !t.air && j.s1 - t.s < speed * 0.05) jump = true;
+
+      // Triks i store svev: bare hvis det er tid nok igjen (mindre margin jo bedre nivå).
+      if (t.air !== flying) {
+        flying = t.air;
+        stunts = flying && rand() < p.trick * me.trick;
+      }
+      if (t.air && stunts && !t.trick && !t.hopJump && t.timeToLand() > TRICK_TIME * (1.3 - 0.2 * p.alert)) jump = true;
+      if (!t.air && !jump) jump = dodge(game, t);
+
+      held = jump && !held; // knappen må slippes mellom hvert trykk
+      return { throttle, steer, brake, jump: held };
     },
   };
+}
+
+// Største krumning de neste n banepunktene.
+function maxCurve(info, track, from, n) {
+  let m = 0;
+  for (let o = 0; o < n; o++) m = Math.max(m, Math.abs(info.k[(from + o) % track.count]));
+  return m;
 }

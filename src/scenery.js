@@ -3,20 +3,16 @@
 // Alt lages lokalt fra terrenget (som er seedet fra banen), så ingenting av dette sendes over nettet.
 // Egen tilfeldighetsstrøm (ikke Math.random), så spillets tilfeldigheter ikke påvirkes av hva som tegnes.
 import * as THREE from 'three';
-import { groundHeight, roadDistance, terrainLevels, terrainBiome } from './terrain.js';
-import { visualForBiome, VISUALS } from './biome-visuals.js';
+import { posAt } from './track.js';
+import { groundHeight, roadDistance, terrainLevels } from './terrain.js';
 import {
-  HORIZON, SUN_DIR, DETAIL_RANGE, mulberry, clamp01, tileNoise, dataTexture, canvasTex, mergeGeometries,
+  HORIZON, DETAIL_RANGE, mulberry, clamp01, tileNoise, dataTexture, canvasTex, mergeGeometries,
   instancedCells, softBlob, resetDetailCells, getDetailCells,
 } from './scenery-util.js';
 
-export { SUN_DIR };
-export const FOG_COLOR = VISUALS.fjord.fog.color; // tåkefargen til fjord (render.js bruker biomets egen fog)
-
 const TERRAIN_CELLS = 440; // ruter per side i bakkenettet (tett nær banen, grovere ut mot horisonten)
 const INNER_FRAC = 0.74; // andel av rutene som brukes på den tette delen rundt banen
-const CHUNKS = 8; // bakken deles i 8×8 biter, så det som er bak kameraet ikke tegnes
-
+const CHUNKS = 6; // bakken deles i 6×6 biter, så det som er bak kameraet ikke tegnes
 
 // Grå detaljtekstur (stein, gress og grus i ett): fargen kommer fra vertex-fargene.
 function detailTexture(rand) {
@@ -52,36 +48,28 @@ function waterNormals(rand) {
   }, false);
 }
 
-// Himmelen som miljøkart, så fjorden speiler himmel og sol.
-const envCache = new WeakMap(); // renderer -> (visual -> miljøkart)
-function skyEnvironment(renderer, visual) {
-  if (!envCache.has(renderer)) envCache.set(renderer, new Map());
-  const cache = envCache.get(renderer);
-  if (cache.has(visual)) return cache.get(visual);
-  const { horizon, zenith, below } = visual.env;
-  const scene = new THREE.Scene();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    uniforms: { sun: { value: SUN_DIR }, horizon: { value: new THREE.Vector3(...horizon) }, zenith: { value: new THREE.Vector3(...zenith) }, below: { value: new THREE.Vector3(...below) } },
-    vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 vDir; uniform vec3 sun, horizon, zenith, below;
-      void main() {
-        float y = max(vDir.y, 0.0);
-        vec3 col = mix(horizon, zenith, pow(y, 0.55));
-        if (vDir.y < 0.0) col = below;
-        col += vec3(1.0, 0.9, 0.7) * pow(max(dot(vDir, sun), 0.0), 600.0) * 30.0;
-        col += vec3(1.0, 0.85, 0.6) * pow(max(dot(vDir, sun), 0.0), 8.0) * 0.25;
-        gl_FragColor = vec4(col, 1.0);
-      }`,
+// Hvor langt (x, z) er utenfor asfaltkanten der veien går (veibredden varierer). Bare presis nær veien; ellers Infinity.
+function roadEdge(track) {
+  const { pts, count } = track;
+  return (x, z, d) => {
+    if (d > 32) return Infinity;
+    let best = Infinity, at = 0;
+    for (let i = 0; i < count; i += 4) { const e = (pts[i].x - x) ** 2 + (pts[i].z - z) ** 2; if (e < best) { best = e; at = i; } }
+    return d - pts[at].hw;
+  };
+}
+
+// Ligger (x, z) i en av snarveiene, eller tett inntil? Der skal det være fritt for trær og steiner.
+const CLEAR = 3.5;
+function inShortcut(track) {
+  const lanes = track.shortcuts.map(({ s0, s1, lat0, lat1 }) => ({
+    lat0: lat0 - CLEAR, lat1: lat1 + CLEAR, pts: Array.from({ length: Math.ceil((s1 - s0) / 4) + 1 }, (_, i) => posAt(track, s0 + i * 4)),
   }));
-  scene.add(sky);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(scene, 0, 0.1, 1000).texture;
-  pmrem.dispose();
-  sky.geometry.dispose();
-  sky.material.dispose();
-  cache.set(visual, env);
-  return env;
+  return (x, z) => lanes.some(({ lat0, lat1, pts }) => pts.some((p) => {
+    const dx = x - p.x, dz = z - p.z;
+    const lat = -dx * Math.sin(p.theta) + dz * Math.cos(p.theta);
+    return lat > lat0 && lat < lat1 && Math.abs(dx * Math.cos(p.theta) + dz * Math.sin(p.theta)) < CLEAR;
+  }));
 }
 
 // Koordinater langs én akse: jevnt i midten, så stadig grovere ut mot horisonten.
@@ -102,6 +90,7 @@ function terrainMesh(track, cx, cz, inner, rand, visual) {
   const xs = axisCoords(n, inner, inner + HORIZON), zs = xs;
   const pos = new Float32Array(N1 * N1 * 3), col = new Float32Array(N1 * N1 * 3), uv = new Float32Array(N1 * N1 * 2);
   const hs = new Float32Array(N1 * N1);
+  const edge = roadEdge(track);
   for (let iz = 0; iz <= n; iz++) {
     for (let ix = 0; ix <= n; ix++) {
       const k = iz * N1 + ix;
@@ -109,7 +98,7 @@ function terrainMesh(track, cx, cz, inner, rand, visual) {
       const h = groundHeight(x, z);
       hs[k] = h;
       const d = roadDistance(x, z);
-      const dip = 0.15 * (1 - clamp01((d - track.halfWidth - 0.5) / 3));
+      const dip = 0.16 * (1 - clamp01((edge(x, z, d) - 0.5) / 3)); // litt under veien, så asfalten aldri stikkes gjennom
       pos[k * 3] = x; pos[k * 3 + 1] = h - dip; pos[k * 3 + 2] = z;
       uv[k * 2] = ix / n; uv[k * 2 + 1] = iz / n;
     }
@@ -157,11 +146,13 @@ function terrainMesh(track, cx, cz, inner, rand, visual) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\n#define TRI(k) (texture2D(map, vWPos.zy * k).r * bw.x + texture2D(map, vWPos.xz * k).r * bw.y + texture2D(map, vWPos.xy * k).r * bw.z)')
       .replace('#include <map_fragment>', `
         vec3 bw = pow(abs(normalize(vWNorm)), vec3(4.0));
         bw /= bw.x + bw.y + bw.z;
-        vec3 d1 = texture2D(map, vWPos.zy * 0.08).rgb * bw.x + texture2D(map, vWPos.xz * 0.08).rgb * bw.y + texture2D(map, vWPos.xy * 0.08).rgb * bw.z;
+        float far = smoothstep(90.0, 320.0, length(vViewPosition)); // langt unna: grovere mønster, så flisene ikke synes
+        float near = TRI(0.08), wide = TRI(0.0173);
+        float d1 = mix(near * 0.75 + wide * 0.25, wide, far);
         float d2 = texture2D(map, vWPos.xz * 0.0075 + 0.37).r;
         diffuseColor.rgb *= d1 * 1.7 * (0.8 + 0.35 * (d2 * 1.7 - 1.0));
       `);
@@ -198,17 +189,18 @@ function terrainMesh(track, cx, cz, inner, rand, visual) {
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, mat);
       mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
       group.add(mesh);
     }
   }
   return group;
 }
 
-// Bygger alle omgivelsene. Returnerer en gruppe som legges i scenen og en update(dt) for animasjon (vann og fosser).
-export function buildScenery(track, renderer) {
+// Bygger alle omgivelsene med utseendet `visual` og miljøkartet `env` (vannet speiler det). Returnerer en gruppe som legges i
+// scenen, en update(dt) for animasjon (vann og fosser) og en view(kamera, rekkevidde) som siler bort det som er langt unna.
+export function buildScenery(track, visual, env) {
   const group = new THREE.Group();
-  resetDetailCells();
-  const visual = visualForBiome(terrainBiome());
+  resetDetailCells(inShortcut(track));
   const levels = terrainLevels();
   const rand = mulberry((Math.floor(track.length * 7919) ^ Math.floor(track.pts[3].x * 1000)) >>> 0);
   const xs = track.pts.map((p) => p.x), zs = track.pts.map((p) => p.z);
@@ -226,7 +218,7 @@ export function buildScenery(track, renderer) {
     const size = (inner + HORIZON) * 2.2;
     normals.repeat.set(size / 60, size / 60);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({
-      color: w.color, roughness: w.roughness, metalness: 0.05, envMap: skyEnvironment(renderer, visual), envMapIntensity: w.envMapIntensity,
+      color: w.color, roughness: w.roughness, metalness: 0.05, envMap: env, envMapIntensity: w.envMapIntensity,
       normalMap: normals, normalScale: new THREE.Vector2(w.normalScale, w.normalScale),
     }));
     water.rotation.x = -Math.PI / 2;
@@ -241,12 +233,6 @@ export function buildScenery(track, renderer) {
     instancedCells, mergeGeometries, canvasTex, softBlob,
   });
 
-  // Sola som en myk glorie langt ute i solretningen.
-  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: softBlob(), color: visual.sunGlow, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
-  sun.position.set(cx + SUN_DIR.x * 5000, levels.base + SUN_DIR.y * 5000, cz + SUN_DIR.z * 5000);
-  sun.scale.set(900, 900, 1);
-  group.add(sun);
-
   let t = 0;
   const update = (dt) => {
     t += dt;
@@ -255,11 +241,11 @@ export function buildScenery(track, renderer) {
   };
   const cells = getDetailCells();
   // Kalles før hver spillerskjerm tegnes: skjul ruter med trær og steiner som er langt unna dette kameraet.
-  const view = (camPos) => {
+  const view = (camPos, range = 1) => {
     for (const im of cells) {
       const sph = im.boundingSphere;
-      im.visible = sph.center.distanceTo(camPos) - sph.radius < DETAIL_RANGE;
+      im.visible = sph.center.distanceTo(camPos) - sph.radius < DETAIL_RANGE * range;
     }
   };
-  return { group, update, view, far: inner + HORIZON };
+  return { group, update, view };
 }

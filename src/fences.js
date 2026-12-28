@@ -3,6 +3,7 @@
 //  - autovern der bakken stuper ned fra veikanten (mot fjorden),
 //  - skigard der en annen del av banen ligger tett innpå (så man ikke kan skjære over), og noen strekk på flate jorder,
 //  - rekkverk langs hele broen (og ingenting ved selve kryssingen, der delene ligger over hverandre).
+// Snarveiene (track.shortcuts) holdes åpne: der står det aldri gjerde på innsiden av svingen.
 // Alt beregnes fra banen og terrenget, så verten og klientene får de samme gjerdene.
 import { WALL_LAT, WALL_MARGIN, SPACING } from './track.js';
 import { groundHeight, roadHeight } from './terrain.js';
@@ -50,11 +51,10 @@ export function placeFences(track, seed) {
       drop[i] = out < -DROP ? 1 : 0;
       flat[i] = near > -3 && near < 6 && out > -6 && out < 14 ? 1 : 0; // flatt jorde eller slak beitebakke
       if (i % 2 || inZone(p.s)) continue;
-      for (let j = 0; j < count; j += 2) {
-        const dj = Math.abs(i - j);
-        if (Math.min(dj, count - dj) < far || inZone(pts[j].s)) continue;
-        const dx = pts[j].x - p.x, dz = pts[j].z - p.z;
-        if ((dx * p.nx + dz * p.nz) * sg > 0 && dx * dx + dz * dz < NEIGHBOUR * NEIGHBOUR) { close[i] = close[(i + 1) % count] = 1; break; }
+      for (let j = 0; j < count;) {
+        const dx = pts[j].x - p.x, dz = pts[j].z - p.z, d = Math.hypot(dx, dz), dj = Math.abs(i - j);
+        if (d < NEIGHBOUR && Math.min(dj, count - dj) >= far && (dx * p.nx + dz * p.nz) * sg > 0 && !inZone(pts[j].s)) { close[i] = close[(i + 1) % count] = 1; break; }
+        j += Math.max(2, Math.floor((d - NEIGHBOUR) / SPACING)); // punktene fram til dit er for langt unna
       }
     }
     const mark = (arr, kind) => {
@@ -68,6 +68,12 @@ export function placeFences(track, seed) {
     mark(close, SKIGARD);
     mark(drop, GUARDRAIL);
     for (let i = 0; i < count; i++) if (pts[i].deck > 0.3) kinds[side][i] = BRIDGE_RAIL;
+    // Åpning langs snarveiene (og litt før og etter, så man kommer seg inn og ut).
+    const open = new Uint8Array(count);
+    for (const c of track.shortcuts) {
+      if (c.side === sg) for (let i = Math.floor(c.s0 / SPACING) - 10; i <= c.s1 / SPACING + 10; i++) open[i] = 1;
+    }
+    for (let i = 0; i < count; i++) if (open[i]) kinds[side][i] = 0;
     // Noen strekk med skigard langs jorder og beitebakker, bare til pynt (men de stopper trucken som alle andre gjerder).
     const want = 2 + Math.floor(rand() * 2);
     for (let tries = 0, made = 0; tries < 120 && made < want; tries++) {
@@ -75,7 +81,7 @@ export function placeFences(track, seed) {
       let ok = Math.min(i0, count - i0) > 40; // ikke ved start/mål
       for (let k = -6; k < len + 6 && ok; k++) {
         const i = (i0 + k) % count;
-        ok = flat[i] && !kinds[side][i];
+        ok = flat[i] && !kinds[side][i] && !open[i];
       }
       if (!ok) continue;
       for (let k = 0; k < len; k++) kinds[side][(i0 + k) % count] = SKIGARD;

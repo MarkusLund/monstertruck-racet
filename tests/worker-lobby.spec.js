@@ -76,17 +76,17 @@ test.describe('Cloudflare-lobby (GameRoom)', () => {
     stop(room);
   });
 
-  test('sen innkomling overtar siste AI-truck', () => {
+  test('sen innkomling overtar første AI-truck, så botene fortsatt ligger sist', () => {
     const room = newRoom();
     const a = connect(room, 1);
     room.ai = 2;
     a.say({ t: 'ready' });
     expect(room.slots).toEqual([pid(1), '@ai', '@ai']);
     const c = connect(room, 3);
-    expect(room.slots).toEqual([pid(1), '@ai', pid(3)]);
-    expect(room.ais[2]).toBeNull();
-    expect(c.last('assign')).toMatchObject({ slot: 2, ai: 1 });
-    expect(c.last('lobby').you).toBe(2);
+    expect(room.slots).toEqual([pid(1), pid(3), '@ai']);
+    expect(room.ais[1]).toBeNull();
+    expect(c.last('assign')).toMatchObject({ slot: 1, ai: 1 });
+    expect(c.last('lobby').you).toBe(1);
     expect(a.last('assign')).toMatchObject({ slot: 0, ai: 1 });
     stop(room);
   });

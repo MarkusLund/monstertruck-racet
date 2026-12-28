@@ -8,13 +8,12 @@ html, body { margin: 0; height: 100%; background: #10131a; color: #fff; overflow
 :root { --c0: #ff6a50; --c1: #5aa2ff; --c2: #4fd36a; --c3: #ffc83a; --c4: #b678ff; }
 .c0 { --c: var(--c0); } .c1 { --c: var(--c1); } .c2 { --c: var(--c2); } .c3 { --c: var(--c3); } .c4 { --c: var(--c4); }
 
-/* Toppfelt: status, tid og hvordan andre kan bli med. Fast pikselstørrelse, ligger utenfor lerretet. */
+/* Toppfelt: banenavn, tid og hvordan andre kan bli med. Fast pikselstørrelse, ligger utenfor lerretet. */
 #hud { flex: 0 0 52px; height: 52px; display: flex; align-items: center; justify-content: center; gap: 28px; padding: 0 20px;
   background: linear-gradient(#1d2230, #151923); border-bottom: 3px solid #0a0c11; white-space: nowrap; overflow: hidden; }
 #status { font-size: 20px; font-weight: 900; letter-spacing: 1px; }
 #timer { font-size: 14px; opacity: .8; font-variant-numeric: tabular-nums; }
 #best { font-size: 14px; opacity: .8; font-variant-numeric: tabular-nums; }
-#best-time { font-size: 15px; opacity: .7; margin: 0; }
 .record { font-size: 34px; font-weight: 900; margin: 4px 0; color: #ffd400; -webkit-text-stroke: 2px #10131a; paint-order: stroke fill;
   animation: record-pop .6s ease-out; }
 .record.hidden { display: none; }
@@ -31,81 +30,166 @@ body.client #hud, body.hud-cell #hud { display: none; }
 .toast { position: absolute; top: 14px; left: 50%; transform: translate(-50%, -8px); z-index: 20; padding: 6px 14px; border-radius: 999px;
   background: rgba(8, 10, 16, .8); color: #fff; font-weight: 700; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-.panel { background: #1b2030; border: 3px solid #0a0c11; border-radius: 18px; padding: 24px 36px; text-align: center;
-  box-shadow: 0 20px 60px rgba(0,0,0,.5); max-width: 900px; margin: 8px; }
-h1 { margin: 0 0 6px; font-size: 52px; font-weight: 900; letter-spacing: 2px; color: #ffd400;
-  text-shadow: 0 4px 0 #a86f00; }
+.panel { background: linear-gradient(#20263a, #171b29); border: 3px solid #0a0c11; border-radius: 18px; padding: 20px 32px 18px; text-align: center;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5); width: min(1080px, 100% - 16px); margin: 8px; }
+#client-panel .panel { width: min(920px, 100% - 16px); }
+h1 { margin: 0 0 4px; font-size: 54px; line-height: 1.05; font-weight: 900; font-style: italic; letter-spacing: 1px; color: #ffd400; text-shadow: 0 4px 0 #a86f00; }
 h1 span { color: #fff; text-shadow: 0 4px 0 #555; }
-.tagline { margin: 0 0 14px; font-size: 18px; opacity: .9; }
-.controls { display: flex; gap: 24px; justify-content: center; }
-.ctl { background: #131722; border-radius: 12px; padding: 12px 22px; min-width: 300px; max-width: 360px; }
+.tagline { margin: 0 0 14px; font-size: 17px; opacity: .85; }
+.controls { display: flex; gap: 12px; justify-content: center; }
+.ctl { flex: 1 1 0; background: #131722; border-radius: 12px; padding: 10px 20px 12px; max-width: 520px; border-top: 4px solid var(--c); }
 .ctl.off { opacity: .35; }
-.ctl h2 { margin: 0 0 4px; font-size: 22px; text-transform: uppercase; color: var(--c); }
+.ctl h2 { margin: 0; font-size: 19px; font-weight: 900; text-transform: uppercase; color: var(--c); }
 .ctl.p1 { --c: var(--c0); } .ctl.p2 { --c: var(--c1); } .ctl.p5 { --c: var(--c4); }
 .ctl.hidden { display: none; }
-.pad-status { font-size: 13px; margin-bottom: 8px; opacity: .85; min-height: 18px; }
+.pad-status { font-size: 13px; margin-bottom: 4px; opacity: .75; min-height: 18px; }
 .pad-status.on { color: #7de37d; opacity: 1; }
-table { width: 100%; border-collapse: collapse; }
-th { font-size: 12px; opacity: .6; font-weight: 600; padding: 2px 6px; }
-td { padding: 5px 6px; font-size: 16px; }
-td:first-child { text-align: left; font-weight: 700; }
-kbd { display: inline-block; min-width: 30px; padding: 3px 8px; border-radius: 6px; background: #eef0f5; color: #111;
-  font: 800 14px/1.2 system-ui, sans-serif; box-shadow: 0 3px 0 #9aa0ad; }
-.tips { font-size: 13px; opacity: .7; margin: 14px 0 0; line-height: 1.5; }
+.controls table { width: 100%; border-collapse: collapse; }
+.controls th { font-size: 12px; opacity: .6; font-weight: 600; padding: 0 6px; }
+.controls td { padding: 3px 6px; font-size: 15px; white-space: nowrap; }
+.controls td:first-child { text-align: left; font-weight: 700; }
+kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6px; background: #eef0f5; color: #111; white-space: nowrap;
+  font: 800 13px/1.35 system-ui, sans-serif; box-shadow: 0 2px 0 #9aa0ad; }
+.tips { font-size: 13px; opacity: .7; margin: 12px 0 0; line-height: 1.7; }
 .tips b { color: #ffd400; }
-.start { font-size: 18px; font-weight: 800; margin: 16px 0 0; }
+.start { font-size: 20px; font-weight: 800; margin: 14px 0 0; }
 .blink { animation: blink 1.2s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .45; } }
 
+/* Kjøretriksene: fem kort med ikon, navn og én setning. */
+.moves { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; text-align: left; }
+.move { background: #131722; border-radius: 12px; padding: 8px 12px 10px; }
+.move svg { display: block; height: 54px; margin: 0 0 4px -6px; overflow: visible; }
+.move h3 { margin: 0; font-size: 15px; font-weight: 900; font-style: italic; text-transform: uppercase; color: #ffd400; }
+.move p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.38; color: #d4d9e6; }
+.move i { font-style: normal; font-weight: 800; } .move i.y { color: #ffe23a; } .move i.o { color: #ff8a1f; } .move i.b { color: #5cb6ff; } .move b { color: #fff; }
+.move .body { fill: #ff6a50; } .move .dark { fill: #07090e; stroke: #59627a; stroke-width: 1; } .move .hub { fill: #c9ced8; }
+.move .skid { fill: none; stroke: #ff8a1f; stroke-width: 2.6; stroke-dasharray: 5 2.5; } .move .line { fill: none; stroke: #ffd400; stroke-width: 2.4; stroke-linecap: round; }
+.move .fill { fill: #ffd400; } .move .flame { fill: #ff8a1f; } .move .car { fill: #6f7a92; } .move .glass { fill: #b9e2ff; } .move .spark { fill: none; stroke: #ffd400; stroke-width: 2.2; stroke-linecap: round; }
+
 /* Lobby: hvem som er med, og hvordan andre blir med. */
-.lobby { margin: 14px auto 0; display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.slots { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-.slot { min-width: 150px; padding: 8px 12px; border-radius: 10px; background: #131722; border-left: 6px solid var(--c); text-align: left;
+.lobby { margin: 12px auto 0; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.slots { display: flex; gap: 10px; justify-content: center; width: 100%; }
+.slot { flex: 1 1 0; min-width: 0; max-width: 240px; padding: 7px 12px; border-radius: 10px; background: #131722; border-left: 6px solid var(--c); text-align: left;
   cursor: pointer; user-select: none; -webkit-user-select: none; }
 .slot:hover { filter: brightness(1.35); }
 .slot.empty { opacity: .4; border-left-color: #555; }
 /* Spillere som er tatt ut av neste løp (klikk for å ta dem med igjen). */
 .slot.off { opacity: .45; border-left: 6px dashed #888; }
 .slot.off b { color: #aaa; }
-.slot b { display: block; font-size: 15px; color: var(--c); text-transform: uppercase; }
-.slot span { font-size: 12px; opacity: .8; }
+.slot b { display: block; font-size: 14px; color: var(--c); text-transform: uppercase; }
+.slot span { display: block; font-size: 12px; opacity: .8; }
 .joinurls { font-size: 15px; line-height: 1.6; }
 .joinurls b { color: #ffd400; font-size: 18px; user-select: all; -webkit-user-select: all; }
 .client-you { font-size: 22px; font-weight: 900; color: var(--c); margin: 6px 0 0; }
 
-.result-scores { display: flex; gap: 22px; justify-content: center; margin: 16px 0; flex-wrap: wrap; }
-.rs { font-weight: 800; color: var(--c); min-width: 110px; }
-.rs .pl { font-size: 20px; }
-.rs .big { font-size: 48px; font-weight: 900; line-height: 1.1; }
-#winner-time { font-size: 18px; opacity: .85; margin: 0; }
+/* Resultater: én rad per truck i målrekkefølge. */
+.times { display: flex; gap: 28px; justify-content: center; margin: 2px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#winner-text { text-shadow: 0 4px 0 #0a0c11; }
+#best-time { opacity: .65; }
+#results .panel { width: min(860px, 100% - 16px); }
+.result-scores { width: 100%; margin: 14px 0 4px; border-collapse: separate; border-spacing: 0 6px; font-variant-numeric: tabular-nums; }
+.result-scores th { font-size: 12px; font-weight: 700; opacity: .6; padding: 0 10px; }
+.result-scores th:nth-child(2) { text-align: left; }
+.result-scores td { padding: 8px 10px; background: #131722; font-size: 20px; font-weight: 800; }
+.result-scores td:first-child { width: 62px; border-radius: 10px 0 0 10px; border-left: 6px solid var(--c); font-size: 30px; font-weight: 900; font-style: italic; color: var(--c); }
+.result-scores td:last-child { border-radius: 0 10px 10px 0; }
+.result-scores .who { text-align: left; color: var(--c); font-weight: 900; }
+.result-scores .fast { color: #ffd400; }
+.result-scores .fast small { display: block; font-size: 11px; line-height: 1; font-weight: 800; }
+.result-scores .style { color: #ffd400; }
+.result-scores tr.first td { background: #262c44; }
+#stage.finished .result-scores tbody tr { animation: row-in .35s ease-out backwards; animation-delay: calc(var(--n) * 90ms); }
+@keyframes row-in { from { transform: translateX(-40px); opacity: 0; } }
 
-/* Hver spillerskjerm har egen plassering, runde og effekt-tekst. */
+/* Hver spillerrute: plassering, kort, meldinger, driftmåler og fartsmåler. --k skalerer alt i små ruter. */
 #views { position: absolute; inset: 0; pointer-events: none; }
-.vp { position: absolute; }
-#stage.menu #views, #stage.finished #views { display: none; }
-.vp .pos { position: absolute; top: 12px; left: 16px; font-size: 56px; font-weight: 900; line-height: 1; color: var(--c);
-  -webkit-text-stroke: 3px #10131a; paint-order: stroke fill; text-shadow: 0 4px 0 rgba(0,0,0,.35); }
-.vp .card { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
-  padding: 6px 12px; border-radius: 10px; background: rgba(16, 19, 26, .62); border-right: 5px solid var(--c); }
+.vp { --k: 1; position: absolute; overflow: hidden; container-type: size; }
+.vp.small { --k: .74; }
+#stage.menu #views, #stage.finished #views, #stage.countdown .speedo { display: none; }
+.vp .place { position: absolute; top: 10px; left: 16px; display: flex; align-items: baseline; font-style: italic; font-weight: 900; line-height: 1; color: var(--c);
+  -webkit-text-stroke: 4px #10131a; paint-order: stroke fill; }
+.vp .pos { display: inline-block; font-size: calc(76px * var(--k)); transform-origin: 30% 60%; }
+.vp .of { font-size: calc(28px * var(--k)); color: #fff; margin-left: 2px; }
+.vp .card { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-variant-numeric: tabular-nums;
+  padding: 6px 12px; border-radius: 10px; background: rgba(16, 19, 26, .66); border-right: 5px solid var(--c); }
 .vp .pname { font-weight: 900; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; color: var(--c); }
 .vp .score { display: flex; align-items: center; gap: 6px; }
-.vp .score-val { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
-.vp .lap { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.vp .score-val { font-size: 22px; font-weight: 900; }
+.vp .lap { font-size: 15px; font-weight: 800; }
+.vp .laptime { font-size: 14px; font-weight: 700; }
+.vp .lapbest { font-size: 12px; font-weight: 700; color: #ffd400; }
+.vp .laptime:empty, .vp .lapbest:empty { display: none; }
+.vp.small .card { padding: 4px 9px; }
+.vp.small .pname { font-size: 12px; } .vp.small .score-val { font-size: 17px; } .vp.small .score-label { font-size: 12px; } .vp.small .lap { font-size: 13px; } .vp.small .laptime { font-size: 12px; }
+.vp.small .lapbest { display: none; }
 .coin-icon { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(#ffe066 40%, #f5b800 42%); border: 2px solid #a86f00; }
-.wrong { position: absolute; left: 0; right: 0; top: 38%; text-align: center; font-size: 36px; font-weight: 900; color: #ffd400;
-  -webkit-text-stroke: 2px #10131a; paint-order: stroke fill; display: none; }
-.wrong.show { display: block; animation: blink .6s ease-in-out infinite; }
-.rocket-warn { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: 34px; font-weight: 900; color: #ff3b30;
-  -webkit-text-stroke: 2px #10131a; paint-order: stroke fill; display: none; }
-.rocket-warn.show { display: block; animation: blink .25s ease-in-out infinite; }
-.fx { position: absolute; left: 0; right: 0; bottom: 28px; text-align: center; font-size: 28px; font-weight: 900; color: #fff;
-  -webkit-text-stroke: 2px #10131a; paint-order: stroke fill; text-shadow: 0 3px 0 rgba(0,0,0,.35); min-height: 34px; }
-.fx.turbo { color: #ffb02e; } .fx.shield { color: #7fd4ff; text-shadow: 0 0 14px #2a8fd0, 0 0 4px #7fd4ff; } .fx.slick { color: #b9a0ff; } .fx.stun { color: #ff5a4a; } .fx.draft { color: #d8f3ff; }
-.fx.drift1 { color: #ffe23a; } .fx.drift2 { color: #ff8a1f; } .fx.drift3 { color: #3aa8ff; }
 
-body.client .vp .pos { font-size: 44px; }
-body.client .wrong { font-size: 28px; top: 28%; }
-body.client .rocket-warn { font-size: 24px; top: 18%; }
+/* Meldinger øverst i ruta, under hverandre så de aldri dekker hverandre. */
+.alerts { position: absolute; left: 0; right: 0; top: 13%; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-weight: 900; line-height: 1.05;
+  -webkit-text-stroke: 3px #10131a; paint-order: stroke fill; }
+.vp.narrow .alerts { top: calc(152px * var(--k)); } /* smal rute: under kortet, ikke ved siden av */
+.wrong, .rocket-warn { display: none; font-size: min(calc(38px * var(--k)), 8cqw); }
+.wrong { color: #ffd400; } .rocket-warn { color: #ff3b30; }
+.wrong.show { display: block; animation: blink .6s ease-in-out infinite; }
+.rocket-warn.show { display: block; animation: blink .25s ease-in-out infinite; }
+.pop, .banner { display: flex; flex-direction: column; align-items: center; opacity: 0; font-style: italic; }
+.pop b { font-size: min(calc(50px * var(--k)), 11cqw); font-weight: 900; } .pop small { font-size: calc(24px * var(--k)); font-weight: 900; color: #fff; }
+.pop.trick { color: #ff7ad9; } .pop.good { color: #5dff7a; } .pop.crush { color: #ff9a2e; } .pop.bad { color: #ff5a4a; }
+.banner b { font-size: calc(42px * var(--k)); font-weight: 900; } .banner small { font-size: calc(21px * var(--k)); font-weight: 800; color: #fff; }
+.banner.lap { color: #fff; }
+.banner.last { color: #ffd400; } .banner.last b { font-size: min(calc(68px * var(--k)), 10.5cqw); }
+
+/* Nederst i midten: hva som skjer med trucken, og driftmåleren (gul, oransje, blå) som også viser turboen renne ut. */
+.dash { position: absolute; left: 0; right: 0; bottom: calc(18px * var(--k)); display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.vp.narrow:not(.small) .dash { left: 14px; right: 172px; } /* to spillere: til venstre for fartsmåleren */
+.fx { text-align: center; font-size: calc(29px * var(--k)); line-height: 1.1; font-weight: 900; font-style: italic; color: #fff; -webkit-text-stroke: 3px #10131a; paint-order: stroke fill; }
+.fx.turbo { color: #ffb02e; } .fx.shield { color: #7fd4ff; } .fx.slick { color: #b9a0ff; } .fx.stun { color: #ff5a4a; } .fx.draft { color: #d8f3ff; }
+.fx.drift1 { color: #ffe23a; } .fx.drift2 { color: #ff8a1f; } .fx.drift3 { color: #3aa8ff; }
+.meter { position: relative; width: min(calc(270px * var(--k)), 40cqw); height: calc(18px * var(--k)); overflow: hidden; border-radius: 5px; border: 3px solid #10131a; background: rgba(16, 19, 26, .75);
+  transform: skewX(-18deg); opacity: 0; transition: opacity .18s; }
+.meter.on { opacity: 1; }
+.meter i { position: absolute; inset: 0; transform: scaleX(0); transform-origin: 0 50%; background: #cfd5e2; }
+.meter.tier1 i { background: #ffe23a; } .meter.tier2 i { background: #ff8a1f; } .meter.tier3 i { background: #3aa8ff; } .meter.turbo i { background: linear-gradient(90deg, #ff5a1f, #ffd23a); }
+.meter.tier1, .meter.tier2, .meter.tier3 { animation: tier-pop .28s ease-out; }
+.meter.tier2 { animation-name: tier-pop2; } .meter.tier3 { animation-name: tier-pop3; border-color: #dff1ff; }
+@keyframes tier-pop { 40% { transform: skewX(-18deg) scale(1.14, 1.5); } }
+@keyframes tier-pop2 { 40% { transform: skewX(-18deg) scale(1.18, 1.65); } }
+@keyframes tier-pop3 { 40% { transform: skewX(-18deg) scale(1.24, 1.9); } }
+.meter u { position: absolute; top: 0; bottom: 0; left: 33.33%; width: 3px; margin-left: -1.5px; background: #10131a; }
+.meter u + u { left: 66.67%; }
+.meter.turbo u { display: none; }
+
+/* Fartsmåler nede til høyre. I små ruter er det bare tallet. */
+.speedo { position: absolute; right: 14px; bottom: 14px; width: 158px; height: 158px; }
+.speedo .dial, .speedo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.speedo .face { fill: rgba(16, 19, 26, .66); } .speedo path { fill: none; stroke: #e9edf6; stroke-width: 1; }
+.speedo .arc { stroke: #59627a; stroke-width: 2.4; } .speedo .arc.hot { stroke: #ff7a1f; } .speedo .tick.big { stroke-width: 2; }
+.speedo text { fill: #e9edf6; font-size: 8px; font-weight: 700; text-anchor: middle; }
+.speedo .needle { position: absolute; left: 50%; top: 50%; width: 4px; height: 40%; margin: -40% 0 0 -2px; border-radius: 3px; background: linear-gradient(var(--c) 72%, transparent 72%); transform-origin: 50% 100%; transform: rotate(-120deg); will-change: transform; }
+.kmh { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; flex-direction: column; align-items: center; line-height: .95; font-style: italic; font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: 3px #10131a; paint-order: stroke fill; }
+.kmh b { font-size: 36px; font-weight: 900; } .kmh small { font-size: 13px; font-weight: 800; }
+.vp.small .speedo { width: auto; height: auto; right: auto; left: 16px; bottom: 12px; }
+.vp.small .dial { display: none; }
+.vp.small .fx { margin-bottom: 8px; } /* lange tekster går klar av farten */
+.vp.small .kmh { position: static; flex-direction: row; align-items: baseline; gap: 4px; }
+.vp.small .kmh b { font-size: 34px; } .vp.small .kmh small { font-size: 12px; }
+
+/* Fartslinjer ved turbo: tegnes én gang og flyttes bare med transform og opacity. */
+.lines { position: absolute; inset: -30%; opacity: 0; transition: opacity .25s; will-change: opacity, transform;
+  background: repeating-conic-gradient(rgba(255,255,255,.34) 0deg .5deg, transparent .9deg 5.2deg, rgba(255,255,255,.2) 5.6deg 5.9deg, transparent 6.3deg 13deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 52%, #000 88%); mask: radial-gradient(closest-side, transparent 52%, #000 88%); }
+.lines.on { opacity: 1; animation: rush .42s steps(6) infinite; }
+@keyframes rush { from { transform: scale(1) rotate(0); } to { transform: scale(1.14) rotate(5deg); } }
+
+/* Nedtellingen: banens navn og hint om rakettstart under tallene. */
+#intro { position: absolute; z-index: 3; left: 50%; top: 80%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 34px 10px;
+  max-width: 94%; text-align: center; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(10, 12, 17, .82) 14% 86%, transparent); animation: intro-in .5s cubic-bezier(.2, .9, .3, 1); }
+#intro.hidden { display: none; }
+#intro b { font-size: clamp(24px, 4.2vw, 46px); line-height: 1.05; font-weight: 900; font-style: italic; text-transform: uppercase; color: #ffd400; }
+#intro span { font-size: clamp(12px, 1.5vw, 17px); font-weight: 700; }
+@keyframes intro-in { from { transform: translate(-80%, -50%); opacity: 0; } }
 
 /* Tilskuerpanel: minikart, runder igjen og stilling midt på delt skjerm. */
 #racecenter { position: absolute; z-index: 2; pointer-events: none; display: flex; flex-direction: column; align-items: stretch; gap: 6px;
@@ -116,7 +200,7 @@ body.client .rocket-warn { font-size: 24px; top: 18%; }
 /* Én truck: panelet står til høyre så det ikke dekker trucken. Tre trucker: i den tomme fjerde ruta. */
 #racecenter.n1 { left: auto; right: 14px; transform: translateY(-50%); width: clamp(170px, min(20vw, 34vh), 300px); }
 #racecenter.n3 { left: 75%; top: 75%; width: auto; display: grid; column-gap: 12px; align-content: start;
-  grid-template-columns: clamp(120px, min(17vw, 30vh), 260px) minmax(180px, 220px);
+  grid-template-columns: clamp(120px, min(20vw, 36vh), 380px) minmax(180px, 250px);
   grid-template-areas: "map badge" "map laps" "map time" "map list" "join join"; grid-template-rows: auto auto auto 1fr auto; }
 #racecenter.n3 .rc-badge { grid-area: badge; } #racecenter.n3 .rc-laps { grid-area: laps; } #racecenter.n3 .rc-map { grid-area: map; align-self: center; }
 #racecenter .rc-join { grid-area: join; text-align: center; font-size: 12px; font-weight: 700; opacity: .85; white-space: normal; }
@@ -124,7 +208,7 @@ body.client .rocket-warn { font-size: 24px; top: 18%; }
 #racecenter.n3 .rc-time { grid-area: time; } #racecenter.n3 .rc-list { grid-area: list; }
 /* Fem trucker (3×2): panelet står i den tomme sjette ruta nede til høyre. */
 #racecenter.n5 { left: 83.333%; top: 75%; width: auto; display: grid; column-gap: 10px; align-content: start;
-  grid-template-columns: clamp(90px, min(11vw, 24vh), 200px) minmax(150px, 190px);
+  grid-template-columns: clamp(90px, min(13vw, 28vh), 260px) minmax(150px, 200px);
   grid-template-areas: "map badge" "map laps" "map time" "map list" "join join"; grid-template-rows: auto auto auto 1fr auto; }
 #racecenter.n5 .rc-badge { grid-area: badge; } #racecenter.n5 .rc-laps { grid-area: laps; } #racecenter.n5 .rc-map { grid-area: map; align-self: center; }
 #racecenter.n5 .rc-time { grid-area: time; } #racecenter.n5 .rc-list { grid-area: list; }
@@ -136,7 +220,7 @@ body.client .rocket-warn { font-size: 24px; top: 18%; }
 .rc-laps span { font-size: 24px; font-weight: 900; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
 .rc-laps small { font-size: 13px; font-weight: 800; opacity: .8; }
 #racecenter.final .rc-laps small { color: #ffd400; opacity: 1; animation: blink .8s ease-in-out infinite; }
-.rc-map { width: 100%; aspect-ratio: 1; display: block; border-radius: 10px; background: radial-gradient(#2c4a2a, #1c2c1d); }
+.rc-map { width: 100%; aspect-ratio: 1; display: block; border-radius: 10px; background: radial-gradient(var(--in, #2c4a2a), var(--out, #1c2c1d)); }
 .rc-time { text-align: center; font-size: 13px; font-weight: 700; opacity: .75; font-variant-numeric: tabular-nums; }
 .rc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .rc-list li { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 8px 6px; border-radius: 8px; background: #131722;
@@ -145,10 +229,19 @@ body.client .rocket-warn { font-size: 24px; top: 18%; }
 .rc-list .nm { flex: 1; font-weight: 800; white-space: nowrap; }
 .rc-list .gp { font-size: 12px; font-weight: 700; opacity: .75; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rc-list i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--c); opacity: .85; }
+/* Panelet midt på skjermen ville dekket tallene i nedtellingen, så det kommer først når «GO» er borte. */
+#racecenter { transition: opacity .25s .8s; }
+#stage.countdown #racecenter:not(.n3, .n5) { opacity: 0; transition: none; }
 /* Fire ruter: nederste rad har plassering og kort nederst, så panelet i midten ikke dekker dem. */
-.vp.low .pos { top: auto; bottom: 12px; }
+.vp.low .place { top: auto; bottom: 8px; }
 .vp.low .card { top: auto; bottom: 12px; }
-.vp.low .fx { bottom: 80px; }
+.vp.right .speedo { left: auto; right: 16px; } /* panelet dekker hjørnet mot midten */
+.vp.low .speedo { bottom: calc(76px * var(--k) + 12px); }
+@media (prefers-reduced-motion: reduce) { .lines.on { animation: none; opacity: .5; } .meter { animation: none !important; } }
+/* Lave vinduer: dropp småteksten først, så startknappen alltid synes. */
+@media (max-height: 860px) { #menu .tips, #menu .tagline { display: none; } #menu h1 { font-size: 42px; } .move svg { height: 40px; } }
+@media (max-height: 700px) { .move svg, #menu .pad-status:not(.on) { display: none; } .panel { padding: 10px 24px; } .move p { font-size: 12px; } }
+@media (max-width: 820px) { .moves { grid-template-columns: repeat(2, 1fr); } .move svg { display: none; } .slots { flex-wrap: wrap; } .slot { flex: 1 1 150px; } }
 .aiopts { margin: 12px 0 0; font-size: 13px; }
 .aiopts b { color: #ffd400; }
 /* Menyvalg som kan klikkes med musepila */

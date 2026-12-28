@@ -6,7 +6,7 @@ export const HORIZON = 3600; // hvor langt bakkenettet strekker seg utenfor den 
 export const SUN_DIR = new THREE.Vector3(-95, 88, 55).normalize();
 
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const mix = (a, b, t) => a.map((v, c) => lerp(v, b[c], t));
+export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; // farger (kalles for hver node i bakken)
 export const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
 export function mulberry(seed) {
@@ -63,26 +63,34 @@ const CELL_SIZE = 260; // rutestørrelse for trær og steiner
 export const DETAIL_RANGE = 820; // trær og steiner lenger unna kameraet enn dette tegnes ikke (de er bare noen få piksler)
 
 let detailCells = []; // rutene som skjules når de er langt unna kameraet
-export const resetDetailCells = () => { detailCells = []; };
+let blocked = () => false; // (x, z) → står det i veien for noen? (snarveiene går utenfor asfalten)
+export const resetDetailCells = (isBlocked) => { detailCells = []; blocked = isBlocked; };
 export const getDetailCells = () => detailCells;
 
-// Legger instansierte meshes i ruter (CELL_SIZE), så rutene langt fra kameraet kan skjules (se buildScenery.view).
-export function instancedCells(items, geo, mat, place, color, out, { shadow = true } = {}) {
+const LIGHT = 16000; // trekanter: lister som er lettere enn dette tegnes i én omgang (en tegning koster mer enn trekantene)
+
+// Legger instansierte meshes i ruter, så rutene langt fra kameraet kan skjules (se buildScenery.view). Rutene er store når det
+// er lite geometri i lista, så antall tegninger holdes nede. Det som ville stått i en snarvei, tas bort.
+export function instancedCells(list, geo, mat, place, color, out, { shadow = true } = {}) {
+  const items = list.filter((t) => !blocked(t.x, t.z));
   const cells = new Map();
+  const load = (items.length * (geo.index ? geo.index.count : geo.attributes.position.count)) / 3;
+  const size = load < LIGHT ? Infinity : load < LIGHT * 8 ? CELL_SIZE * 2 : CELL_SIZE;
   for (const t of items) {
-    const key = `${Math.floor(t.x / CELL_SIZE)},${Math.floor(t.z / CELL_SIZE)}`;
+    const key = size === Infinity ? '' : `${Math.floor(t.x / size)},${Math.floor(t.z / size)}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(t);
   }
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
-  for (const list of cells.values()) {
-    const im = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((t, i) => {
+  for (const cell of cells.values()) {
+    const im = new THREE.InstancedMesh(geo, mat, cell.length);
+    cell.forEach((t, i) => {
       place(t, m4);
       im.setMatrixAt(i, m4);
       if (color) im.setColorAt(i, color(t, col));
     });
     im.computeBoundingSphere();
+    im.matrixAutoUpdate = false; // står stille: instansmatrisene har plasseringen
     detailCells.push(im);
     im.castShadow = shadow;
     im.receiveShadow = true;

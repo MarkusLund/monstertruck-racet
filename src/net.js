@@ -158,7 +158,7 @@ export class Net {
 }
 
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-const SMOOTH = new Set(['x', 'y', 'z', 'theta', 'roll', 'wheelSpin']);
+const SMOOTH = new Set(['x', 'y', 'z', 'theta', 'roll', 'wheelSpin', 'steerIn', 'trick']);
 const INDEX = Object.fromEntries(TRUCK_FIELDS.map((f, i) => [f, i]));
 
 // Blander to øyeblikksbilder fra verten (k = 0..1) så trucken beveger seg jevnt selv om bildene kommer 30 ganger i sekundet.
@@ -170,10 +170,11 @@ export function lerpSnapshot(a, b, k) {
     const r = tb.slice();
     for (const f of SMOOTH) {
       const j = INDEX[f];
+      if (f === 'trick' && tb[j] < ta[j]) continue; // ferdig (eller et nytt triks har startet): ikke spol bakover
       r[j] = f === 'theta' ? ta[j] + angleDiff(tb[j], ta[j]) * k : ta[j] + (tb[j] - ta[j]) * k;
     }
     return r;
   });
-  if (a.pr.length === b.pr.length) out.pr = b.pr.map((p, i) => [a.pr[i][0] + (p[0] - a.pr[i][0]) * k, a.pr[i][1] + (p[1] - a.pr[i][1]) * k, p[2], p[3]]);
+  if (a.pr.length === b.pr.length) out.pr = b.pr.map((p, i) => [a.pr[i][0] + (p[0] - a.pr[i][0]) * k, a.pr[i][1] + (p[1] - a.pr[i][1]) * k, ...p.slice(2)]);
   return out;
 }

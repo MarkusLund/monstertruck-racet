@@ -2,7 +2,7 @@
 // Samme form på default-eksporten som fjord-visual.js.
 import * as THREE from 'three';
 import { groundHeight, roadDistance } from '../terrain.js';
-import { HORIZON, mix, clamp01, mergeGeometries, canvasTex, instancedCells } from '../scenery-util.js';
+import { mix, clamp01, mergeGeometries, instancedCells } from '../scenery-util.js';
 
 // Bakkefarger (lineære RGB, ganges med den grå teksturen, så de er litt lysere enn de skal se ut).
 const C_SAND = [0.78, 0.56, 0.26], C_SAND2 = [0.88, 0.68, 0.36], C_WET = [0.36, 0.25, 0.12];
@@ -324,37 +324,6 @@ function shallows(track, cx, cz, inner, levels, out) {
   out.add(mesh);
 }
 
-// Tette, hvite haugskyer med litt blågrå bunn.
-function clouds(cx, cz, inner, rand, levels, out) {
-  const tex = canvasTex(256, (g, s) => {
-    for (let i = 0; i < 38; i++) {
-      const x = s * (0.18 + rand() * 0.64), y = s * (0.42 + rand() * 0.2 - Math.abs(x / s - 0.5) * 0.25), r = s * (0.09 + rand() * 0.13);
-      const grad = g.createRadialGradient(x, y, 0, x, y, r);
-      grad.addColorStop(0, 'rgba(255,255,255,1)');
-      grad.addColorStop(0.7, 'rgba(255,255,255,.9)');
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, s, s);
-    }
-    // Skygget bunn.
-    g.globalCompositeOperation = 'source-atop';
-    const sh = g.createLinearGradient(0, s * 0.35, 0, s * 0.72);
-    sh.addColorStop(0, 'rgba(210,225,245,0)');
-    sh.addColorStop(1, 'rgba(160,185,215,.65)');
-    g.fillStyle = sh;
-    g.fillRect(0, 0, s, s);
-  });
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: 1 });
-  for (let i = 0; i < 60; i++) {
-    const a = rand() * Math.PI * 2, r = inner * 0.2 + rand() * (HORIZON * 0.85);
-    const sp = new THREE.Sprite(mat);
-    const w = 320 + rand() * 480;
-    sp.scale.set(w, w * 0.5, 1);
-    sp.position.set(cx + Math.cos(a) * r, levels.base + 260 + rand() * 260, cz + Math.sin(a) * r);
-    out.add(sp);
-  }
-}
-
 export default {
   sky: [[0, '#1763c9'], [0.4, '#3b92e6'], [0.75, '#8cc6f2'], [1, '#d6ecf5']],
   env: { horizon: [0.8, 0.92, 0.96], zenith: [0.1, 0.4, 0.9], below: [0.08, 0.3, 0.32] },
@@ -365,7 +334,20 @@ export default {
   sunGlow: 0xffe9b8,
   exposure: 1.2,
   water: { color: 0x0c9cb4, roughness: 0.05, normalScale: 0.4, envMapIntensity: 0.9 },
+  clouds: { cover: 0.46, color: 0xffffff, shade: 0x9db9d6, scale: 1.15 },
+  road: { asphalt: 0x66676b, dust: 0xf0d59c, dustAmount: 0.6, shoulder: 0xe8c78a },
   groundColor,
+  moods: [
+    { // Solnedgang over havet: rosa og oransje himmel, fiolett vann.
+      sky: [[0, '#2f3f8c'], [0.36, '#8a62ac'], [0.62, '#e8818c'], [0.84, '#ffae72'], [1, '#ffdc92']],
+      env: { horizon: [1.0, 0.64, 0.46], zenith: [0.3, 0.28, 0.6], below: [0.24, 0.22, 0.28] },
+      fog: { color: 0xe39f86, near: 560, far: 5000 },
+      hemi: { sky: 0xd9b6d6, ground: 0xb98a66, intensity: 1.15 },
+      sunColor: 0xffa060, sunIntensity: 4.3, sunGlow: 0xffbe74, sunDir: [-95, 30, 55], exposure: 1.12,
+      water: { color: 0x2c6d92, roughness: 0.12, normalScale: 0.22, envMapIntensity: 0.85 },
+      clouds: { cover: 0.52, color: 0xffcaa4, shade: 0x94588c, scale: 0.8 },
+    },
+  ],
   decorate(ctx) {
     const { track, cx, cz, inner, rand, levels, group } = ctx;
     palms(track, cx, cz, inner, rand, levels, group);
@@ -373,6 +355,5 @@ export default {
     beachLife(track, cx, cz, inner, rand, levels, group);
     sea(track, cx, cz, inner, rand, levels, group);
     shallows(track, cx, cz, inner, levels, group);
-    clouds(cx, cz, inner, rand, levels, group);
   },
 };

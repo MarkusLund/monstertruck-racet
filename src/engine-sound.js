@@ -168,6 +168,18 @@ const CHARACTERS = [
   { pitch: 0.82, res: [100, 350] },
 ];
 
+// Rullelyden på hvert underlag (indeks fra surfaces.js, og OFFROAD for terrenget utenfor veien): veibrus, knasing (nivå,
+// klang og fart), sladdesus og hvor mye dekkene hyler. tone flytter brus og sus opp eller ned.
+const OFFROAD = 5;
+const GROUND = [
+  { road: 0.07, tone: 1, grit: 0, gritHz: 1500, gritRate: 1, skid: 1, squeal: 1 }, // asfalt
+  { road: 0.2, tone: 0.55, grit: 0.75, gritHz: 380, gritRate: 0.4, skid: 0.7, squeal: 0 }, // gjørme: dypt og klissete
+  { road: 0.02, tone: 3.2, grit: 0.22, gritHz: 4600, gritRate: 1.6, skid: 0.8, squeal: 0 }, // is: nesten stille, tynn skraping
+  { road: 0.05, tone: 1, grit: 0.55, gritHz: 1900, gritRate: 1.15, skid: 1.3, squeal: 0 }, // grus: knasing
+  { road: 0.12, tone: 0.8, grit: 0.65, gritHz: 900, gritRate: 0.8, skid: 1.1, squeal: 0 }, // jord
+  { road: 0.03, tone: 1, grit: 0.34, gritHz: 1500, gritRate: 1, skid: 1, squeal: 0 }, // terrenget
+];
+
 const filter = (ctx, type, frequency, Q = 0.7, gain = 0) => {
   const f = ctx.createBiquadFilter();
   f.type = type;
@@ -238,6 +250,10 @@ export class EngineVoice {
     };
     this.road = layer('lowpass', 320, 0.7);
     this.skid = layer('bandpass', 1150, 2.2);
+    // Dekkhvin: smale bånd av samme støy, så det synger i stedet for å suse. Vind: bred sus som øker bratt med farten.
+    this.squeal = layer('bandpass', 980, 16);
+    this.squeal2 = layer('bandpass', 1490, 20);
+    this.wind = layer('bandpass', 700, 0.5);
     this.boost = layer('bandpass', 520, 0.9);
     this.intake = layer('bandpass', 1300, 1.3);
 
@@ -254,8 +270,9 @@ export class EngineVoice {
     this.gritSrc.start(t, this.rand() * assets.grit.duration);
   }
 
-  // p: { on, speed, throttle, accel, free, onRoad, air, drift, turbo, gain, pan, lowpass, doppler }. at: tidspunkt
-  // (standard: nå; en offline-gjengivelse sender egne tider).
+  // p: { on, speed, throttle, accel, free, onRoad, air, drift, slip, surface, own, turbo, gain, pan, lowpass, doppler }.
+  // slip: sidefart (m/s), surface: underlaget (se surfaces.js), own: en av spillerne foran skjermen (hører vinden).
+  // at: tidspunkt (standard: nå; en offline-gjengivelse sender egne tider).
   update(dt, p, at = this.ctx.currentTime) {
     const m = this.model.update(dt, p.speed, p.throttle, p.free, p.accel);
     const t = at;
@@ -276,13 +293,28 @@ export class EngineVoice {
 
     const ground = p.on && !p.air;
     const sf = clamp(p.speed / 40, 0, 1.5);
-    set(this.road.g.gain, ground ? (p.onRoad ? 0.07 : 0.03) * sf * (1 + 1.5 * b) : 0, t, 0.08);
-    set(this.road.f.frequency, 220 + 260 * sf, t);
-    set(this.gravel.g.gain, ground && !p.onRoad ? 0.16 * Math.min(1, sf * 2) : 0, t, 0.06);
-    set(this.gritSrc.playbackRate, 0.5 + sf, t, 0.08);
-    const skid = ground && p.drift > 0 ? 0.045 + 0.03 * Math.min(1, p.drift / 2.5) : 0;
-    set(this.skid.g.gain, skid, t, skid ? 0.05 : 0.1);
-    set(this.skid.f.frequency, 1000 + 250 * Math.sin(this.phase * 9) + 180 * sf, t, 0.03);
+    const g = GROUND[p.surface || (p.onRoad ? 0 : OFFROAD)] || GROUND[0];
+    set(this.road.g.gain, ground ? g.road * sf * (1 + 1.5 * b) : 0, t, 0.08);
+    set(this.road.f.frequency, (220 + 260 * sf) * g.tone, t);
+    set(this.gravel.g.gain, ground ? g.grit * Math.min(1, sf * 2) : 0, t, 0.06);
+    set(this.gravel.f.frequency, g.gritHz, t, 0.08);
+    set(this.gritSrc.playbackRate, (0.5 + sf) * g.gritRate, t, 0.08);
+    // Sladd: suset følger sidefarten, og på asfalt begynner dekkene å hyle når det blir ordentlig slipp.
+    const slip = ground && p.speed > 6 ? clamp(((p.slip || 0) - 2.5) / 9, 0, 1) : 0;
+    const drift = ground && p.drift > 0 ? 0.35 + 0.65 * Math.min(1, p.drift / 2.5) : 0;
+    const skid = Math.max(slip, drift * 0.6);
+    set(this.skid.g.gain, 0.075 * skid * g.skid, t, skid ? 0.05 : 0.1);
+    set(this.skid.f.frequency, (1000 + 250 * Math.sin(this.phase * 9) + 180 * sf) * g.tone, t, 0.03);
+    const cry = slip * (drift ? 1 : 0.45) * g.squeal;
+    const bend = 1 + 0.035 * Math.sin(this.phase * 17) + 0.02 * Math.sin(this.phase * 41) + 0.16 * slip;
+    set(this.squeal.g.gain, 0.42 * cry, t, cry ? 0.07 : 0.12);
+    set(this.squeal2.g.gain, 0.2 * cry * cry, t, cry ? 0.07 : 0.12);
+    set(this.squeal.f.frequency, 880 * this.pitch * bend, t, 0.03);
+    set(this.squeal2.f.frequency, 1390 * this.pitch * bend, t, 0.03);
+    // Vind i høy fart, litt mer i lufta der dekkene er stille.
+    const wf = p.on && p.own ? clamp((p.speed - 22) / 34, 0, 1) : 0;
+    set(this.wind.g.gain, wf * wf * (p.air ? 0.13 : 0.085), t, 0.15);
+    set(this.wind.f.frequency, 480 + 900 * wf + 120 * Math.sin(this.phase * 1.7), t, 0.1);
     set(this.boost.g.gain, p.on && p.turbo > 0 ? 0.11 * Math.min(1, p.turbo * 2) : 0, t, 0.06);
     set(this.boost.f.frequency, 420 + 160 * Math.sin(this.phase * 23) + 300 * rf, t, 0.02);
     // Innsug under last, og luftsus når gassen er av på høyt turtall (motorbrems uten tenning).

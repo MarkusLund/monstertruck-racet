@@ -134,12 +134,12 @@ test('olje og miner synkroniseres via snapshot til klienter', async ({ page }) =
   const r = await page.evaluate(async () => {
     const { Game } = await import('/src/game.js');
     const host = window.__game.game;
-    host.oils.push({ x: 12.34, z: -5.6, owner: 0, age: 0, life: 9.5 });
-    host.mines.push({ x: 1.5, z: 2.5, owner: 1, age: 0 });
+    host.oils.push({ x: 12.34, z: -5.6, deck: 0, owner: 0, age: 0, life: 9.5 });
+    host.mines.push({ x: 1.5, z: 2.5, deck: 6.25, owner: 1, age: 0 });
     const client = new Game(Math.random, host.trucks.length);
     client.applySnapshot(JSON.parse(JSON.stringify(host.snapshot())));
     return { oils: client.oils, mines: client.mines };
   });
-  expect(r.oils).toEqual([{ x: 12.3, z: -5.6, life: 9.5 }]);
-  expect(r.mines).toEqual([{ x: 1.5, z: 2.5 }]);
+  expect(r.oils).toEqual([{ x: 12.3, z: -5.6, life: 9.5, deck: 0 }]);
+  expect(r.mines).toEqual([{ x: 1.5, z: 2.5, deck: 6.3 }]); // høyden på broen følger med
 });

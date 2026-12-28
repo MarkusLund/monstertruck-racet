@@ -17,7 +17,20 @@ export function rumbleFor(e) {
       const r = { strong: 0.3 + 0.6 * p, weak: 0.2 + 0.4 * p, ms: Math.round(120 + 150 * p) };
       return e.other == null ? [{ truck: e.truck, ...r }] : [{ truck: e.truck, ...r }, { truck: e.other, ...r }];
     }
-    case 'land': return [{ truck: e.truck, strong: 0.5, weak: 0.2, ms: 140 }];
+    case 'land': {
+      // Små hump kjennes ikke, ellers ville kontrolleren summet hele veien. Uten kjent fallfart: en vanlig landing.
+      const p = clamp01(((e.power ?? 14) - 6) / 16);
+      return p > 0 ? [{ truck: e.truck, strong: 0.25 + 0.55 * p, weak: 0.1 + 0.25 * p, ms: Math.round(90 + 110 * p) }] : [];
+    }
+    case 'trick': return [{ truck: e.truck, strong: 0, weak: 0.35, ms: 70 }];
+    case 'trickland': return [{ truck: e.truck, strong: 0.55, weak: 0.7, ms: 240 }];
+    case 'trickfail': return [{ truck: e.truck, strong: 0.85, weak: 0.3, ms: 380 }];
+    case 'crush': return [{ truck: e.truck, strong: 0.9, weak: 0.6, ms: 190 }];
+    case 'startboost': return [{ truck: e.truck, strong: 0.5, weak: 0.9, ms: 420 }];
+    case 'boost': {
+      const tier = e.tier || 1;
+      return [{ truck: e.truck, strong: 0.1 + 0.12 * tier, weak: 0.3 + 0.15 * tier, ms: 90 + 50 * tier }];
+    }
     case 'rescue': return [{ truck: e.truck, strong: 0.5, weak: 0.5, ms: 300 }];
     case 'item': return [{ truck: e.truck, strong: 0, weak: 0.5, ms: 100 }];
     case 'coin': return [{ truck: e.truck, strong: 0, weak: 0.25, ms: 35 }];

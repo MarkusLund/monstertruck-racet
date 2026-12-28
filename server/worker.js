@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Game, DT, MAX_PLAYERS } from '../src/game.js';
 import { createAI, LEVELS } from '../src/ai.js';
+import { useTerrain } from '../src/terrain.js';
+import { EventLog } from '../src/evlog.js';
 
 // Spillserver på Cloudflare: ett Durable Object per rom (?room=...) kjører hele simuleringen (60 Hz) og
 // sender 30 øyeblikksbilder i sekundet til alle spillere. Alle er vanlige klienter (se src/net.js og
@@ -26,7 +28,7 @@ export class GameRoom extends DurableObject {
     this.ais = []; // AI-objekt per truck i pågående løp (null for spillere)
     this.emptyTimer = null;
     this.nextId = 1;
-    this.evBuf = [];
+    this.log = new EventLog();
     this.step = 0;
     this.q = 0;
     this.timer = null;
@@ -125,9 +127,9 @@ export class GameRoom extends DurableObject {
 
   playerPeers() { return [...this.peers.values()].filter((p) => !p.watch).slice(0, MAX_PLAYERS); }
 
-  // Sen innkomling (pid kjent, ingen plass i løpet): overta siste AI-truck. Gir -1 når det ikke finnes noen.
+  // Sen innkomling (pid kjent, ingen plass i løpet): overta den første AI-trucken, så botene fortsatt ligger sist. Gir -1 når det ikke finnes noen.
   takeOverAi(key) {
-    const i = this.slots.lastIndexOf(AI_KEY);
+    const i = this.slots.indexOf(AI_KEY);
     if (i < 0) return -1;
     this.slots[i] = key;
     this.ais[i] = null;
@@ -154,7 +156,7 @@ export class GameRoom extends DurableObject {
     this.slots = [...players, ...Array(this.botCount()).fill(AI_KEY)];
     this.game.start(this.slots.length);
     this.ais = this.slots.map((key, i) => (key === AI_KEY ? createAI(this.game.seed, i, this.lvl) : null));
-    this.evBuf = [];
+    this.log.clear();
     this.acc = 0;
     const ai = this.slotAi();
     this.slots.forEach((key, i) => { if (key !== AI_KEY) this.send(this.peerByKey(key).ws, { t: 'assign', slot: i, ai }); });
@@ -166,7 +168,7 @@ export class GameRoom extends DurableObject {
     this.game = new Game();
     this.slots = [];
     this.ais = [];
-    this.evBuf = [];
+    this.log.clear();
     this.acc = 0;
     this.sendLobby();
   }
@@ -188,17 +190,17 @@ export class GameRoom extends DurableObject {
     while (this.acc >= DT && n < 6) {
       this.acc -= DT;
       n++;
+      useTerrain(game.terrain); // andre rom i samme isolat kan ha byttet terreng
       const inputs = game.trucks.map((_, i) => {
-        if (this.slots[i] === AI_KEY) return game.state === 'racing' ? this.ais[i].input(game, i) : IDLE;
+        if (this.slots[i] === AI_KEY) return this.ais[i].input(game, i); // også under nedtellingen (rakettstart)
         return this.peerByKey(this.slots[i])?.input || IDLE;
       });
       game.step(inputs);
-      this.evBuf.push(...game.events);
+      this.log.add(game.events);
       game.events.length = 0;
       if (game.state !== 'menu' && ++this.step % 2 === 0) {
         const s = game.snapshot();
-        s.ev = this.evBuf;
-        this.evBuf = [];
+        s.ev = this.log.take();
         this.broadcast({ t: 'snap', s, q: ++this.q });
       }
     }

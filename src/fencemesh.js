@@ -1,15 +1,17 @@
 // Tegning av veiutstyret: autovern og skigard der fences.js har satt opp gjerder, og kantstolper langs hele veien.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WALL_MARGIN, SPACING } from './track.js';
 import { groundHeight } from './terrain.js';
 import { FENCE_BAND, GUARDRAIL, SKIGARD } from './fences.js';
+import { DIRT } from './surfaces.js';
+import { mergeGeometries } from './scenery-util.js';
 
 const LAT = (p) => p.hw + WALL_MARGIN + FENCE_BAND / 2; // gjerdet står midt i kollisjonsbåndet (følger veibredden)
 const BEAM = [[0.8, 0], [0.71, 0.08], [0.63, 0], [0.55, 0.08], [0.46, 0]]; // W-profilen på autovernet: [høyde, utbuling mot veien]
 const END = 3; // autovernet bøyes ned i bakken over så mange punkter i hver ende
 const RAIL_TILT = 0.68; // skigardsstengene ligger skrått (radianer fra bakken)
 const POST_EVERY = 12; // kantstolper hvert 12. banepunkt (24 m)
+const DECK_COLS = 12, DECK_DROP = 0.16; // brodekket: delinger på tvers, og hvor langt under veiens høyde overflaten ligger
 
 export function buildFences(track) {
   const group = new THREE.Group();
@@ -109,7 +111,11 @@ export function buildFences(track) {
   const spots = [];
   for (let i = 6; i < count - 6; i += POST_EVERY) {
     if (pts[i].deck > 0.3) continue; // på broen står rekkverket
-    for (const side of [0, 1]) spots.push({ ...at(i, side, (p) => p.hw + 2.2), side });
+    for (const side of [0, 1]) {
+      const lat = (side ? 1 : -1) * (pts[i].hw + 2.2);
+      const cut = (track.surfaces ?? []).some((f) => f.kind === DIRT && pts[i].s > f.s0 - 3 && pts[i].s < f.s1 + 3 && lat > f.lat0 - 1 && lat < f.lat1 + 1);
+      if (!cut) spots.push({ ...at(i, side, Math.abs(lat)), side }); // ikke midt i en jordvei
+    }
   }
   const ki = new THREE.InstancedMesh(postGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), spots.length);
   spots.forEach((o, i) => {
@@ -124,7 +130,8 @@ export function buildFences(track) {
 }
 
 // Et lukket tverrsnitt (liste av p => [sideforskyvning, høyde over dekket]) dratt langs banepunktene i0..i1.
-function sweep(track, i0, i1, loop, material) {
+// Tverrsnittet går med klokka sett i kjøreretningen (opp på venstre side, mot høyre på toppen), så flatene vender utover.
+function sweep(track, i0, i1, loop) {
   const { pts, count } = track;
   const R = loop.length, pos = [], index = [];
   for (let i = i0; i <= i1; i++) {
@@ -138,17 +145,14 @@ function sweep(track, i0, i1, loop, material) {
   for (let k = 0; k < i1 - i0; k++) {
     for (let r = 0; r < R; r++) {
       const a = k * R + r, b = k * R + ((r + 1) % R);
-      index.push(a, a + R, b, b, a + R, b + R);
+      index.push(a, b, a + R, b, b + R, a + R);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  return g;
 }
 
 // Broen: brodekke (betongbjelke under veien), rekkverk på begge sider og pilarer i oppkjørslene.
@@ -161,12 +165,33 @@ function buildBridge(track) {
   let a = i0, b = i1;
   while (a < b && pts[a % count].deck < 0.15) a++;
   while (b > a && pts[b % count].deck < 0.15) b--;
-  const concrete = new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0xaeaba2, roughness: 0.85, metalness: 0, flatShading: true });
   const W = 1.5, T = 1.1; // dekket stikker W utenfor asfalten og er T tykt
-  group.add(sweep(track, a, b, [(p) => [-p.hw - W, 0], (p) => [p.hw + W, 0], (p) => [p.hw + W, -T], (p) => [-p.hw - W, -T]], concrete));
+  // Veien følger bakken også på tvers, så dekket deles like fint på tvers som asfalten og ligger godt under den hele veien.
+  const across = Array.from({ length: DECK_COLS + 1 }, (_, k) => (k / DECK_COLS) * 2 - 1);
+  const parts = [sweep(track, a, b, [
+    ...across.map((u) => (p) => [u * (p.hw + W), -DECK_DROP]),
+    ...across.map((u) => (p) => [-u * (p.hw + W), -T]),
+  ])];
+  // Rekkverk av betong med skrå fot, og et stålrør på toppen.
   for (const sd of [-1, 1]) {
-    group.add(sweep(track, a, b, [(p) => [sd * (p.hw + 1), 0], (p) => [sd * (p.hw + 1), 1], (p) => [sd * (p.hw + W), 1], (p) => [sd * (p.hw + W), 0]], concrete));
+    const loop = [[1, -0.2], [1.02, 0.2], [1.14, 0.45], [1.2, 0.95], [W, 0.95], [W + 0.04, -T]].map(([e, h]) => (p) => [sd * (p.hw + e), h]);
+    parts.push(sweep(track, a, b, sd > 0 ? loop : loop.reverse()));
   }
+  const body = new THREE.Mesh(mergeGeometries(parts), concrete);
+  body.name = 'bro';
+  const pipe = Array.from({ length: 6 }, (_, k) => [1.36 - Math.cos((k / 6) * Math.PI * 2) * 0.07, 1.25 + Math.sin((k / 6) * Math.PI * 2) * 0.07]);
+  const steel = [];
+  for (const sd of [-1, 1]) {
+    const loop = pipe.map(([e, h]) => (p) => [sd * (p.hw + e), h]);
+    steel.push(sweep(track, a, b, sd > 0 ? loop : loop.reverse()));
+    for (let i = a; i <= b; i += 2) {
+      const p = pts[i % count], lat = sd * (p.hw + 1.36), x = p.x + p.nx * lat, z = p.z + p.nz * lat;
+      steel.push(new THREE.BoxGeometry(0.08, 0.35, 0.08).deleteAttribute('uv').translate(x, groundHeight(x, z) + p.deck + 1.08, z));
+    }
+  }
+  const rail = new THREE.Mesh(mergeGeometries(steel), new THREE.MeshStandardMaterial({ color: 0xc9ced3, metalness: 0.7, roughness: 0.35 }));
+  for (const m of [body, rail]) { m.castShadow = m.receiveShadow = true; group.add(m); }
   // Pilarer hver 16. meter langs oppkjørslene.
   const spots = [];
   for (let i = a; i <= b; i += 8) {

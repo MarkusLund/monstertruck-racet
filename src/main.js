@@ -1,23 +1,30 @@
-import { Game, DT, LAPS, MAX_PLAYERS, barricadeHalfWidth } from './game.js';
+import { Game, mulberry, DT, LAPS, MAX_PLAYERS, barricadeHalfWidth } from './game.js';
 import { Input, PAD_SLOTS, KEYBOARD_SEAT } from './input.js';
 import { JoyconBridge } from './joycon.js';
 import { rumbleFor } from './rumble.js';
 import { Renderer, layoutViews } from './render.js';
 import { Sound } from './sound.js';
-import { driftTier } from './truck.js';
-import { groundHeight } from './terrain.js';
+import { groundHeight, terrainBiome } from './terrain.js';
 import { deckAt } from './track.js';
+import { EventLog, EventReader } from './evlog.js';
 import { Net, lerpSnapshot } from './net.js';
 import { loadRecords, submitTime } from './records.js';
 import { RaceCenter } from './racecenter.js';
+import { PlayerHud } from './hud.js';
+import { RaceStats, fmtTime } from './stats.js';
+import { Interpolator } from './interp.js';
+import { renderMoves } from './moves.js';
 import { createAI, LEVELS, LEVEL_LABELS } from './ai.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const input = new Input(window);
-const game = new Game();
+// Spillet har sin egen tilfeldighetsstrøm, så banen ikke avhenger av hvor mange tilfeldige tall tegningen har brukt.
+const game = new Game(mulberry(Math.floor(Math.random() * 2 ** 31)));
 const renderer = new Renderer(canvas);
 const sound = new Sound();
+const stats = new RaceStats(); // triks, vrak og rundetider, telt fra hendelsene
+const interp = new Interpolator(); // jevn bevegelse på skjermer over 60 Hz (bare hos verten i sanntid)
 
 const params = new URLSearchParams(location.search);
 // ?manual=1 slår av sanntidssteg så automatiske tester kan styre tiden selv.
@@ -65,16 +72,11 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
 window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener?.('change', resize);
 resize();
 
-function fmtTime(t) {
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
-}
-
 // ---------- Vert: kjører hele spillet, fjernspillere sender bare input ----------
 // ?ai=N og ?lvl=N setter AI-valget fra adressen (standard: 1 motstander på nivå Middels).
 const aiParam = (key, max, fallback) => { const v = Number(params.get(key)); return params.has(key) && Number.isInteger(v) ? clamp(v, 0, max) : fallback; };
 const host = {
-  off: new Set(), peers: new Map(), slots: [], info: null, evBuf: [], step: 0,
+  off: new Set(), peers: new Map(), slots: [], info: null, log: new EventLog(), step: 0,
   ai: aiParam('ai', MAX_PLAYERS - 1, 1), lvl: aiParam('lvl', LEVELS.length - 1, 1), ais: [],
 };
 
@@ -138,7 +140,7 @@ function startRace() {
   // Tastaturplassen ligger fast gjennom løpet, selv om en kontroller faller ut.
   input.keyboardSeat = keyboardSeatFree();
   game.start(host.slots.length);
-  host.evBuf = [];
+  host.log.clear();
   host.ais = host.slots.map((s, i) => (s.kind === 'ai' ? createAI(game.seed, i, host.lvl) : null));
   const ai = countAi(host.slots);
   host.slots.forEach((s, i) => { if (s.kind === 'peer') net?.send({ t: 'assign', to: s.id, slot: i, ai }); });
@@ -171,9 +173,10 @@ function hostMessage(m) {
 }
 
 // ---------- Klient: viser verten sitt spill fra egen truck ----------
-const client = { status: 'connecting', id: null, slot: null, prev: null, cur: null, curTime: 0, sentAt: 0, sent: '', buf: [], rq: 0, gaps: [], dry: 0, ai: 0, lvl: 1, rdy: null };
+const client = { status: 'connecting', id: null, slot: null, prev: null, cur: null, curTime: 0, sentAt: 0, sent: '', buf: [], rq: 0, gaps: [], dry: 0, ai: 0, lvl: 1, rdy: null, events: new EventReader() };
 
 function clientMessage(m) {
+  if (m.t === 'hello' || m.t === 'host') client.events.reset();
   if (m.t === 'hello') {
     client.id = m.id;
     client.status = m.host ? 'lobby' : 'nohost';
@@ -205,11 +208,20 @@ function clientMessage(m) {
     if (client.buf.length === 1) client.rq = m.q;
     if (client.slot !== null && client.status !== 'full') client.status = 'playing';
     else if (client.slot === null && client.status === 'lobby') client.status = 'spectate';
-    for (const e of m.s.ev || []) {
-      sound.event(e); // lyden plasseres etter avstand og retning fra vår egen truck
-      renderer.fx.onEvent(e, game);
-      feel(e);
-    }
+    raceEvents(client.events.read(m.s.ev), m.s.seed, m.s.n, m.s.tm);
+  }
+}
+
+// Alt som skal reagere på hendelsene fra simuleringen, likt hos verten (etter hvert steg) og hos en klient (per øyeblikksbilde).
+// Frø, antall trucker og klokke er de som gjaldt da hendelsene skjedde (en klient viser spillet litt på etterskudd).
+function raceEvents(events, seed, n, time) {
+  stats.sync(seed, n, time);
+  for (const e of events) {
+    sound.event(e); // lyden plasseres etter avstand og retning fra lytterne
+    renderer.fx.onEvent(e, game);
+    feel(e);
+    const note = stats.event(e, time);
+    if (note) huds.find((h) => h.ti === note.truck)?.show(note);
   }
 }
 
@@ -266,23 +278,18 @@ function simStep() {
     const s = host.slots[i];
     if (!s) return IDLE;
     if (s.kind === 'local') return input.player(s.k);
-    if (s.kind === 'ai') return game.state === 'racing' ? host.ais[i].input(game, i) : IDLE;
+    if (s.kind === 'ai') return host.ais[i].input(game, i); // også under nedtellingen (rakettstart)
     return host.peers.get(s.id)?.input || IDLE;
   });
   game.step(lastInputs);
-  for (const e of game.events) {
-    sound.event(e);
-    renderer.fx.onEvent(e, game);
-    feel(e);
-  }
-  if (host.peers.size) host.evBuf.push(...game.events);
+  raceEvents(game.events, game.seed, game.trucks.length, game.time);
+  if (host.peers.size) host.log.add(game.events);
   game.events.length = 0;
 
   // 30 øyeblikksbilder i sekundet til fjernspillerne.
   if (net && host.peers.size && game.state !== 'menu' && ++host.step % 2 === 0) {
     const s = game.snapshot();
-    s.ev = host.evBuf;
-    host.evBuf = [];
+    s.ev = host.log.take();
     net.send({ t: 'snap', s });
   }
 }
@@ -347,24 +354,19 @@ function truckName(i) {
   return i >= first ? `Bot ${i - first + 1}` : `Spiller ${i + 1}`;
 }
 
-const viewsEl = $('views');
-const raceCenter = new RaceCenter($('racecenter'));
+const viewsEl = $('views'), stageEl = $('stage'), introEl = $('intro'), centerEl = $('racecenter');
+const raceCenter = new RaceCenter(centerEl);
+let huds = [];
 let viewsKey = '';
 function buildViews(views, center) {
   const rects = layoutViews(views.length);
   viewsEl.innerHTML = '';
-  views.forEach((ti, k) => {
+  huds = views.map((ti, k) => {
     const r = rects[k];
-    const el = document.createElement('div');
     // Med fire ruter ligger tilskuerpanelet midt i krysset, så nederste rad får plassering og kort nederst i stedet.
-    el.className = `vp vp${ti} c${ti}${center && views.length === 4 && r.y > 0 ? ' low' : ''}`;
-    el.style.cssText = `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`;
-    el.innerHTML = `<div class="pos" id="pos-${ti}"></div>
-      <div class="card"><div class="pname">${truckName(ti)}</div>
-        <div class="score"><span class="coin-icon"></span><span class="score-val" id="score-${ti}">0</span><span class="score-label">mynter</span></div>
-        <div class="lap" id="lap-${ti}"></div></div>
-      <div class="wrong" id="wrong-${ti}">Feil vei!</div><div class="rocket-warn" id="rw-${ti}"></div><div class="fx" id="fx-${ti}"></div>`;
-    viewsEl.append(el);
+    const cross = center && views.length === 4;
+    const cls = [views.length > 2 && 'small', (views.length === 2 || views.length === 5) && 'narrow', cross && r.y > 0 && 'low', cross && r.x > 0 && r.y === 0 && 'right'];
+    return new PlayerHud(viewsEl, ti, truckName(ti), r, cls.filter(Boolean).join(' '));
   });
 }
 
@@ -375,46 +377,62 @@ function spectating() {
 
 function currentViews() {
   if (role === 'client' && !spectating()) return [clamp(client.slot ?? 0, 0, game.trucks.length - 1)];
-  return game.trucks.map((_, i) => i);
+  // Bak menyen holder det med ett bilde av startstreken.
+  return game.trucks.slice(0, game.state === 'menu' ? 1 : undefined).map((_, i) => i);
 }
 
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
-let lastKey = '';
+const setClass = (el, cls) => { if (el.className !== cls) el.className = cls; };
+const BIOME_NAMES = { fjord: 'Fjorden', orken: 'Ørkenen', sno: 'Vinterfjellet', strand: 'Stranda', vulkan: 'Vulkanen', host: 'Høstskogen', mane: 'Månen', by: 'Byen' };
+const trackName = () => game.track.name || BIOME_NAMES[terrainBiome()] || 'Ny bane';
+const MENU_EVERY = 100, PANEL_EVERY = 33; // ms mellom hver gang menyen og minikartet oppdateres
+let lastKey = '', menuAt = -Infinity, centerAt = -Infinity;
 function updateBest() {
   const { best } = loadRecords();
   setText($('best'), best === null ? '' : `Rekord: ${fmtTime(best)}`);
 }
 updateBest();
-function updateHud(views = currentViews()) {
+
+// Kalles for hvert bilde. Bare det som følger trucken oppdateres hver gang, resten sjeldnere (force: alt nå).
+function updateHud(views = currentViews(), now = performance.now(), force = true) {
   const spec = spectating();
   const playing = role === 'host' || spec || (client.status === 'playing' && !!client.cur);
+  const showState = playing ? game.state : 'menu';
+  const live = showState === 'countdown' || showState === 'racing';
   // Minikart og stilling midt på skjermen: alltid for tilskuere, og på vertens delte skjerm.
   const center = spec || (role === 'host' && views.length > 1);
-  const key = `${views.join()}|${game.trucks.length}|${role}|${center}|${truckName(game.trucks.length - 1)}`;
+  const showCenter = center && live;
+  const key = `${views.join()}|${game.trucks.length}|${center}|${truckName(game.trucks.length - 1)}`;
   if (key !== viewsKey) { viewsKey = key; buildViews(views, center); }
-  const rc = $('racecenter');
-  const showCenter = center && (game.state === 'countdown' || game.state === 'racing');
-  const rcCls = `n${views.length}${showCenter ? '' : ' hidden'}`;
-  if (rc.className !== rcCls) rc.className = rcCls;
+  if (stageEl.className !== showState) {
+    setClass(stageEl, showState);
+    menuAt = centerAt = -Infinity;
+  }
+  setClass(centerEl, `n${views.length}${raceCenter.final ? ' final' : ''}${showCenter ? '' : ' hidden'}`);
+  if (showCenter && (force || now - centerAt >= PANEL_EVERY)) {
+    centerAt = now;
+    raceCenter.update(game, { badge: spec ? (watch ? 'Tilskuer' : 'Tilskuer · du er med i neste løp') : '', join: joinText, name: truckName, now: force ? Infinity : now });
+  }
+
+  if (live || force) for (const h of huds) if (game.trucks[h.ti]) h.update(game.trucks[h.ti], game, stats, now, force);
+  setText($timer, `Tid: ${fmtTime(game.state === 'finished' ? game.finishTime : game.time)}`);
+  if (force || now - menuAt >= MENU_EVERY) { menuAt = now; updatePanels(views, spec, playing, showState, showCenter); }
+}
+
+const $timer = $('timer'), $status = $('status');
+// Alt som bare endrer seg når noen gjør et valg eller løpet skifter fase: menyer, toppfelt og resultater.
+function updatePanels(views, spec, playing, showState, showCenter) {
   // Med 3 eller 5 skjermer er én rute ledig: da flytter tid og «Bli med» dit, og toppfeltet fjernes så rutene blir større.
   document.body.classList.toggle('hud-cell', showCenter && (views.length === 3 || views.length === 5));
-  if (showCenter) raceCenter.update(game, { badge: spec ? (watch ? 'Tilskuer' : 'Tilskuer · du er med i neste løp') : '', join: $('joininfo').textContent, name: truckName });
-
-  let status = '';
-  if (game.state === 'menu') status = 'Klar?';
-  else if (game.state === 'countdown') status = 'Gjør deg klar!';
-  else if (game.state === 'racing') status = 'Løp!';
-  else status = `${truckName(game.winner)} vant!`;
-  setText($('status'), status);
-  setText($('timer'), `Tid: ${fmtTime(game.state === 'finished' ? game.finishTime : game.time)}`);
-
-  const showState = playing ? game.state : 'menu';
-  const stageClass = showState;
-  if ($('stage').className !== stageClass) $('stage').className = stageClass;
+  setText($status, game.state === 'menu' ? 'Klar?' : game.state === 'finished' ? `${truckName(game.winner)} vant!` : trackName());
   $('menu').classList.toggle('hidden', role !== 'host' || game.state !== 'menu');
-  $('results').classList.toggle('hidden', !(playing && game.state === 'finished'));
-  const clientPanel = role === 'client' && !(playing && game.state !== 'menu');
-  $('client-panel').classList.toggle('hidden', !clientPanel);
+  $('results').classList.toggle('hidden', showState !== 'finished');
+  $('client-panel').classList.toggle('hidden', role !== 'client' || showState !== 'menu');
+  setClass(introEl, showState === 'countdown' ? '' : 'hidden');
+  if (showState === 'countdown') {
+    setText($('intro-name'), trackName());
+    setText($('intro-hint'), `${LAPS} runder · Rakettstart: trykk gassen rett før GO, og hold`);
+  }
 
   if (role === 'host' && game.state === 'menu') {
     for (let i = 0; i < PAD_SLOTS; i++) {
@@ -436,77 +454,46 @@ function updateHud(views = currentViews()) {
     renderLobby();
   }
   if (role === 'client') renderClientPanel();
+  if (showState === 'finished') renderResults(spec);
+}
 
-  if (game.state === 'finished' && playing) {
-    const rk = `${game.winner}|${game.seed}`;
-    if (lastKey !== rk) {
-      lastKey = rk;
-      $('winner-text').textContent = `${truckName(game.winner)} vant!`;
-      $('winner-text').style.color = COLORS[game.winner];
-      $('winner-time').textContent = `Tid: ${fmtTime(game.finishTime)}`;
-      const rec = submitTime(game.seed, game.finishTime);
-      let recText = '';
-      if (rec.newRecord) recText = 'NY REKORD!';
-      else if (rec.newTrackRecord) recText = 'NY BANEREKORD!';
-      setText($('record-text'), recText);
-      $('record-text').classList.toggle('hidden', !recText);
-      $('best-time').textContent = `Rekord: ${fmtTime(Math.min(rec.best ?? Infinity, game.finishTime))}`;
-      updateBest();
-      $('result-scores').innerHTML = game.order().map((t, i) =>
-        `<div class="rs c${t.id}"><div class="pl">${i + 1}. ${truckName(t.id)}</div><div class="big" id="res-score-${t.id}">${t.score}</div><div>mynter</div></div>`).join('');
-      $('again').innerHTML = spec ? 'Venter på neste løp …' : 'Trykk <kbd>Enter</kbd> eller <kbd>✕</kbd> for å kjøre igjen';
-    }
-  }
-
-  for (const i of views) {
-    const t = game.trucks[i];
-    if (!t || !$(`pos-${i}`)) continue;
-    setText($(`pos-${i}`), `${game.place(t)}.`);
-    setText($(`score-${i}`), String(t.score));
-    setText($(`lap-${i}`), `Runde ${game.lap(t)}/${LAPS}`);
-    $(`wrong-${i}`).classList.toggle('show', game.state === 'racing' && t.wrongWay > 1);
-    // Rakett på vei mot denne trucken: varsle, og si fra om den kommer bakfra.
-    let warn = '';
-    if (game.state === 'racing' && t.stun <= 0) {
-      let best = 1e9, behind = false;
-      for (const p of game.projectiles) {
-        if (p.target !== i || p.missed) continue;
-        const d = Math.hypot(p.x - t.x, p.z - t.z);
-        if (d < best) { best = d; behind = (p.x - t.x) * Math.cos(t.theta) + (p.z - t.z) * Math.sin(t.theta) < 0; }
-      }
-      if (best < 110) warn = behind ? 'RAKETT BAKFRA! HOPP!' : 'RAKETT! HOPP!';
-    }
-    const rw = $(`rw-${i}`);
-    setText(rw, warn);
-    rw.classList.toggle('show', !!warn);
-    let text = '', cls = '';
-    if (game.state === 'racing') {
-      if (t.msgTimer > 0) { text = t.msg; cls = t.stun > 0 ? 'stun' : t.slick > 0 ? 'slick' : t.turbo > 0 ? 'turbo' : t.shield > 0 ? 'shield' : ''; }
-      else if (t.stun > 0) { text = 'Truffet!'; cls = 'stun'; }
-      else if (t.slick > 0) { text = 'Sladd!'; cls = 'slick'; }
-      else if (driftTier(t.drift) > 0) { text = 'DRIFT'; cls = `drift${driftTier(t.drift)}`; }
-      else if (t.turbo > 0) { text = 'TURBO!'; cls = 'turbo'; }
-      else if (t.draft > 0.3) { text = 'Slipstream'; cls = 'draft'; }
-      else if (t.shield > 0) { text = `Skjold ${Math.ceil(t.shield)}s`; cls = 'shield'; }
-    }
-    const fx = $(`fx-${i}`);
-    setText(fx, text);
-    const fcls = `fx ${cls}`;
-    if (fx.className !== fcls) fx.className = fcls;
-  }
+function renderResults(spec) {
+  const rk = `${game.winner}|${game.seed}|${game.finishTime}`;
+  if (lastKey === rk) return;
+  lastKey = rk;
+  $('winner-text').textContent = `${truckName(game.winner)} vant!`;
+  $('winner-text').style.color = COLORS[game.winner];
+  $('winner-time').textContent = `Tid: ${fmtTime(game.finishTime)}`;
+  const rec = submitTime(game.seed, game.finishTime);
+  let recText = '';
+  if (rec.newRecord) recText = 'NY REKORD!';
+  else if (rec.newTrackRecord) recText = 'NY BANEREKORD!';
+  setText($('record-text'), recText);
+  $('record-text').classList.toggle('hidden', !recText);
+  $('best-time').textContent = `Rekord: ${fmtTime(Math.min(rec.best ?? Infinity, game.finishTime))}`;
+  updateBest();
+  const fastest = stats.fastest();
+  $('result-scores').innerHTML = game.order().map((t, i) => {
+    const s = stats.trucks[t.id] || { tricks: 0, wrecks: 0, style: 0, best: null };
+    const fast = s.best !== null && s.best === fastest && game.trucks.length > 1;
+    return `<tr class="c${t.id}${i ? '' : ' first'}" style="--n:${i}"><td>${i + 1}.</td><td class="who">${truckName(t.id)}</td><td id="res-score-${t.id}">${t.score}</td>
+      <td id="res-tricks-${t.id}">${s.tricks}</td><td id="res-wrecks-${t.id}">${s.wrecks}</td><td class="style">${s.style}</td>
+      <td class="${fast ? 'fast' : ''}">${s.best === null ? '–' : fmtTime(s.best)}${fast ? '<small>raskest</small>' : ''}</td></tr>`;
+  }).join('');
+  $('again').innerHTML = spec ? 'Venter på neste løp …' : 'Trykk <kbd>Enter</kbd> eller <kbd>✕</kbd> for å kjøre igjen';
 }
 
 // Lobby på startskjermen: hvem som er med og hvordan andre kan bli med.
-let lobbyKey = '';
+let lobbyKey = '', joinText = '';
 function renderLobby() {
   const slots = lobbySlots();
   // Når tastaturet er spiller 5, styres spiller 1–2 bare med kontroller.
   const kb = keyboardSeatFree();
   const label = (s) => (s.kind === 'peer' ? `Fjernspiller #${s.id}`
-    : s.k === KEYBOARD_SEAT ? 'Host · tastatur (piltaster, S, mellomrom)'
-    : s.k === 0 && !kb ? 'Host · S 1 2 3 / kontroller 1'
-    : s.k === 1 && !kb ? 'Host · piltaster / kontroller 2'
-    : `Host · kontroller ${s.k + 1}`);
+    : s.k === KEYBOARD_SEAT ? 'Vert · tastatur (piltaster, S, mellomrom)'
+    : s.k === 0 && !kb ? 'Vert · S 1 2 3 / kontroller 1'
+    : s.k === 1 && !kb ? 'Vert · piltaster / kontroller 2'
+    : `Vert · kontroller ${s.k + 1}`);
   const cells = Array.from({ length: MAX_PLAYERS }, (_, i) => {
     const s = slots[i];
     if (!s) return `<div class="slot empty c${i}" data-act="bot" title="Klikk for å legge til en bot"><b>Spiller ${i + 1}</b><span>Ledig · klikk for bot</span></div>`;
@@ -527,6 +514,7 @@ function renderLobby() {
   lobbyKey = key;
   $('lobby').innerHTML = `<div class="slots">${cells}</div>${offCells ? `<div class="slots">${offCells}</div>` : ''}<div class="joinurls">${join}</div>`;
   $('joininfo').innerHTML = urls ? `Bli med: ${urls}` : '';
+  joinText = $('joininfo').textContent;
 }
 
 // Klikk på en plass i lobbyen: ta spilleren ut/med, eller legg til/fjern en bot.
@@ -570,17 +558,20 @@ function renderClientPanel() {
 
 // Lyd: lytterne er truckene til spillerne foran denne skjermen. På delt skjerm panoreres hver spillers lyd mot sin
 // del av skjermen. En tilskuer har ingen egen truck og hører alle litt.
+const audioView = { listeners: [], pans: [], throttle: [] }; // gjenbrukes hvert bilde
 function updateAudio(dt, views) {
   if (!sound.ctx) return;
-  const listeners = role === 'client'
-    ? (client.slot !== null && client.status === 'playing' && !spectating() ? [client.slot] : [])
-    : host.slots.flatMap((s, i) => (s.kind === 'local' && i < game.trucks.length ? [i] : []));
+  const { listeners, pans, throttle } = audioView;
+  listeners.length = pans.length = throttle.length = 0;
+  if (role === 'host') host.slots.forEach((s, i) => { if (s.kind === 'local' && i < game.trucks.length) listeners.push(i); });
+  else if (client.slot !== null && client.status === 'playing' && !spectating()) listeners.push(client.slot);
   const rects = layoutViews(views.length);
-  const pans = [];
   views.forEach((ti, k) => { pans[ti] = views.length > 1 ? (rects[k].x + rects[k].w / 2 - 0.5) * 1.2 : 0; });
+  audioView.menu = role !== 'host' && (client.status === 'lobby' || client.status === 'nohost');
   // Gassen er kjent for alle trucker hos verten, men bare for vår egen hos en klient (resten anslås fra farten).
-  const throttle = role === 'client' ? { [client.slot]: lastInputs[0]?.throttle } : lastInputs.map((x) => x.throttle);
-  sound.update(dt, game, { listeners, pans, throttle });
+  if (role === 'host') lastInputs.forEach((x, i) => { throttle[i] = x.throttle; });
+  else if (client.slot !== null) throttle[client.slot] = lastInputs[0]?.throttle;
+  sound.update(dt, game, audioView);
 }
 
 // M slår musikken av og på (huskes i nettleseren). Lyden låses opp av første tastetrykk eller klikk.
@@ -629,23 +620,26 @@ function frame(now) {
   } else if (!manual) {
     acc += dt;
     let n = 0;
-    while (acc >= DT && n < 6) { simStep(); acc -= DT; n++; }
+    while (acc >= DT && n < 6) { interp.capture(game); simStep(); acc -= DT; n++; }
     if (n === 6) acc = 0;
   }
   const views = currentViews();
   if (!manual) renderer.adaptQuality(now);
-  renderer.draw(game, dt, clock, views);
-  updateHud(views);
+  const smooth = !manual && role === 'host' && game.state !== 'menu';
+  if (smooth) interp.apply(game, acc / DT);
+  try { renderer.draw(game, dt, clock, views); } finally { if (smooth) interp.restore(); }
+  updateHud(views, now, false);
   updateAudio(dt, views);
   if (dbg) updateDebug(now);
   requestAnimationFrame(frame);
 }
+document.querySelectorAll('.moves').forEach(renderMoves);
 requestAnimationFrame(frame);
 updateHud();
 
 // Hooks for automated tests.
 window.__game = {
-  game, input, renderer, role, host, client, setAi, sound,
+  game, input, renderer, role, host, client, setAi, sound, stats, interp,
   // Som advance, men uten å tegne mellom hvert steg (raskt nok for lange simuleringer).
   simulate(seconds) {
     const n = Math.round(seconds / DT);
@@ -670,12 +664,17 @@ window.__game = {
         lat: t.lat, s: t.s, dist: t.dist, lap: game.lap(t), place: game.place(t),
         onRoad: t.onRoad, wrongWay: t.wrongWay, offTime: t.offTime, rescue: t.rescue,
         y: t.y, ground: groundHeight(t.x, t.z), deck: deckAt(game.track, t.s), air: t.air, drift: t.drift, turbo: t.turbo, shield: t.shield, stun: t.stun, slick: t.slick, draft: t.draft, catchup: t.catchup, msg: t.msg,
+        hop: t.hop, airTime: t.airTime, trick: t.trick, trickKind: t.trickKind, tricks: t.tricks, surface: t.surface, steerIn: t.steerIn,
       })),
       boxes: game.boxes.length,
       barricades: game.barricades.map((b) => ({ s: b.s, life: b.life })),
       projectiles: game.projectiles.length,
       oils: game.oils.length,
       mines: game.mines.length,
+      wrecks: game.wrecks.map((w) => ({ s: w.s, lat: w.lat, crushed: w.crushed })),
+      surfaces: game.track.surfaces,
+      trackName: game.track.name,
+      stats: stats.trucks.map(({ tricks, wrecks, style, laps, best }) => ({ tricks, wrecks, style, laps, best })),
       jumps: game.track.jumps,
       padList: game.track.pads,
       pads: [input.padInfo(0), input.padInfo(1)],
@@ -691,11 +690,25 @@ window.__game = {
   quiet(keepJumps = false) {
     game.boxes.forEach((b) => { b.cooldown = 1e9; });
     game.track.pads = [];
+    game.track.surfaces = [];
+    game.track.wrecks = [];
+    game.wrecks = [];
     if (!keepJumps) game.track.jumps = [];
   },
   addBarricade(s) {
     const p = game.track.pts[Math.round(s / 2) % game.track.count];
     game.barricades.push({ s, x: p.x, z: p.z, theta: Math.atan2(p.tz, p.tx), lat: 0, halfWidth: barricadeHalfWidth(game.track, s), life: 14, hit: false });
+  },
+  // Bilvrak på veien, på tvers av kjøreretningen. Nye lister, så rendereren ser at noe er endret.
+  addWreck(s, lat = 0, color = 0) {
+    const p = game.track.pts[Math.round(s / 2) % game.track.count];
+    const w = { s, lat, x: p.x + p.nx * lat, z: p.z + p.nz * lat, theta: Math.atan2(p.tz, p.tx) + Math.PI / 2, color };
+    game.track.wrecks = [...game.track.wrecks, w];
+    game.wrecks = [...game.wrecks, { ...w, crushed: false }];
+  },
+  // Felt med annet underlag (kind: se surfaces.js).
+  addSurface(kind, s0, s1, lat0 = -50, lat1 = 50) {
+    game.track.surfaces = [...game.track.surfaces, { s0, s1, lat0, lat1, kind }];
   },
   addCoin(i, s, lat = 0) {
     const p = game.track.pts[Math.round(s / 2) % game.track.count];

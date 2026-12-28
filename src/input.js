@@ -55,7 +55,8 @@ const CONFIRM_KEYS = new Set(['Enter', 'NumpadEnter', 'Space']);
 export class Input {
   constructor(target = window) {
     this.down = new Set();
-    this.pressedQueue = new Set(); // key codes pressed since last poll
+    this.pressed = new Set(); // taster trykket siden forrige poll
+    this.pressedQueue = new Set(); // samles opp her til neste poll
     this.metaKeys = new Set(); // taster trykket mens Cmd var nede (mister keyup på Mac)
     this.padSlots = Array(PAD_SLOTS).fill(null); // gamepad index assigned to player 0..3
     this.prevPadButtons = new Map(); // gamepad index -> boolean[]
@@ -87,8 +88,10 @@ export class Input {
 
   // Call once per simulation step.
   poll() {
+    const seen = this.pressed;
     this.pressed = this.pressedQueue;
-    this.pressedQueue = new Set();
+    seen.clear();
+    this.pressedQueue = seen;
 
     const list = [
       ...(navigator.getGamepads ? Array.from(navigator.getGamepads()) : []),
@@ -140,6 +143,7 @@ export class Input {
     const now = performance.now();
     const r = (this.rumbles[k] ||= { strong: 0, weak: 0, until: 0, sent: 0, on: false });
     if (now >= r.until) { r.strong = 0; r.weak = 0; }
+    else if (strong + weak < r.strong + r.weak) return; // en mynt skal ikke avbryte (eller forlenge) en eksplosjon
     r.strong = Math.max(r.strong, strong);
     r.weak = Math.max(r.weak, weak);
     r.until = Math.max(r.until, now + ms);

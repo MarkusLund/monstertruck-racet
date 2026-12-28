@@ -1,8 +1,8 @@
-// Utseendet til fjord/fjell: farger, himmel, tåke, lys, bakkefarger og dekorasjon (skog, steiner, hus, fosser og skyer).
+// Utseendet til fjord/fjell: farger, himmel, tåke, lys, bakkefarger og dekorasjon (skog, steiner, hus og fosser).
 // Dette er malen for de andre biomene (orken-visual.js osv.): samme form på default-eksporten.
 import * as THREE from 'three';
 import { groundHeight, roadDistance } from '../terrain.js';
-import { HORIZON, mix, clamp01, mergeGeometries, canvasTex, softBlob, instancedCells } from '../scenery-util.js';
+import { mix, clamp01, mergeGeometries, canvasTex, softBlob, instancedCells } from '../scenery-util.js';
 
 // Bakkefarger (lineære RGB, ganges med den grå teksturen).
 const C_GRASS = [0.075, 0.2, 0.04], C_LUSH = [0.05, 0.16, 0.03], C_MEADOW = [0.2, 0.25, 0.07], C_HEATH = [0.17, 0.14, 0.07];
@@ -269,44 +269,45 @@ function waterfalls(track, cx, cz, inner, rand, levels) {
   return { group, texture: streaks };
 }
 
-// Skyer: myke dotter høyt over fjellene.
-function clouds(cx, cz, inner, rand, levels, out) {
-  const tex = canvasTex(256, (g, s) => {
-    for (let i = 0; i < 26; i++) {
-      const x = s * (0.2 + rand() * 0.6), y = s * (0.4 + rand() * 0.25), r = s * (0.08 + rand() * 0.14);
-      const grad = g.createRadialGradient(x, y, 0, x, y, r);
-      grad.addColorStop(0, 'rgba(255,255,255,.85)');
-      grad.addColorStop(0.6, 'rgba(250,252,255,.35)');
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, s, s);
-    }
-  });
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.9 });
-  for (let i = 0; i < 34; i++) {
-    const a = rand() * Math.PI * 2, r = inner * 0.6 + rand() * (HORIZON * 0.9);
-    const sp = new THREE.Sprite(mat);
-    const w = 380 + rand() * 520;
-    sp.scale.set(w, w * 0.45, 1);
-    sp.position.set(cx + Math.cos(a) * r, levels.base + 330 + rand() * 300, cz + Math.sin(a) * r);
-    out.add(sp);
-  }
-}
-
 export default {
-  // Himmelen (render.js skyTexture): gradientstopp fra zenit til horisont.
+  // Himmelen (sky.js): gradientstopp fra senit (0) til horisont (1).
   sky: [[0, '#2b6cc4'], [0.45, '#6fa9e0'], [0.8, '#b3d3ec'], [1, '#d4e4ee']],
-  // Miljøkartet som vannet speiler: [r, g, b] (0..1) ved horisonten, i zenit og under horisonten.
+  // Miljøkartet som lyser opp og speiles i alt (vann, lakk, mynter): [r, g, b] (0..1) ved horisonten, i zenit og under horisonten.
   env: { horizon: [0.78, 0.86, 0.92], zenith: [0.18, 0.42, 0.78], below: [0.16, 0.24, 0.26] },
   fog: { color: 0xbcd2e2, near: 420, far: 4300 }, // dis gjør fjellene i horisonten blålige
   hemi: { sky: 0xc4dcf5, ground: 0x3b4a2c, intensity: 1.05 },
   sunColor: 0xffeccc,
   sunIntensity: 3.4,
-  sunGlow: 0xfff1cf, // fargen på glorien rundt sola
+  sunGlow: 0xfff1cf, // fargen på solskiva og glorien rundt den
+  // Valgfritt: sunDir: [x, y, z] mot sola (utelatt = SUN_DIR), sunDisc: 0..1 hvor tydelig sola er, stars: 0..1, ownSky: true = biomet tegner himmelen selv,
+  // road: { asphalt, dust, dustAmount, shoulder, line, curbA, curbB, wet, glow, surfaces } (se roadLook i roadmesh.js).
   exposure: 1.05,
   water: { color: 0x0a3446, roughness: 0.1, normalScale: 0.2, envMapIntensity: 0.65 }, // null = ingen vann
+  clouds: { cover: 0.42, color: 0xffffff, shade: 0x93a9c2, scale: 1 },
   groundColor,
-  // Legger trær, steiner, hus, fosser, skyer osv. i ctx.group. Kan returnere { update(dt) } for animasjon.
+  // Andre stemninger (velges av banefrøet, se biome-visuals.js): bare feltene som avviker fra det over.
+  moods: [
+    { // Sen kveld: lav, gyllen sol innover fjorden.
+      sky: [[0, '#33558f'], [0.4, '#7f8cba'], [0.66, '#d8a596'], [0.86, '#f6bf85'], [1, '#ffd79c']],
+      env: { horizon: [1.0, 0.68, 0.44], zenith: [0.24, 0.34, 0.6], below: [0.2, 0.17, 0.14] },
+      fog: { color: 0xd8a27c, near: 380, far: 4000 },
+      hemi: { sky: 0xc6bfe4, ground: 0x6a583c, intensity: 1.6 },
+      sunColor: 0xffa85c, sunIntensity: 4.2, sunGlow: 0xffc478, sunDir: [-95, 34, 40], exposure: 1.1,
+      water: { color: 0x15303e, roughness: 0.09, normalScale: 0.22, envMapIntensity: 0.9 },
+      clouds: { cover: 0.5, color: 0xffd9b0, shade: 0x8a6f86, scale: 0.8 },
+    },
+    { // Overskyet etter regn: mykt lys, våt asfalt og lavt skydekke.
+      sky: [[0, '#8095a8'], [0.5, '#a6b7c4'], [1, '#d3dce1']],
+      env: { horizon: [0.78, 0.83, 0.87], zenith: [0.5, 0.57, 0.65], below: [0.18, 0.22, 0.2] },
+      fog: { color: 0xbccad3, near: 220, far: 3000 },
+      hemi: { sky: 0xd6e2ec, ground: 0x4c5842, intensity: 1.75 },
+      sunColor: 0xfff4e2, sunIntensity: 1.7, sunGlow: 0xf4f1e6, sunDisc: 0.25, exposure: 1.12,
+      water: { color: 0x16323c, roughness: 0.16, normalScale: 0.3, envMapIntensity: 0.7 },
+      clouds: { cover: 0.86, color: 0xf1f4f6, shade: 0x8797a5, scale: 0.75, speed: 1.6 },
+      road: { wet: 0.7, dustAmount: 0.15 },
+    },
+  ],
+  // Legger trær, steiner, hus, fosser osv. i ctx.group. Kan returnere { update(dt) } for animasjon.
   // ctx: track, cx, cz, inner (halv bredde på det tette området), rand (seedet), levels (terrainLevels()), group,
   // og hjelpefunksjonene fra scenery-util.js (instancedCells, mergeGeometries, canvasTex, softBlob, HORIZON).
   decorate(ctx) {
@@ -316,7 +317,6 @@ export default {
     villages(track, cx, cz, inner, rand, levels, group);
     const falls = waterfalls(track, cx, cz, inner, rand, levels);
     group.add(falls.group);
-    clouds(cx, cz, inner, rand, levels, group);
     return { update: (dt, t) => { falls.texture.offset.y = -t * 0.9; } }; // vannet renner nedover
   },
 };

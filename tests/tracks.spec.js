@@ -50,7 +50,7 @@ test('startoppstilling: alle trucker står på samme s, side om side innenfor ve
 test('veien er bred ved start og smalner gradvis', async ({ page }) => {
   await open(page);
   const r = await page.evaluate(async () => {
-    const { buildTrack, halfWidthAt, HALF_WIDTH, START_HALF_WIDTH } = await import('/src/track.js');
+    const { buildTrack, halfWidthAt, MIN_HALF_WIDTH, MAX_HALF_WIDTH, START_HALF_WIDTH } = await import('/src/track.js');
     const { mulberry } = await import('/src/game.js');
     const out = [];
     for (let seed = 1; seed <= 10; seed++) {
@@ -68,16 +68,16 @@ test('veien er bred ved start og smalner gradvis', async ({ page }) => {
         taper, min: Math.min(...track.pts.map((p) => p.hw)), far: halfWidthAt(track, track.length / 2), maxCurv,
       });
     }
-    return { out, HALF_WIDTH, START_HALF_WIDTH };
+    return { out, MIN_HALF_WIDTH, MAX_HALF_WIDTH, START_HALF_WIDTH };
   });
   for (const t of r.out) {
     expect(t.start).toBeCloseTo(r.START_HALF_WIDTH, 5);
     expect(t.before).toBeCloseTo(r.START_HALF_WIDTH, 5);
     expect(t.after).toBeCloseTo(r.START_HALF_WIDTH, 5);
-    t.taper.slice(1).forEach((w, i) => expect(w).toBeLessThanOrEqual(t.taper[i] + 1e-9)); // smalner bare
-    expect(t.taper[0]).toBeGreaterThan(t.taper[t.taper.length - 1] + 3);
-    expect(t.far).toBeCloseTo(r.HALF_WIDTH, 5);
-    expect(t.min).toBeCloseTo(r.HALF_WIDTH, 5);
+    t.taper.slice(1).forEach((w, i) => expect(w).toBeLessThanOrEqual(t.taper[i] + 0.15)); // smalner bare (nær en sving eller snarvei kan den flate litt ut)
+    expect(t.taper[0]).toBeGreaterThan(t.taper[t.taper.length - 1] + 2);
+    expect(t.far).toBeLessThanOrEqual(r.MAX_HALF_WIDTH); // resten av banen skifter mellom smalt og bredt, men aldri så bredt som ved start
+    expect(t.min).toBeGreaterThanOrEqual(r.MIN_HALF_WIDTH);
     expect(t.maxCurv).toBeLessThan(1 / 150); // rett startstrekning
   }
 });

@@ -55,8 +55,11 @@ Merk: Mappingen for Switch 2 er laget etter standard Gamepad-mapping, med en res
 
 ## Spillet
 
-- Tre runder på en **tilfeldig generert bane** (ny for hvert løp). Først i mål vinner.
+- Tre runder på en **tilfeldig generert bane** (ny for hvert løp). Først i mål vinner. Banene har seks karakterer (fart, teknisk, åttetall med bro, motocross, fjellpass og rundbane) og åtte landskap: fjord, ørken, snø, strand, vulkan, høstskog, måne (lav tyngdekraft) og neonby. Noen har snarveier i jord, gjørme eller is.
 - **Delt skjerm** med kamera skrått ovenfra og bak trucken. Skygger, teksturer og lys.
+- **Drift:** hold full sving med gass til måleren lyser gul, oransje eller blå, og slipp for turbo. **Hopp-drift** (hopp i svingen og hold den når du lander) lader mye raskere.
+- **Triks:** trykk hopp igjen i lufta. Rett fram gir salto, sving gir rulle. Land rent for turbo.
+- **Bilvrak** kan knuses for en mynt og litt turbo. **Rakettstart:** trykk inn gassen rett før GO.
 - **Ramper** gir hopp. Hopper du over motstanderen, kolliderer dere ikke.
 - **Kollisjon** mellom trucker (de dytter hverandre) og barrierer langs banen. Gress bremser.
 - **Mynter** gir bedre akselerasjon (+3 % per mynt, opptil +60 %).
@@ -106,8 +109,11 @@ Playwright-testene simulerer to DualSense-kontrollere (mocket Gamepad API) og ta
 - `src/game.js`: spilltilstand, løp, mynter, power-ups, slipstream/strikk, kollisjon
 - `src/truck.js`: truckfysikk (gass, sving, hopp, effekter)
 - `src/track.js`: tilfeldig banegenerator, ramper, mynt- og boksplassering
+- `src/tracknames.js`, `src/surfaces.js`, `src/wrecks.js`: banenavn, underlag (gjørme, is, jord) og bilvrak
+- `src/biomes/`: ett landskap per par av filer, `<navn>.js` (terreng) og `<navn>-visual.js` (utseende)
 - `src/input.js`: tastatur og kontrollere
-- `src/render.js`: three.js-scene, teksturer, skygger, delt skjerm (1–4 ruter)
+- `src/render.js`: three.js-scene, skygger, delt skjerm (1–5 ruter). Delene ligger i `roadmesh.js`, `roadside.js`, `scenery.js`, `sky.js`, `truckmesh.js`, `propmesh.js`, `wreckmesh.js`, `fx.js`, `skidmarks.js` og `chasecam.js`
+- `src/hud.js`, `src/stats.js`: fartsmåler, meldinger, stilpoeng og rundetider
 - `src/racecenter.js`: tilskuerpanelet (minikart, runder igjen, stilling)
 - `src/countdown.js`: 3D-tall for nedtellingen
 - `src/net.js`: WebSocket-klient og glatting av øyeblikksbilder

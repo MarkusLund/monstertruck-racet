@@ -1,20 +1,33 @@
 // Lyd: motorer, effekter og musikk, alt syntetisert med Web Audio (ingen lydfiler).
-// Miksen: motor-, effekt- og musikkbuss → master → kompressor → høyttalere, med en felles romklang.
+// Miksen: motor- og musikkbussen går via en demper som viker for store smell. Sammen med effektene går de til
+// master → kompressor → begrenser → myk klipping, så fem trucker og en eksplosjon aldri klipper. Felles romklang.
 // Lyder plasseres i forhold til «lytterne» (trucken til hver lokale spiller): nivå og diskant faller med avstanden,
 // og de panoreres etter retningen og etter hvilken del av den delte skjermen spilleren har. Hver effekt får litt
 // tilfeldig tonehøyde og nivå, så den samme lyden aldri høres helt lik ut to ganger på rad.
 import { EngineVoice, makeEngineAssets, rng } from './engine-sound.js';
 import { Music } from './music.js';
 import { driftTier } from './truck.js';
+import { terrainBiome } from './terrain.js';
 import { LAPS } from './game.js';
 
 const MUSIC_KEY = 'monstertruck-musikk';
 const MUSIC_LEVEL = 0.672; // musikken er tydelig hørbar over effektene (ca. 1.6 × den gamle verdien)
+const BOOST_GAP = 0.45; // så lenge etter et boost-smell regnes økt turbo som det samme boostet
 const HERE = { gain: 1, pan: 0, lp: 20000, own: true };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function readMusicPref() {
   try { return localStorage.getItem(MUSIC_KEY) !== '0'; } catch { return true; }
+}
+
+// Kurve for ±2: rett opp til 0,7 og deretter mykt mot 0,98, så utgangen aldri når 1.
+function softClip() {
+  const c = new Float32Array(2049);
+  for (let i = 0; i < c.length; i++) {
+    const x = (i / (c.length - 1)) * 4 - 2, a = Math.abs(x);
+    c[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28));
+  }
+  return c;
 }
 
 export class Sound {
@@ -52,11 +65,22 @@ export class Sound {
     comp.ratio.value = 3.5;
     comp.attack.value = 0.004;
     comp.release.value = 0.25;
-    comp.connect(ctx.destination);
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -5;
+    limit.knee.value = 2;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.001;
+    limit.release.value = 0.12;
+    const clip = ctx.createWaveShaper();
+    clip.curve = softClip();
+    comp.connect(limit);
+    limit.connect(this.gain(clip, 0.5)); // kurven dekker ±2, så halvparten inn er normalt nivå ut
+    clip.connect(ctx.destination);
     this.master = this.gain(comp, 0.9);
-    this.engineBus = this.gain(this.master, 0.68);
+    this.ducker = this.gain(this.master, 1);
+    this.engineBus = this.gain(this.ducker, 0.68);
     this.sfx = this.gain(this.master, 0.37);
-    this.musicBus = this.gain(this.master, this.musicLevel());
+    this.musicBus = this.gain(this.ducker, this.musicLevel());
     const verb = ctx.createConvolver();
     verb.buffer = this.impulse(1.8);
     verb.connect(this.gain(this.master, 0.3));
@@ -69,6 +93,13 @@ export class Sound {
       if (document.hidden) ctx.suspend().catch(() => {});
       else ctx.resume().catch(() => {});
     });
+  }
+
+  // Demper motorer og musikk et øyeblikk så et stort smell får plass. depth: 0..1, time: sekunder før det kommer tilbake.
+  duck(depth, time) {
+    const g = this.ducker.gain, t = this.ctx.currentTime;
+    g.setTargetAtTime(1 - depth, t, 0.012);
+    g.setTargetAtTime(1, t + time * 0.4, time * 0.6);
   }
 
   toggleMusic() {
@@ -202,7 +233,7 @@ export class Sound {
   }
 
   event(e) {
-    if (!this.ctx) return;
+    if (!this.ctx || document.hidden) return; // en skjult fane skal ikke spille opp effekter i kø
     try { this.play(e); } catch (err) { this.fail(err); }
   }
 
@@ -210,9 +241,10 @@ export class Sound {
     if (this.failed++ < 5) console.error('lyd:', err);
   }
 
-  frame(dt, game, { listeners = [], pans = [], throttle = [] } = {}) {
+  // menu: vis spillet som meny (en klient som venter i lobbyen har fortsatt det forrige løpet liggende).
+  frame(dt, game, { listeners = [], pans = [], throttle = [], menu = false } = {}) {
     dt = clamp(dt, 1 / 240, 0.1);
-    const { trucks, state } = game;
+    const { trucks } = game, state = menu ? 'menu' : game.state;
     this.view = { trucks, listeners, pans, ownGain: 1 / Math.sqrt(Math.max(1, listeners.length)) };
     if (state !== this.state) {
       if (state === 'countdown') this.countBeep(false); // «3» (resten kommer som tick-hendelser)
@@ -224,7 +256,7 @@ export class Sound {
       if (!this.voices[i] && live) this.voices[i] = new EngineVoice(this.ctx, this.engineBus, this.assets, i);
       const voice = this.voices[i];
       if (!voice) return;
-      const m = this.memo[i] || (this.memo[i] = { speed: 0, accel: 0, turbo: 0, tier: 0, vy: 0, dist: null, dop: 1 });
+      const m = this.memo[i] || (this.memo[i] = { speed: 0, accel: 0, turbo: 0, tier: 0, vy: 0, dist: null, dop: 1, boostAt: -9 });
       const speed = Math.hypot(t.vx || 0, t.vz || 0);
       m.accel += (clamp((speed - m.speed) / dt, -60, 60) - m.accel) * Math.min(1, dt / 0.2);
       m.speed = speed;
@@ -241,12 +273,13 @@ export class Sound {
         on: live && !(t.rescue > 0),
         speed, throttle: t.turbo > 0 && state !== 'countdown' ? 1 : th, accel: m.accel,
         free: state === 'countdown' || !!t.air,
-        onRoad: t.onRoad !== false, air: !!t.air, drift: t.drift || 0, turbo: t.turbo || 0,
+        onRoad: t.onRoad !== false, air: !!t.air, drift: t.drift || 0, turbo: t.turbo || 0, surface: t.surface || 0, own: w.own,
+        slip: Math.abs((t.vz || 0) * Math.cos(t.theta || 0) - (t.vx || 0) * Math.sin(t.theta || 0)),
         gain: w.gain * (state === 'finished' ? 0.6 : 1) * (t.plane > 0 ? 0.2 : 1), pan: w.pan, lowpass: w.lp, doppler: m.dop,
       });
       this.propeller(i, m, w, live && t.plane > 0 && !(t.rescue > 0));
       if (live) {
-        if ((t.turbo || 0) > m.turbo + 0.25) this.boost(w);
+        if ((t.turbo || 0) > m.turbo + 0.25 && this.ctx.currentTime - m.boostAt > BOOST_GAP) this.boost(w);
         const tier = driftTier(t.drift || 0);
         if (tier > m.tier && w.own) this.driftChime(tier, w);
         m.tier = tier;
@@ -256,8 +289,9 @@ export class Sound {
     });
     for (let i = trucks.length; i < this.voices.length; i++) {
       this.voices[i]?.update(dt, { on: false, speed: 0, throttle: 0, gain: 0 });
+      if (this.memo[i]) this.propeller(i, this.memo[i], { gain: 0, pan: 0, lp: 20000 }, false);
     }
-    this.updateMusic(game, listeners);
+    this.updateMusic(game, listeners, state);
   }
 
   // Propell mens trucken er et fly: en tung, svevende saw-tone med luftsus. Bygges første gang og skrus bare av og på.
@@ -295,12 +329,11 @@ export class Sound {
     o.frequency.setTargetAtTime(on ? 74 + 6 * Math.sin(t * 1.3 + i) : 74, t, 0.3);
   }
 
-  updateMusic(game, listeners) {
-    const st = game.state;
+  updateMusic(game, listeners, st) {
     if (st === 'menu') this.music.play('menu');
     else if (st === 'countdown') this.music.play('off');
     else if (st === 'racing') {
-      this.music.play('race', game.seed);
+      this.music.play('race', game.seed, { biome: terrainBiome() });
       const watched = listeners.length ? listeners : game.trucks.map((_, i) => i);
       this.music.setFinal(watched.some((i) => game.trucks[i] && game.lap(game.trucks[i]) >= LAPS));
     } else if (st === 'finished') this.music.play('finish', game.seed, { win: !listeners.length || listeners.includes(game.winner) });
@@ -319,7 +352,14 @@ export class Sound {
     else if (e.type === 'bump') {
       const o = e.other === undefined ? null : this.where(e.other);
       this.bump(e.power ?? 8, o && o.gain > w.gain ? o : w);
-    } else if (e.type === 'land') this.land(-(this.memo[e.truck]?.vy ?? -8), w);
+    } else if (e.type === 'land') this.land(e.power ?? -(this.memo[e.truck]?.vy ?? -8), w);
+    else if (e.type === 'jump') this.jump(w);
+    else if (e.type === 'trick') this.trick(e.kind, w);
+    else if (e.type === 'trickland') { this.boosted(e.truck); this.trickLand(e.count || 1, w); }
+    else if (e.type === 'trickfail') this.trickFail(w);
+    else if (e.type === 'crush') { this.boosted(e.truck); this.crush(w); }
+    else if (e.type === 'startboost') { this.boosted(e.truck); this.startBoost(w); }
+    else if (e.type === 'boost') { this.boosted(e.truck); this.boost(w, e.tier || 1); }
     else if (e.type === 'rescue') this.rescue(e.why, w);
     else if (e.type === 'lap') { if (w.own) this.lap(e.lap); }
     // 'finish' får fanfaren fra musikken når løpet går over i 'finished'.
@@ -387,13 +427,86 @@ export class Sound {
     // Turbo får sitt «fwoosj» fra boost() når turboen starter.
   }
 
-  // Turbo (power-up, boost-pad eller drift-boost): et luftstøt som åpner seg, med et dunk under.
-  boost(w) {
+  // Turbo (power-up, boost-pad eller drift-boost): et luftstøt som åpner seg, med et dunk under. Drift-boost trinn 2 og 3
+  // er lengre og lysere, og får et par toner på toppen.
+  boost(w, tier = 0) {
     if (w.gain < 0.03) return;
     this.vary(1);
+    const d = this.dest(w, 0.12), up = Math.max(0, tier - 1);
+    this.noise(0.6 + 0.12 * up, { vol: 0.2 + 0.03 * up, type: 'bandpass', from: 350 + 80 * up, to: 2200 + 900 * up, q: 1.2, attack: 0.04, dest: d });
+    this.tone(70, 0.3 + 0.08 * up, { vol: 0.16 + 0.05 * up, slide: 60, dest: d });
+    if (!w.own || !tier) return;
+    this.vary(0);
+    for (let k = 0; k <= tier; k++) this.tone(523 * 2 ** ([0, 7, 12, 16][k] / 12), 0.2, { type: 'triangle', vol: 0.045, at: k * 0.045, dest: d });
+  }
+
+  // Hendelsen har sin egen boost-lyd, så turboen den gir skal ikke utløse et «fwoosj» til i neste bilde.
+  boosted(i) { if (this.memo[i]) this.memo[i].boostAt = this.ctx.currentTime; }
+
+  // Avhopp: fjæringen retter seg ut (et kort, stigende «bojng») og litt luft.
+  jump(w) {
+    this.vary(1);
+    const d = this.dest(w);
+    this.tone(105, 0.2, { type: 'triangle', vol: 0.28, slide: 130, dest: d });
+    this.noise(0.22, { vol: 0.12, type: 'bandpass', from: 500, to: 1700, q: 1, attack: 0.03, dest: d });
+  }
+
+  // Et triks fullført i lufta: sus som svinger forbi og en kvint som stiger for hvert triks (rulle er litt lysere enn salto).
+  trick(kind, w) {
+    this.vary(0.5);
+    const d = this.dest(w, 0.2);
+    this.noise(0.32, { vol: 0.14, type: 'bandpass', from: 700, to: 3400, q: 2.2, attack: 0.12, dest: d });
+    if (!w.own) return;
+    this.vary(0);
+    const f = kind > 2 ? 880 : 784;
+    this.tone(f, 0.12, { type: 'square', vol: 0.045, dest: d });
+    this.tone(f * 1.5, 0.3, { type: 'triangle', vol: 0.12, at: 0.07, dest: d });
+  }
+
+  // Ren landing etter triks: dunk, turbo-sus og en liten dur-akkord som blir høyere for hvert triks.
+  trickLand(count, w) {
+    this.boost(w);
+    if (!w.own) return;
+    this.vary(0);
+    const d = this.dest(w, 0.3), up = 2 ** ((Math.min(count, 4) - 1) * 2 / 12);
+    [0, 4, 7, 12].forEach((n, i) => this.tone(659 * up * 2 ** (n / 12), i === 3 ? 0.55 : 0.18, { type: 'triangle', vol: 0.1, at: i * 0.05, dest: d }));
+  }
+
+  // Bommet landing: understellet skraper i bakken og en slapp, fallende tone.
+  trickFail(w) {
+    this.vary(1);
     const d = this.dest(w, 0.12);
-    this.noise(0.6, { vol: 0.2, type: 'bandpass', from: 350, to: 2200, q: 1.2, attack: 0.04, dest: d });
-    this.tone(70, 0.3, { vol: 0.16, slide: 60, dest: d });
+    this.tone(95, 0.35, { vol: 0.38, slide: -50, dest: d });
+    this.noise(0.55, { vol: 0.2, type: 'bandpass', from: 2300, to: 500, q: 2.2, dest: d });
+    if (w.own) for (const [at, f] of [[0.08, 330], [0.26, 247]]) this.tone(f, 0.26, { type: 'triangle', vol: 0.07, slide: -70, at, dest: d });
+    if (w.own) this.duck(0.3, 0.3);
+  }
+
+  // Bilvrak knuses: tungt dunk, plate som bretter seg (uharmoniske toner og grov støy) og ruter som drysser etterpå.
+  crush(w) {
+    this.vary(1.5);
+    const d = this.dest(w, 0.22), { rand } = this;
+    this.tone(78, 0.36, { vol: 0.5, slide: -42, dest: d });
+    this.noise(0.09, { vol: 0.34, from: 5200, to: 900, dest: d });
+    this.noise(0.42, { vol: 0.3, type: 'bandpass', from: 1500, to: 320, q: 1.4, at: 0.02, dest: d });
+    for (const [r, v] of [[1, 0.09], [1.53, 0.07], [2.41, 0.05], [3.87, 0.03]]) {
+      this.tone(188 * r, 0.16 + 0.2 * rand(), { type: 'square', vol: v * 0.7, slide: -60 * r * rand(), at: 0.03 * rand(), dest: d });
+    }
+    this.noise(0.5, { vol: 0.12, type: 'highpass', from: 4200, to: 6500, at: 0.04, dest: d });
+    for (let k = 0; k < 7; k++) this.tone(2600 + 3600 * rand(), 0.06 + 0.1 * rand(), { vol: 0.02 + 0.02 * rand(), at: 0.06 + 0.4 * rand(), dest: d });
+    if (w.own) this.duck(0.45, 0.35);
+  }
+
+  // Rakettstart: tenning, et langt brøl som åpner seg og en stigende kvint.
+  startBoost(w) {
+    this.vary(0.5);
+    const d = this.dest(w, 0.2);
+    this.noise(0.1, { vol: 0.3, from: 3000, to: 600, dest: d });
+    this.noise(1.1, { vol: 0.26, type: 'bandpass', from: 260, to: 3000, q: 0.9, attack: 0.06, dest: d });
+    this.tone(62, 0.8, { type: 'sawtooth', vol: 0.1, slide: 120, dest: d });
+    if (!w.own) return;
+    this.vary(0);
+    [0, 7, 12].forEach((n, i) => this.tone(587 * 2 ** (n / 12), i === 2 ? 0.5 : 0.14, { type: 'triangle', vol: 0.1, at: 0.05 + i * 0.07, dest: d }));
   }
 
   // Driftnivå (gul, oransje, blå): små klokker som stiger.
@@ -425,6 +538,7 @@ export class Sound {
 
   // Eksplosjon i lag: et kort støt, et dypt dunk som faller, en støyhale som mørkner og litt knitring.
   explosion(w, s) {
+    if (w.gain > 0.25) this.duck(0.6 * s * Math.min(1, w.gain), 0.7);
     const d = this.dest(w, 0.45);
     this.tone(95, 0.07, { type: 'square', vol: 0.16 * s, dest: d });
     this.tone(110, 0.9 * s, { vol: 0.5 * s, slide: -80, dest: d });
@@ -466,6 +580,7 @@ export class Sound {
     const d = this.dest(w, 0.08);
     this.tone(80, 0.22 + 0.1 * s, { vol: 0.08 + 0.3 * s, slide: -38, dest: d });
     this.noise(0.16, { vol: 0.03 + 0.12 * s, from: 900, to: 150, dest: d });
+    if (s > 0.75 && w.own) this.duck(0.25 * s, 0.2);
     if (s > 0.6) for (const f of [220, 507]) this.tone(f, 0.1, { vol: 0.03, at: 0.02, dest: d });
   }
 

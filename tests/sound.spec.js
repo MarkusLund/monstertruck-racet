@@ -140,6 +140,68 @@ test.describe('Lyd', () => {
     expect(failed).toBe(0);
   });
 
+  test('fem trucker, eksplosjoner og knuste vrak på en gang klipper ikke, og nye hendelser spilles uten feil', async ({ page }) => {
+    await open(page);
+    const r = await page.evaluate(async () => {
+      const { Sound } = await import('/src/sound.js');
+      const sr = 44100, secs = 2, ctx = new OfflineAudioContext(2, sr * secs, sr);
+      const s = new Sound();
+      s.ctx = ctx;
+      s.build();
+      clearInterval(s.music.timer);
+      const trucks = Array.from({ length: 5 }, (_, i) => ({ x: i * 4, z: 0, theta: 0, vx: 40, vz: 11, onRoad: true, turbo: 1, drift: 2, surface: i }));
+      const game = { trucks, state: 'racing', seed: 7, lap: () => 3, winner: 0 };
+      const opts = { listeners: [0, 1, 2, 3, 4], pans: [], throttle: [1, 1, 1, 1, 1] };
+      const kinds = ['jump', 'land', 'trick', 'trickland', 'trickfail', 'crush', 'startboost', 'boost', 'hit'];
+      for (let k = 0; k < 80; k++) {
+        ctx.suspend((k * 1024) / sr).then(() => {
+          if (k % 10 === 5) for (const type of kinds) for (let truck = 0; truck < 5; truck++) s.event({ type, truck, power: 18, tier: 3, count: 3, kind: 3, cause: 'rocket' });
+          s.update(1024 / sr, game, opts);
+          s.music.scheduleUntil(ctx.currentTime + 0.15);
+          ctx.resume();
+        });
+      }
+      const d = (await ctx.startRendering()).getChannelData(0);
+      let peak = 0, sum = 0;
+      for (const x of d) { peak = Math.max(peak, Math.abs(x)); sum += x * x; }
+      return { peak, rms: 10 * Math.log10(sum / d.length), failed: s.failed };
+    });
+    expect(r.failed).toBe(0);
+    expect(r.peak).toBeLessThan(0.99);
+    expect(r.rms).toBeGreaterThan(-30);
+  });
+
+  test('biomet gir låten karakter, og siste runde går fortere', async ({ page }) => {
+    await open(page);
+    const r = await page.evaluate(async () => {
+      const { Music, makeSong } = await import('/src/music.js');
+      const { BIOMES } = await import('/src/biomes.js');
+      let errors = 0;
+      const orig = console.error;
+      console.error = () => { errors++; };
+      const keys = new Set();
+      let faster = true;
+      for (const biome of BIOMES) {
+        const song = makeSong(42, false, biome);
+        keys.add([song.scale.join(), song.arpWave, song.leadWave, song.bpm, song.groove].join('|'));
+        const ctx = new OfflineAudioContext(2, 4410, 44100);
+        const m = new Music(ctx, ctx.destination, ctx.destination, ctx.createBuffer(1, 88200, 44100));
+        clearInterval(m.timer);
+        m.play('race', 42, { biome });
+        m.scheduleUntil(20);
+        const before = m.perf.stepDur;
+        m.setFinal(true);
+        m.scheduleUntil(60);
+        if (!(m.perf.stepDur < before * 0.95)) faster = false;
+      }
+      console.error = orig;
+      return { errors, kinds: keys.size, faster };
+    });
+    expect(r.errors).toBe(0);
+    expect(r.kinds).toBeGreaterThanOrEqual(6);
+    expect(r.faster).toBe(true);
+  });
+
   test('lyd fra andre trucker plasseres etter avstand og retning', async ({ page }) => {
     await open(page);
     await page.keyboard.press('KeyN'); // låser opp lyden

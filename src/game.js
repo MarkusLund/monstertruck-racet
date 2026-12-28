@@ -1,8 +1,10 @@
-import { buildTrack, placeCoins, placeItemBoxes, posAt, wrapS, halfWidthAt, clearOfZones } from './track.js';
-import { clearance, setTerrain } from './terrain.js';
+import { buildTrack, placeCoins, placeItemBoxes, posAt, wrapS, halfWidthAt, deckAt, clearOfZones } from './track.js';
+import { clearance, setTerrain, useTerrain, terrainBiome } from './terrain.js';
 import { placePads, onPad, PAD_TURBO } from './pads.js';
 import { placeFences } from './fences.js';
-import { Truck, TURBO_TIME, SHIELD_TIME, PLANE_TIME } from './truck.js';
+import { placeSurfaces } from './surfaces.js';
+import { placeWrecks, WRECK_HALF_LENGTH, WRECK_HALF_WIDTH, WRECK_HEIGHT } from './wrecks.js';
+import { Truck, TURBO_TIME, SHIELD_TIME, PLANE_TIME, SPIN_TIME, IMMUNE_TIME } from './truck.js';
 import { pickItem, wheelLossTime, dropOil, dropMine, updateOils, updateMines } from './powerups.js';
 
 export const DT = 1 / 60;
@@ -13,11 +15,19 @@ const BOX_RADIUS = 3.4;
 const BOX_COOLDOWN = 6;
 const TRUCK_RADIUS = 2.5; // sirkel brukt til kollisjon mellom trucker
 const ROCKET_SPEED = 60;
-export const ROCKET_HIT_HEIGHT = 1.2; // er trucken høyere oppe enn dette, flyr raketten under
+const ROCKET_NEAR = 40; // er raketten nærmere enn dette, starter ikke hopptrykk triks (man vil bare unna)
+export const ROCKET_HIT_HEIGHT = 0.9; // er trucken høyere oppe enn dette, flyr raketten under
 const BARRICADE_AHEAD = 60;
 const BARRICADE_LIFE = 14;
+const BARRICADE_CRACK = 2.8; // sekunder til en sperre som er kjørt på gir etter, så ingen blir stående fast lenge
 export const barricadeHalfWidth = (track, s) => halfWidthAt(track, s) + 0.4; // dekker hele asfalten: den som ligger foran må kjøre omveien i gresset
 export const MAX_PLAYERS = 5;
+// Rakettstart: gassen må trykkes inn i løpet av de siste så mange sekundene før GO (og holdes).
+export const START_WINDOW = 0.6;
+const START_TURBO = 1, START_KICK = 10;
+const SPIN_IMPACT = 8; // så hardt (m/s) må man rammes bakfra for å spinne
+// Vrak knuses når en truck kjører over dem: litt hump opp, litt turbo og en mynt.
+const CRUSH_SPEED = 3, CRUSH_REACH = 1.4, CRUSH_HOP = 5.2, CRUSH_TURBO = 0.5, CRUSH_KICK = 2.5;
 const GRID_BACK = 7, GRID_SPACING = 5; // startoppstilling: alle i én rad like bak streken, jevnt fordelt sideveis (veien er 30 m bred her)
 
 const wrapDiff = (d, length) => d - Math.round(d / length) * length;
@@ -37,7 +47,8 @@ export { clearance };
 
 // Felt som sendes til tilskuere/fjernspillere hver gang verten sender et øyeblikksbilde.
 export const TRUCK_FIELDS =['x', 'y', 'z', 'theta', 'vx', 'vz', 'vy', 'roll', 'wheelSpin', 'air', 'rampVy', 'onRoad', 'lat', 's', 'dist',
-  'wrongWay', 'offTime', 'rescue', 'rescueWhy', 'drift', 'turbo', 'shield', 'noWheels', 'plane', 'stun', 'slick', 'draft', 'catchup', 'msg', 'msgTimer', 'score', 'lapsDone', 'finished'];
+  'wrongWay', 'offTime', 'rescue', 'rescueWhy', 'drift', 'turbo', 'shield', 'noWheels', 'plane', 'stun', 'slick', 'draft', 'catchup',
+  'steerIn', 'hop', 'airTime', 'trick', 'trickKind', 'tricks', 'surface', 'msg', 'msgTimer', 'score', 'lapsDone', 'finished'];
 
 // Spilltilstander: 'menu' -> 'countdown' -> 'racing' -> 'finished'
 export class Game {
@@ -64,9 +75,12 @@ export class Game {
     const r = mulberry(this.seed);
     this.track = buildTrack(r);
     const { track } = this;
-    setTerrain(track, this.seed);
+    this.terrain = setTerrain(track, this.seed);
     track.pads = placePads(track);
     track.fences = placeFences(track, this.seed);
+    track.surfaces = placeSurfaces(track, this.seed, terrainBiome());
+    track.wrecks = placeWrecks(track, this.seed);
+    this.wrecks = track.wrecks.map((w) => ({ ...w, crushed: false }));
     this.trucks.forEach((t, i) => {
       t.score = 0;
       t.finished = false;
@@ -84,6 +98,7 @@ export class Game {
     this.winner = null;
     this.finishTime = 0;
     this.coinLap = 0;
+    this.gas = this.trucks.map(() => null); // nedtellingen da gassen ble trykket inn (null = ikke inne)
   }
 
   start(players = this.trucks.length, seed = null) {
@@ -121,7 +136,9 @@ export class Game {
   step(inputs) {
     this.stateTime = (this.stateTime || 0) + DT;
     if (this.state === 'menu') return;
+    useTerrain(this.terrain); // et annet spill i samme prosess kan ha byttet terreng
     if (this.state === 'countdown') {
+      inputs.forEach((inp, i) => { this.gas[i] = inp.throttle >= 0.5 ? this.gas[i] ?? this.countdown : null; });
       const before = Math.ceil(this.countdown);
       this.countdown -= DT;
       if (Math.ceil(this.countdown) !== before && this.countdown > 0) this.emit({ type: 'tick' });
@@ -129,6 +146,7 @@ export class Game {
         this.state = 'racing';
         this.stateTime = 0;
         this.emit({ type: 'go' });
+        this.trucks.forEach((t, i) => { if (this.gas[i] !== null && this.gas[i] <= START_WINDOW) this.startBoost(t); });
       }
     } else if (this.state === 'racing') {
       this.time += DT;
@@ -136,8 +154,14 @@ export class Game {
     const locked = this.state === 'countdown';
     if (!locked) this.updateAssists();
     this.trucks.forEach((t, i) => {
+      t.dodging = this.projectiles.some((p) => p.target === t.id && !p.missed && Math.hypot(p.x - t.x, p.z - t.z) < ROCKET_NEAR);
       t.step(inputs[i], DT, this.track, locked);
-      if (t.landed) this.emit({ type: 'land', truck: t.id });
+      if (t.jumped) this.emit({ type: 'jump', truck: t.id });
+      if (t.boosted) this.emit({ type: 'boost', truck: t.id, tier: t.boosted });
+      if (t.trickDone) this.emit({ type: 'trick', truck: t.id, kind: t.trickDone });
+      if (t.landed) this.emit({ type: 'land', truck: t.id, power: t.landPower });
+      if (t.trickEnd > 0) this.emit({ type: 'trickland', truck: t.id, count: t.trickEnd });
+      else if (t.trickEnd < 0) this.emit({ type: 'trickfail', truck: t.id });
       if (t.rescued) this.emit({ type: 'rescue', truck: t.id, why: t.rescued });
     });
     this.collideTrucks();
@@ -146,7 +170,26 @@ export class Game {
     updateOils(this, DT);
     updateMines(this, DT);
     this.trucks.forEach((t) => this.afterStep(t));
+    this.checkFinish();
     for (const b of this.boxes) b.cooldown = Math.max(0, b.cooldown - DT);
+  }
+
+  // Først over streken vinner. Går flere i mål i samme steg, vinner den som er kommet lengst.
+  checkFinish() {
+    if (this.state !== 'racing' || !this.trucks.some((t) => t.finished)) return;
+    const [first] = this.order();
+    this.winner = first.id;
+    this.finishTime = this.time;
+    this.state = 'finished';
+    this.stateTime = 0;
+    this.emit({ type: 'finish', truck: first.id });
+  }
+
+  startBoost(t) {
+    t.turbo = Math.max(t.turbo, START_TURBO);
+    t.push(START_KICK);
+    t.say('RAKETTSTART!');
+    this.emit({ type: 'startboost', truck: t.id });
   }
 
   // Slipstream (kjører tett bak en annen) og strikk-effekt (den som ligger langt bak får litt hjelp).
@@ -185,7 +228,7 @@ export class Game {
           b.vx += nx * j; b.vz += nz * j;
           if (-rel > 5) this.emit({ type: 'bump', truck: a.id, other: b.id, power: -rel });
           // Rammer man rumpa på en truck foran seg, spinner den foran rundt én gang.
-          if (-rel > 6) { this.rearHit(a, b, nx, nz); this.rearHit(b, a, -nx, -nz); }
+          if (-rel > SPIN_IMPACT) { this.rearHit(a, b, nx, nz); this.rearHit(b, a, -nx, -nz); }
         }
       }
     }
@@ -193,11 +236,12 @@ export class Game {
 
   // `t` er truffet bakfra av `o` hvis `o` ligger bak t (n peker fra t mot o) og kjører mot t.
   rearHit(t, o, nx, nz) {
-    if (t.stun > 0 || t.spin > 0 || t.air || o.air) return;
+    if (t.stun > 0 || t.spin > 0 || t.immune > 0 || t.air || o.air) return;
     const behind = Math.cos(t.theta) * nx + Math.sin(t.theta) * nz < -0.6;
     const ramming = Math.cos(o.theta) * nx + Math.sin(o.theta) * nz < -0.6;
     if (!behind || !ramming) return;
-    t.spin = 0.7; // 9 rad/s i 0,7 s ≈ én runde
+    t.spin = SPIN_TIME;
+    t.immune = SPIN_TIME + IMMUNE_TIME;
     this.emit({ type: 'hit', truck: t.id, cause: 'spin' });
   }
 
@@ -229,7 +273,7 @@ export class Game {
           t.vz -= n.tz * along * 1.3;
         }
         t.vx *= 0.6; t.vz *= 0.6;
-        if (!bar.hit) { bar.hit = true; this.emit({ type: 'bump', truck: t.id, power: impact }); }
+        if (!bar.hit) { bar.hit = true; bar.life = Math.min(bar.life, BARRICADE_CRACK); this.emit({ type: 'bump', truck: t.id, power: impact }); }
         t.say('Veisperre! Ta omveien i gresset');
       }
     }
@@ -247,11 +291,12 @@ export class Game {
       }
       const dx = target.x - p.x, dz = target.z - p.z;
       const d = Math.hypot(dx, dz) || 0.001;
-      if (target.plane > 0 || (d < 3 && (clearance(target) > ROCKET_HIT_HEIGHT || target.rescue > 0))) { p.missed = true; return true; }
+      if (target.plane > 0 || (d < 3 && (target.y - target.floor > ROCKET_HIT_HEIGHT || target.immune > 0))) { p.missed = true; return true; }
       if (d < 3 || p.age > 4) {
         if (d < 3) this.hitByRocket(target);
         return false;
       }
+      p.deck += (deckAt(this.track, target.s) - p.deck) * Math.min(1, (ROCKET_SPEED * DT) / d);
       p.x += (dx / d) * ROCKET_SPEED * DT;
       p.z += (dz / d) * ROCKET_SPEED * DT;
       p.dir = Math.atan2(dz, dx);
@@ -267,7 +312,8 @@ export class Game {
     } else {
       // Trucken sprenges i filler og settes tilbake på veien litt senere (som når man kjører utfor).
       t.vx = t.vz = 0;
-      t.turbo = t.drift = 0;
+      t.turbo = 0;
+      t.clearDrift();
       t.startRescue('rocket');
     }
     this.emit({ type: 'hit', truck: t.id, cause: 'rocket', shielded });
@@ -276,6 +322,7 @@ export class Game {
   // Delte ut et tilfeldig power-up. Den som ligger bak får bedre (og mer skadelige) ting enn lederen.
   // forced: gi et bestemt power-up i stedet for å trekke (brukes av tester).
   giveItem(t, forced = null) {
+    useTerrain(this.terrain);
     const order = this.order();
     const place = order.indexOf(t) + 1;
     const leader = order[0];
@@ -284,6 +331,7 @@ export class Game {
     const item = forced ?? pickItem(rank, this.rand(), this.trucks.length);
     if (item === 'turbo') {
       t.turbo = TURBO_TIME;
+      t.push(6);
       t.say('TURBO!');
     } else if (item === 'shield') {
       t.shield = SHIELD_TIME;
@@ -300,10 +348,10 @@ export class Game {
     } else if (item === 'plane') {
       t.plane = PLANE_TIME;
       t.noWheels = t.stun = t.spin = t.slick = 0;
-      t.drift = t.driftGap = t.driftDir = 0;
+      t.clearDrift();
       t.say('FLY!', 2);
     } else if (item === 'rocket') {
-      this.projectiles.push({ x: t.x, z: t.z, owner: t.id, target: ahead.id, age: 0, dir: t.theta });
+      this.projectiles.push({ x: t.x, z: t.z, deck: deckAt(this.track, t.s), owner: t.id, target: ahead.id, age: 0, dir: t.theta });
       t.say('Rakett!');
     } else {
       let s = leader.s + BARRICADE_AHEAD;
@@ -331,11 +379,33 @@ export class Game {
         v.say('Skjoldet reddet hjulene!');
       } else {
         v.noWheels = wheelLossTime(i + 1, n);
-        v.drift = v.driftGap = v.driftDir = 0;
+        v.clearDrift();
         v.say('Hjulene røk av!', v.noWheels);
       }
       this.emit({ type: 'hit', truck: v.id, cause: 'wheelloss', shielded });
     });
+  }
+
+  // Knuser vrak under trucken. De stopper den aldri: den humper over og får en liten belønning.
+  crushWrecks(t) {
+    if (t.plane > 0 || t.rescue > 0 || t.speed < CRUSH_SPEED) return;
+    for (let k = 0; k < this.wrecks.length; k++) {
+      const w = this.wrecks[k];
+      const dx = t.x - w.x, dz = t.z - w.z;
+      if (w.crushed || Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
+      const c = Math.cos(w.theta), s = Math.sin(w.theta);
+      if (Math.abs(dx * c + dz * s) > WRECK_HALF_LENGTH + CRUSH_REACH || Math.abs(dz * c - dx * s) > WRECK_HALF_WIDTH + CRUSH_REACH) continue;
+      if (t.y - t.floor > WRECK_HEIGHT) continue; // hopper over
+      w.crushed = true;
+      t.score++;
+      t.turbo = Math.max(t.turbo, CRUSH_TURBO);
+      t.push(CRUSH_KICK);
+      if (!t.air) t.hopJump = false;
+      t.air = true;
+      t.vy = Math.max(t.vy, t.climb + CRUSH_HOP);
+      t.say('KNUST!', 1);
+      this.emit({ type: 'crush', truck: t.id, x: w.x, z: w.z, k });
+    }
   }
 
   afterStep(t) {
@@ -349,6 +419,7 @@ export class Game {
         this.emit({ type: 'coin', truck: t.id });
       }
     }
+    this.crushWrecks(t);
     // Item-bokser
     if (this.state === 'racing' && clearance(t) < 2.5) {
       for (const b of this.boxes) {
@@ -364,7 +435,7 @@ export class Game {
     if (this.state === 'racing') {
       for (const pad of this.track.pads) {
         if (!onPad(pad, t, this.track.length)) continue;
-        if (t.turbo < PAD_TURBO - 0.3) t.say('BOOST!', 1);
+        if (t.turbo < PAD_TURBO - 0.3) { t.say('BOOST!', 1); t.push(5); }
         t.turbo = Math.max(t.turbo, PAD_TURBO);
       }
     }
@@ -377,23 +448,17 @@ export class Game {
       t.lapsDone = done;
       if (done < LAPS) this.emit({ type: 'lap', truck: t.id, lap: done });
     }
-    // Mynter dukker opp igjen når en ny runde starter for den som leder.
+    // Mynter og vrak dukker opp igjen når en ny runde starter for den som leder.
     const lead = Math.max(...this.trucks.map((q) => Math.floor(Math.max(0, q.dist) / this.track.length)));
     if (lead > this.coinLap) {
       this.coinLap = lead;
       for (const c of this.coins) { c.taken = false; c.takenBy = null; }
+      for (const w of this.wrecks) w.crushed = false;
     }
 
     // Mål
     if (!t.finished && t.dist >= this.track.length * LAPS) {
       t.finished = true;
-      if (this.winner === null) {
-        this.winner = t.id;
-        this.finishTime = this.time;
-        this.state = 'finished';
-        this.stateTime = 0;
-        this.emit({ type: 'finish', truck: t.id });
-      }
     }
   }
 }
@@ -414,11 +479,12 @@ Game.prototype.snapshot = function snapshot() {
       return typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
     })),
     co: this.coins.map((c) => (c.taken ? 1 : 0)).join(''),
+    wk: this.wrecks.map((w) => (w.crushed ? 1 : 0)).join(''),
     bx: this.boxes.map((b) => Math.round(b.cooldown * 10) / 10),
-    pr: this.projectiles.map((p) => [p.x, p.z, p.dir, p.target, p.missed ? 1 : 0]),
+    pr: this.projectiles.map((p) => [p.x, p.z, p.dir, p.target, p.missed ? 1 : 0, Math.round(p.deck * 10) / 10]),
     ba: this.barricades.map((b) => [b.s, b.x, b.z, b.theta, b.life]),
-    oi: this.oils.map((o) => [Math.round(o.x * 10) / 10, Math.round(o.z * 10) / 10, Math.round(o.life * 10) / 10]),
-    mi: this.mines.map((m) => [Math.round(m.x * 10) / 10, Math.round(m.z * 10) / 10]),
+    oi: this.oils.map((o) => [Math.round(o.x * 10) / 10, Math.round(o.z * 10) / 10, Math.round(o.life * 10) / 10, Math.round(o.deck * 10) / 10]),
+    mi: this.mines.map((m) => [Math.round(m.x * 10) / 10, Math.round(m.z * 10) / 10, Math.round(m.deck * 10) / 10]),
   };
 };
 
@@ -427,6 +493,7 @@ Game.prototype.applySnapshot = function applySnapshot(sn) {
     this.setPlayers(sn.n);
     this.newRace(sn.seed);
   }
+  useTerrain(this.terrain);
   this.state = sn.st;
   this.countdown = sn.cd;
   this.time = sn.tm;
@@ -438,9 +505,10 @@ Game.prototype.applySnapshot = function applySnapshot(sn) {
     TRUCK_FIELDS.forEach((f, k) => { t[f] = vals[k]; });
   });
   this.coins.forEach((c, i) => { c.taken = sn.co[i] === '1'; });
+  this.wrecks.forEach((w, i) => { w.crushed = sn.wk?.[i] === '1'; });
   this.boxes.forEach((b, i) => { b.cooldown = sn.bx[i] ?? 0; });
-  this.projectiles = sn.pr.map(([x, z, dir, target, missed]) => ({ x, z, dir, target, missed: !!missed }));
+  this.projectiles = sn.pr.map(([x, z, dir, target, missed, deck]) => ({ x, z, dir, target, missed: !!missed, deck }));
   this.barricades = sn.ba.map(([s, x, z, theta, life]) => ({ s, x, z, theta, lat: 0, halfWidth: barricadeHalfWidth(this.track, s), life }));
-  this.oils = sn.oi.map(([x, z, life]) => ({ x, z, life }));
-  this.mines = sn.mi.map(([x, z]) => ({ x, z }));
+  this.oils = sn.oi.map(([x, z, life, deck]) => ({ x, z, life, deck }));
+  this.mines = sn.mi.map(([x, z, deck]) => ({ x, z, deck }));
 };

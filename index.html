@@ -21,6 +21,8 @@
       <div id="racecenter" class="hidden"></div>
       <div id="toast" class="toast"></div>
 
+      <div id="intro" class="hidden"><b id="intro-name"></b><span id="intro-hint"></span></div>
+
       <div id="menu" class="overlay">
         <div class="panel">
           <h1>MONSTERTRUCK<span>-RACET</span></h1>
@@ -48,8 +50,6 @@
                 <tr><td>Sving</td><td><kbd>Venstre stikke</kbd></td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
               </table>
             </div>
-          </div>
-          <div class="controls">
             <div class="ctl p5 hidden" id="ctl-kb">
               <h2>Tastaturet (spiller 5)</h2>
               <table>
@@ -64,13 +64,13 @@
             <div class="pad-status" id="pad-status-2"></div>
             <div class="pad-status" id="pad-status-3"></div>
           </div>
+          <div class="moves"></div>
           <div class="lobby" id="lobby"></div>
           <p class="aiopts"><b id="ai-count"></b> <kbd>N</kbd> / <kbd>↑</kbd><kbd>↓</kbd> &nbsp;·&nbsp; <b id="ai-level"></b> <kbd>V</kbd> / <kbd>←</kbd><kbd>→</kbd></p>
-          <p class="tips">Spiller 3 og 4 kobler til kontroller (DualSense eller Switch 2) og blir med automatisk. Med fire kontrollere blir tastaturet spiller 5.<br />
-            Klikk på en spiller for å ta den ut eller med, og på en ledig plass for en bot. <kbd>P</kbd> spiller 2 (eller 5) ut/inn · <kbd>M</kbd> musikk av/på<br />
-            <kbd>K</kbd> glemmer frakoblede kontrollere.<br />
-            Kjør gjennom <b>?</b>-boksene for power-ups, tett bak andre for slipstream, og ta rampene for å hoppe.</p>
           <p class="start blink">Trykk <kbd>Enter</kbd> / <kbd>Mellomrom</kbd> eller <kbd>✕</kbd> / <kbd>Options</kbd> for å starte</p>
+          <p class="tips">Klikk på en spiller for å ta den ut eller med, og på en ledig plass for en bot. Kontroller 3 og 4 blir med automatisk, og med fire kontrollere blir tastaturet spiller 5.<br />
+            <b>?</b>-boksene gir power-ups, og tett bak en annen truck får du slipstream.<br />
+            <kbd>P</kbd> spiller 2 (eller 5) ut/inn · <kbd>M</kbd> musikk av/på · <kbd>K</kbd> glem frakoblede kontrollere</p>
         </div>
       </div>
 
@@ -84,16 +84,19 @@
           <ul class="players hidden" id="client-players"></ul>
           <p class="tips hidden" id="client-help"><kbd>Enter</kbd>: klar · <kbd>S</kbd>: start nå · <kbd>N</kbd>/<kbd>V</kbd>: AI og vanskelighet. Løpet starter når alle er klare.</p>
           <p class="tips">Når verten starter løpet, styrer du med <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (<kbd>S</kbd> gass, <kbd>A</kbd> hopp) eller piltastene (<kbd>Høyre ⌥</kbd> gass, <kbd>Høyre ⌘</kbd> hopp) eller en kontroller. <kbd>M</kbd> slår musikken av og på.</p>
+          <div class="moves"></div>
         </div>
       </div>
 
       <div id="results" class="overlay hidden">
         <div class="panel">
           <h1 id="winner-text">Spiller 1 vant!</h1>
-          <p id="winner-time"></p>
           <p id="record-text" class="record hidden"></p>
-          <p id="best-time"></p>
-          <div class="result-scores" id="result-scores"></div>
+          <p class="times"><span id="winner-time"></span><span id="best-time"></span></p>
+          <table class="result-scores">
+            <thead><tr><th></th><th>Fører</th><th>Mynter</th><th>Triks</th><th>Vrak</th><th>Stil</th><th>Beste runde</th></tr></thead>
+            <tbody id="result-scores"></tbody>
+          </table>
           <p class="start blink" id="again">Trykk <kbd>Enter</kbd> eller <kbd>✕</kbd> for å kjøre igjen</p>
           <p class="tips"><kbd>Esc</kbd> for å gå tilbake til startskjermen</p>
         </div>
