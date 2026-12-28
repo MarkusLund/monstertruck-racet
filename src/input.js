@@ -1,19 +1,22 @@
-// Input: tastatur (to spillere på ett tastatur, eller én når fire kontrollere er koblet til) + opptil fire kontrollere (PS5 DualSense og Nintendo Switch 2), én per spiller.
+// Input: tastatur (én eller to spillere) + opptil fire kontrollere (PS5 DualSense og Nintendo Switch 2), én per spiller.
 // Each player's input is the combination of their keys and their assigned controller,
 // so keyboard and controllers can be mixed freely.
 
-export const KEYS = {
-  0: { accel: ['KeyS'], back: ['Digit2'], jump: ['KeyA'], left: ['Digit1'], right: ['Digit3'] },
-  1: {
-    accel: ['AltRight', 'ArrowUp'],
-    back: ['ArrowDown'],
-    jump: ['MetaRight', 'ShiftRight'],
-    left: ['ArrowLeft'],
-    right: ['ArrowRight'],
-  },
-  // Spiller 5: tastaturet alene når fire kontrollere (Joy-Con) tar plass 1–4. Da slutter tastene til spiller 1 og 2 å virke.
-  4: { accel: ['KeyS', 'ArrowUp'], back: ['ArrowDown'], jump: ['Space', 'KeyA'], left: ['ArrowLeft'], right: ['ArrowRight'] },
+// Tasteoppsettene. `truck` blar i truckene i menyen, og `turn`, `steer` og `leap` er teksten oppsettskjermen viser.
+// Ikke bruk ⌘ eller ⌥: sammen med bokstavene til den andre spilleren blir de snarveier (⌘W lukker fanen).
+export const SOLO_KEYS = {
+  accel: ['ArrowUp', 'KeyW'], back: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], jump: ['Space', 'ShiftLeft', 'ShiftRight'],
+  truck: ['KeyQ', 'KeyE'], turn: ['Q', 'E'], steer: 'Piltaster', leap: 'mellomrom',
 };
+export const LEFT_KEYS = {
+  accel: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'], jump: ['Space', 'ShiftLeft'],
+  truck: ['KeyQ', 'KeyE'], turn: ['Q', 'E'], steer: 'WASD', leap: 'mellomrom',
+};
+export const RIGHT_KEYS = {
+  accel: ['ArrowUp'], back: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ShiftRight'],
+  truck: ['Comma', 'Period'], turn: [',', '.'], steer: 'Piltaster', leap: 'høyre ⇧',
+};
+// Spiller 5: tastaturet alene når fire kontrollere (Joy-Con) tar plass 1–4.
 export const KEYBOARD_SEAT = 4;
 
 // Standard Gamepad mapping (Chrome/Safari/Firefox on macOS map DualSense to this).
@@ -35,7 +38,18 @@ const STICK_DEADZONE = 0.12;
 const STICK_ON = 0.6, STICK_OFF = 0.35; // stikken som piltast i menyen: teller én gang per utslag
 export const PAD_SLOTS = 4;
 const BRIDGE_PAD_INDEX = 100; // Gamepad-indeks for Joy-Con via UDP-broen (src/joycon.js)
-const NO_KEYS = { accel: [], back: [], jump: [], left: [], right: [] }; // spiller 3 og 4 har bare kontroller
+const NO_KEYS = { accel: [], back: [], jump: [], left: [], right: [] }; // spillere som bare har kontroller
+
+// Hvem som får hvilke taster (plass -> oppsett). Er bare én av spiller 1 og 2 med, får den hele tastaturet, ellers deler
+// de det. `active` er plassene som er med, og `hasPad` sier om en plass har kontroller.
+export function keyboardLayout(active, hasPad) {
+  if (active.includes(KEYBOARD_SEAT)) return { [KEYBOARD_SEAT]: SOLO_KEYS };
+  const own = [0, 1].filter((k) => active.includes(k));
+  if (own.length < 2) return own.length ? { [own[0]]: SOLO_KEYS } : {};
+  // Kjører spiller 1 med kontroller, er mellomrom ledig for den som sitter alene ved tastaturet.
+  if (hasPad(0) && !hasPad(1)) return { 0: { ...LEFT_KEYS, jump: ['ShiftLeft'], leap: 'venstre ⇧' }, 1: { ...RIGHT_KEYS, jump: ['Space', 'ShiftRight'], leap: 'mellomrom' } };
+  return { 0: LEFT_KEYS, 1: RIGHT_KEYS };
+}
 
 // Nintendo Switch 2 (Pro Controller 2, Joy-Con 2, GameCube) via switch2mac eller annen Bluetooth-bro.
 // Kjenner nettleseren enheten, får vi standard mapping (samme knappeindekser som over).
@@ -70,7 +84,7 @@ export class Input {
     this.pads = Array(PAD_SLOTS).fill(null);
     this.sticks = new Map(); // gamepad index -> { x, y, dx, dy } for stikken i menyen (dx/dy: nytt utslag i denne poll)
     this.rumbles = []; // per spiller: { strong, weak, until, sent, on } i performance.now()-tid
-    this.keyboardSeat = false; // true: tastaturet er spiller 5, og spiller 1–2 styres bare med kontroller
+    this.keys = { 0: SOLO_KEYS }; // plass -> tasteoppsett (se keyboardLayout). Verten setter det når et løp starter.
     this.bridge = null; // JoyconBridge (UDP-bro) når switch2mac ikke kan lage virtuelle gamepader
 
     target.addEventListener('keydown', (e) => {
@@ -195,7 +209,7 @@ export class Input {
 
   // Returns { throttle: 0..1, steer: -1..1 (positiv = høyre) }
   player(i) {
-    const k = (this.keyboardSeat && i < 2 ? NO_KEYS : KEYS[i]) || NO_KEYS;
+    const k = this.keys[i] || NO_KEYS;
     const pad = this.pads[i];
     const held = (codes) => codes.some((c) => this.down.has(c));
     let throttle = held(k.accel) ? 1 : 0;
@@ -217,9 +231,9 @@ export class Input {
     return { throttle, steer, brake, jump };
   }
 
-  // "Start / confirm" from keyboard or any controller.
-  confirmPressed() {
-    for (const c of this.pressed) if (CONFIRM_KEYS.has(c)) return true;
+  // "Start / confirm" from keyboard or any controller. Etter målgang teller ikke mellomrom, for det er hoppknappen.
+  confirmPressed(space = true) {
+    for (const c of this.pressed) if (CONFIRM_KEYS.has(c) && (space || c !== 'Space')) return true;
     for (const edges of this.padEdges.values()) {
       if (edges.has(BTN_CROSS) || edges.has(BTN_OPTIONS)) return true;
     }

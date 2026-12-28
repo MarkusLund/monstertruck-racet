@@ -1,5 +1,5 @@
 import { Game, mulberry, DT, MAX_PLAYERS, barricadeHalfWidth } from './game.js';
-import { Input, PAD_SLOTS, KEYBOARD_SEAT } from './input.js';
+import { Input, PAD_SLOTS, KEYBOARD_SEAT, SOLO_KEYS, keyboardLayout } from './input.js';
 import { JoyconBridge } from './joycon.js';
 import { rumbleFor } from './rumble.js';
 import { Renderer, layoutViews } from './render.js';
@@ -96,6 +96,8 @@ const host = {
 
 // Er alle fire kontrollerne (f.eks. Joy-Con) koblet til, blir tastaturet en egen spiller 5 og kontrollerne tar plass 1–4.
 const keyboardSeatFree = () => input.pads.every(Boolean);
+// Tastene følger hvem som er med. Har tastaturet egen plass, har spiller 1–2 ingen taster selv om spiller 5 er tatt ut.
+const layoutFor = (slots) => keyboardLayout(keyboardSeatFree() ? [KEYBOARD_SEAT] : slots.filter((s) => s.kind === 'local').map((s) => s.k), (k) => !!input.pads[k]);
 const seatKey = (s) => (s.kind === 'local' ? `l${s.k}` : `p${s.id}`);
 
 // Alle som kan være med i løpet, i plassrekkefølge: spiller 1–2 (tastatur og/eller kontroller 1–2), kontroller 3–4,
@@ -173,8 +175,8 @@ function startRace() {
   const planned = lobbySlots();
   if (!planned.length) return;
   host.slots = planned;
-  // Tastaturplassen ligger fast gjennom løpet, selv om en kontroller faller ut.
-  input.keyboardSeat = keyboardSeatFree();
+  // Tastene ligger fast gjennom løpet, selv om en kontroller faller ut.
+  input.keys = layoutFor(planned);
   game.start(host.slots.length, raceSeed(host.setup, game.rand), { laps: host.setup.laps, models: lobbyTrucks(planned) });
   host.log.clear();
   host.ais = host.slots.map((s, i) => (s.kind === 'ai' ? createAI(game.seed, i, host.lvl) : null));
@@ -357,8 +359,8 @@ function menuKeys(pads) {
   return true;
 }
 
-// Taster som blar i truckene: 1 og 3 for den som styrer med dem, høyre ⌥ og ⌘ (gass og hopp) for spilleren på piltastene.
-const turnKeys = (prev, next) => (next.some(key) ? 1 : 0) - (key(prev) ? 1 : 0);
+// Tastene som blar i truckene for et tasteoppsett: 1 = neste, -1 = forrige.
+const turnKeys = ({ truck: [prev, next] }) => (key(next) ? 1 : 0) - (key(prev) ? 1 : 0);
 let hadPads = input.pads.map(Boolean);
 function hostMenu() {
   const pads = padMenus(), kb = keyboardSeatFree();
@@ -375,9 +377,10 @@ function hostMenu() {
     if (p.leave) toggleSeat(`l${k}`);
     if (p.truck) turnTruck(`l${k}`, p.truck);
   });
-  const one = turnKeys('Digit1', ['Digit3']), two = kb ? 0 : turnKeys('AltRight', ['MetaRight', 'ShiftRight']);
-  if (one) turnTruck(kb ? `l${KEYBOARD_SEAT}` : 'l0', one);
-  if (two) turnTruck('l1', two);
+  for (const [k, keys] of Object.entries(layoutFor(players()))) {
+    const d = turnKeys(keys);
+    if (d) turnTruck(`l${k}`, d);
+  }
   if (input.confirmPressed()) startRace();
 }
 
@@ -386,7 +389,7 @@ function clientMenu() {
   if (!menuKeys(pads)) return;
   if (key('KeyN')) { client.ai = (client.ai + 1) % (MAX_PLAYERS - (client.n - client.ai) + 1); sendAi(); }
   if (key('KeyV')) act.lvl((client.lvl + 1) % LEVELS.length);
-  const d = turnKeys('Digit1', ['Digit3']) || pads.map((p) => p.truck).find(Boolean);
+  const d = turnKeys(SOLO_KEYS) || pads.map((p) => p.truck).find(Boolean);
   if (d) act.truck(null, d);
   if (cloudLobby()) {
     if (input.confirmPressed()) act.start();
@@ -413,7 +416,7 @@ function simStep() {
 
   if (game.state === 'menu') hostMenu();
   else if (game.state === 'finished' && game.stateTime > 1.2) {
-    if (input.confirmPressed()) startRace();
+    if (input.confirmPressed(false)) startRace();
     else if (input.menuBack()) goMenu();
   }
   if (input.backPressed() && game.state !== 'menu') goMenu();
@@ -439,7 +442,7 @@ function simStep() {
 }
 
 function clientInput() {
-  // Fjernspilleren har egen Mac: W A D, piltaster eller kontroller virker alle.
+  // Fjernspilleren har egen maskin og hele tastaturet, og kan bruke hvilken som helst av de to første kontrollerne.
   const a = input.player(0), b = input.player(1);
   return { th: Math.max(a.throttle, b.throttle), st: clamp(a.steer + b.steer, -1, 1), br: Math.max(a.brake, b.brake), jp: a.jump || b.jump };
 }
@@ -458,7 +461,7 @@ function clientStep(now, dt) {
   if (input.pressed.size || input.padEdges.size) sound.unlock();
   if (net && inLobby()) clientMenu();
   else if (net && !watch && client.status === 'playing' && game.state === 'finished') {
-    if (input.confirmPressed()) net.send({ t: 'start' });
+    if (input.confirmPressed(false)) net.send({ t: 'start' });
     else if (input.menuBack()) net.send({ t: 'menu' }); // tilbake til oppsettet, for alle i rommet
   }
   const inp = clientInput();
@@ -611,18 +614,21 @@ function renderResults(spec) {
 }
 
 // Det oppsettskjermen viser hos verten.
+// Hva en spiller styrer med: kontrolleren, tastene eller begge.
+const keysText = ({ steer, leap }, pad) => (pad ? `${pad} eller ${steer.replace('Pil', 'pil')}` : `${steer} + ${leap}`);
 let joinText = '';
 function hostView() {
-  const slots = lobbySlots(), trucks = lobbyTrucks(slots), kb = keyboardSeatFree();
+  const slots = lobbySlots(), trucks = lobbyTrucks(slots), keys = layoutFor(slots);
   const device = (s) => {
     const pad = input.padInfo(s.k)?.name;
     if (s.kind === 'peer') return 'Egen skjerm';
-    if (s.k === KEYBOARD_SEAT) return 'Tastatur (piltaster)';
-    if (kb || s.k > 1) return pad || 'Kontroller';
-    const keys = s.k ? 'piltaster' : '1 2 3 og S';
-    return pad ? `${pad} eller ${keys}` : `Tastatur (${keys})`;
+    return keys[s.k] ? keysText(keys[s.k], pad) : pad || 'Kontroller';
   };
-  const turn = (s) => (s.kind === 'peer' ? null : s.k === KEYBOARD_SEAT || (s.k === 0 && !kb) ? ['1', '3'] : s.k === 1 && !kb && !input.pads[1] ? ['⌥', '⌘'] : ['', '□']);
+  const outName = (s) => {
+    if (s.kind === 'peer' || input.pads[s.k]) return device(s);
+    return keys[1 - s.k] && !input.pads[1 - s.k] ? 'Den andre på tastaturet' : 'Tastatur';
+  };
+  const turn = (s) => (s.kind === 'peer' ? null : input.pads[s.k] || !keys[s.k] ? ['', '□'] : keys[s.k].turn);
   const h = host;
   const urls = h.info ? [...h.info.lan, h.info.public].filter(Boolean).map((u) => `<b>${esc(u)}</b>`).join(' &nbsp; ') : '';
   $('joininfo').innerHTML = urls ? `Bli med: ${urls}` : '';
@@ -632,7 +638,7 @@ function hostView() {
     slots: slots.map((s, i) => (s.kind === 'ai' ? { kind: 'bot', name: `Bot ${s.k + 1}`, device: 'Datastyrt', truck: trucks[i] }
       : { kind: s.kind, key: seatKey(s), name: `Spiller ${i + 1}`, device: device(s), truck: trucks[i], keys: turn(s), removable: true })),
     out: seats().filter((s) => h.off.has(seatKey(s))).map((s) => ({
-      key: seatKey(s), name: device(s), hint: s.kind === 'peer' ? '' : s.k === KEYBOARD_SEAT || (s.k === 1 && !kb) ? 'P' : '○',
+      key: seatKey(s), name: outName(s), hint: s.kind === 'peer' ? '' : input.pads[s.k] ? '○' : s.k ? 'P' : '',
     })),
     join: !online ? '' : urls ? `Andre blir med ved å åpne ${urls}` : 'Henter adressen andre kan bli med på …',
     start: slots.length ? 'START <kbd>Enter</kbd> <kbd>✕</kbd>' : 'Ingen er med ennå',
@@ -643,11 +649,11 @@ function hostView() {
 // Det samme hos en fjernspiller: i en nettlobby (Cloudflare) kan alle endre oppsettet, og på samme nett starter verten.
 function clientView() {
   const { rdy, slot, n } = client, humans = n - client.ai, link = `${location.origin}/?room=${encodeURIComponent(room)}`;
-  const mine = slot !== null && !!rdy?.[slot];
+  const mine = slot !== null && !!rdy?.[slot], pad = input.padInfo(0) || input.padInfo(1);
   return {
     setup: client.setup, ai: client.ai, maxAi: MAX_PLAYERS - humans, lvl: client.lvl, music: sound.musicOn, out: [],
     slots: client.trucks.map((truck, i) => (i >= humans ? { kind: 'bot', name: `Bot ${i - humans + 1}`, device: 'Datastyrt', truck }
-      : { kind: 'peer', me: i === slot, key: `p${i}`, name: i === slot ? `Spiller ${i + 1} (deg)` : `Spiller ${i + 1}`, device: '', truck, keys: i === slot ? ['1', '3'] : null, ready: rdy ? !!rdy[i] : undefined })),
+      : { kind: 'peer', me: i === slot, key: `p${i}`, name: i === slot ? `Spiller ${i + 1} (deg)` : `Spiller ${i + 1}`, device: i !== slot ? '' : keysText(SOLO_KEYS, pad?.name), truck, keys: i !== slot ? null : pad ? ['', '□'] : SOLO_KEYS.turn, ready: rdy ? !!rdy[i] : undefined })),
     join: rdy ? `Send lenken til de andre: <b>${esc(link)}</b>` : '',
     start: !rdy ? 'Verten starter løpet' : humans <= 1 ? 'START <kbd>Enter</kbd> <kbd>✕</kbd>' : mine ? 'Vent litt likevel <kbd>Enter</kbd>' : 'Jeg er klar <kbd>Enter</kbd> <kbd>✕</kbd>',
     waiting: !rdy, go: !!rdy && humans > 1,

@@ -102,9 +102,9 @@ test.describe('Lyd', () => {
       const { sound, game } = window.__game;
       return sound.ctx && sound.voices.length === game.trucks.length && sound.music.mode === 'race';
     });
-    await page.keyboard.down('KeyS');
+    await page.keyboard.down('KeyW');
     await advance(page, 3);
-    await page.keyboard.up('KeyS');
+    await page.keyboard.up('KeyW');
     // Motormodellen oppdateres hver frame, så vent til den har fanget opp farten.
     await page.waitForFunction(() => window.__game.sound.voices[0].model.gear >= 3);
 

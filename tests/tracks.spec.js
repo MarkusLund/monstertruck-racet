@@ -165,10 +165,10 @@ test('bro: truckene over og under kolliderer ikke og holder hver sin s', async (
   expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(5);
   expect(a.y - b.y).toBeGreaterThan(5);
   // Så kjører begge videre langs sin egen del.
-  await page.keyboard.down('s');
+  await page.keyboard.down('w');
   await page.keyboard.down('ArrowUp');
   await advance(page, 1.5);
-  await page.keyboard.up('s');
+  await page.keyboard.up('w');
   await page.keyboard.up('ArrowUp');
   [a, b] = (await state(page)).trucks;
   expect(a.deck).toBeGreaterThan(5);
@@ -193,7 +193,7 @@ test('bro: rekkverket holder trucken på dekket', async ({ page }) => {
     window.__game.teleport(0, sb - 30, 6);
     window.__game.game.trucks[0].theta += 0.5; // skrått ut mot rekkverket
   }, sb);
-  await page.keyboard.down('s');
+  await page.keyboard.down('w');
   let maxLat = 0, minY = Infinity;
   for (let i = 0; i < 12; i++) {
     await advance(page, 0.25);
@@ -201,7 +201,7 @@ test('bro: rekkverket holder trucken på dekket', async ({ page }) => {
     maxLat = Math.max(maxLat, Math.abs(t.lat));
     minY = Math.min(minY, t.y - t.ground);
   }
-  await page.keyboard.up('s');
+  await page.keyboard.up('w');
   expect(maxLat).toBeLessThan(11); // aldri utenfor asfalten
   expect(minY).toBeGreaterThan(4); // falt aldri ned fra broen
   expect((await state(page)).trucks[0].rescue).toBe(0);

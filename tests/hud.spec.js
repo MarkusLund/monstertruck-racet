@@ -111,7 +111,7 @@ test.describe('Interpolering mellom steg', () => {
     await open(page, { manual: false });
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.__game.game.state === 'racing', null, { timeout: 60_000 });
-    await page.keyboard.down('KeyS');
+    await page.keyboard.down('KeyW');
     const r = await page.evaluate(() => new Promise((resolve) => {
       const { game, renderer } = window.__game, draw = renderer.draw;
       const drawn = [], real = [];
@@ -123,7 +123,7 @@ test.describe('Interpolering mellom steg', () => {
       };
       requestAnimationFrame(tick);
     }));
-    await page.keyboard.up('KeyS');
+    await page.keyboard.up('KeyW');
     expect(r.drawn.some((x, i) => i && Math.abs(x - r.real[i]) > 1e-9)).toBe(true); // tegnes et annet sted enn den ekte posisjonen
     expect(r.drawn.every(Number.isFinite)).toBe(true);
   });

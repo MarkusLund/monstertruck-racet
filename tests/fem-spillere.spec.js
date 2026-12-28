@@ -6,7 +6,7 @@ test('fire kontrollere gir fem spillere der tastaturet er spiller 5', async ({ p
   await open(page);
   for (let i = 0; i < 4; i++) await page.evaluate((i) => window.__pads.connect(i, { id: 'Joy-Con (L)' }), i);
   await advance(page, 0.1);
-  await expect(page.locator('#lobby .slot[data-key="l4"] .dev')).toContainText('Tastatur');
+  await expect(page.locator('#lobby .slot[data-key="l4"] .dev')).toHaveText('Piltaster + mellomrom');
   await startRace(page);
   const s0 = await state(page);
   expect(s0.trucks.length).toBe(5);
@@ -42,10 +42,10 @@ test('fire kontrollere gir fem spillere der tastaturet er spiller 5', async ({ p
   for (let i = 0; i < 4; i++) expect(s1.trucks[i].speed).toBeLessThan(1.5);
   await page.keyboard.up('ArrowUp');
 
-  // S og A (hopp) virker også for spiller 5.
-  await page.keyboard.down('KeyS');
+  // WASD virker også for spiller 5.
+  await page.keyboard.down('KeyW');
   await advance(page, 1);
-  await page.keyboard.up('KeyS');
+  await page.keyboard.up('KeyW');
   expect((await state(page)).trucks[4].speed).toBeGreaterThan(s1.trucks[4].speed - 1);
 });
 

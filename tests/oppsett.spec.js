@@ -132,9 +132,9 @@ test.describe('Oppsettskjermen', () => {
     await page.evaluate(() => window.__game.quiet());
     await advance(page, 3.2);
     await page.evaluate(() => window.__game.teleport(0, window.__game.game.track.length - 3));
-    await page.keyboard.down('s');
+    await page.keyboard.down('w');
     for (let i = 0; i < 12 && (await state(page)).state === 'racing'; i++) await advance(page, 0.5);
-    await page.keyboard.up('s');
+    await page.keyboard.up('w');
     expect((await state(page)).state).toBe('finished');
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('monstertruck.records.v1')));
     expect(saved.best).toBeNull();
@@ -144,11 +144,11 @@ test.describe('Oppsettskjermen', () => {
   test('spillerne velger hver sin truck, opptatte hoppes over, og valget følger med i løpet', async ({ page }) => {
     await open(page, { query: 'ai=2' });
     await expect(page.locator('#lobby .rig canvas')).toHaveCount(4);
-    await press(page, 'Digit3'); // truck 1 er opptatt av spiller 2, så den hoppes over
+    await press(page, 'KeyE'); // truck 1 er opptatt av spiller 2, så den hoppes over
     await expect(car(page, 'l0')).toHaveText(TRUCKS[2].name);
-    await press(page, 'MetaRight'); // spiller 2 hopper over truck 2
+    await press(page, 'Period'); // spiller 2 hopper over truck 2
     await expect(car(page, 'l1')).toHaveText(TRUCKS[3].name);
-    await press(page, 'AltRight');
+    await press(page, 'Comma');
     await expect(car(page, 'l1')).toHaveText(TRUCKS[1].name);
     await page.locator('#lobby .slot[data-key="l1"] .pick').last().click();
     await advance(page, 0.05);
@@ -182,7 +182,7 @@ test.describe('Oppsettskjermen', () => {
     await page.locator('[data-do="laps"][data-i="0"]').click();
     await page.locator('[data-do="lvl"][data-i="2"]').click();
     await press(page, 'KeyP');
-    await press(page, 'Digit3');
+    await press(page, 'KeyE');
     const before = await setup(page), name = await car(page, 'l0').textContent();
     await page.goto('/?manual=1');
     await page.waitForFunction(() => !!window.__game);
