@@ -1,10 +1,10 @@
-import { Game, mulberry, DT, LAPS, MAX_PLAYERS, barricadeHalfWidth } from './game.js';
+import { Game, mulberry, DT, MAX_PLAYERS, barricadeHalfWidth } from './game.js';
 import { Input, PAD_SLOTS, KEYBOARD_SEAT } from './input.js';
 import { JoyconBridge } from './joycon.js';
 import { rumbleFor } from './rumble.js';
 import { Renderer, layoutViews } from './render.js';
 import { Sound } from './sound.js';
-import { groundHeight, terrainBiome } from './terrain.js';
+import { groundHeight } from './terrain.js';
 import { deckAt } from './track.js';
 import { EventLog, EventReader } from './evlog.js';
 import { Net, lerpSnapshot } from './net.js';
@@ -14,13 +14,16 @@ import { PlayerHud } from './hud.js';
 import { RaceStats, fmtTime } from './stats.js';
 import { Interpolator } from './interp.js';
 import { renderMoves } from './moves.js';
-import { createAI, LEVELS, LEVEL_LABELS } from './ai.js';
+import { createAI, LEVELS } from './ai.js';
+import { Menu } from './menu.js';
+import { newSetup, mergeSetup, raceSeed, suggestSeeds, assignTrucks, nextTruck, isTruck } from './setup.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const input = new Input(window);
 // Spillet har sin egen tilfeldighetsstrøm, så banen ikke avhenger av hvor mange tilfeldige tall tegningen har brukt.
-const game = new Game(mulberry(Math.floor(Math.random() * 2 ** 31)));
+const base = Math.floor(Math.random() * 2 ** 31);
+const game = new Game(mulberry(base));
 const renderer = new Renderer(canvas);
 const sound = new Sound();
 const stats = new RaceStats(); // triks, vrak og rundetider, telt fra hendelsene
@@ -73,11 +76,22 @@ window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`).addEventList
 resize();
 
 // ---------- Vert: kjører hele spillet, fjernspillere sender bare input ----------
-// ?ai=N og ?lvl=N setter AI-valget fra adressen (standard: 1 motstander på nivå Middels).
+// Valgene fra forrige gang (bane, runder, boter, nivå, trucker og om spiller 2 er med) ligger i nettleseren.
+const SAVE_KEY = 'monstertruck.setup.v1';
+const saved = (() => { try { const v = JSON.parse(localStorage.getItem(SAVE_KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } })();
+function save(changes) {
+  Object.assign(saved, changes);
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(saved)); } catch { /* ingen lagring */ }
+}
+const savedInt = (v, max, fallback) => (Number.isInteger(v) ? clamp(v, 0, max) : fallback);
+
+// ?ai=N og ?lvl=N setter AI-valget fra adressen (standard: det som ble brukt sist, ellers 1 motstander på nivå Middels).
 const aiParam = (key, max, fallback) => { const v = Number(params.get(key)); return params.has(key) && Number.isInteger(v) ? clamp(v, 0, max) : fallback; };
 const host = {
-  off: new Set(), peers: new Map(), slots: [], info: null, log: new EventLog(), step: 0,
-  ai: aiParam('ai', MAX_PLAYERS - 1, 1), lvl: aiParam('lvl', LEVELS.length - 1, 1), ais: [],
+  off: new Set(saved.alone === true ? ['l1'] : []), peers: new Map(), slots: [], info: null, log: new EventLog(), step: 0,
+  ai: aiParam('ai', MAX_PLAYERS - 1, savedInt(saved.ai, MAX_PLAYERS - 1, 1)), lvl: aiParam('lvl', LEVELS.length - 1, savedInt(saved.lvl, LEVELS.length - 1, 1)), ais: [],
+  setup: mergeSetup(newSetup(base), saved.setup), // bane og runder
+  trucks: new Map(Object.entries(saved.trucks || {})), // ønsket truck per lokal plass (nøkkel fra seatKey)
 };
 
 // Er alle fire kontrollerne (f.eks. Joy-Con) koblet til, blir tastaturet en egen spiller 5 og kontrollerne tar plass 1–4.
@@ -103,6 +117,26 @@ function lobbySlots() {
   return slots;
 }
 
+// Truckene i lobbyen, i plassrekkefølge. Ingen kjører samme truck, og botene tar de som er igjen.
+const wanted = (s) => (s.kind === 'local' ? host.trucks.get(seatKey(s)) : s.kind === 'peer' ? host.peers.get(s.id)?.truck : null) ?? null;
+const lobbyTrucks = (slots) => assignTrucks(slots.map(wanted));
+
+// Blar en spiller til neste (1) eller forrige (-1) ledige truck.
+function turnTruck(key, dir) {
+  const slots = lobbySlots(), i = slots.findIndex((s) => s.kind !== 'ai' && seatKey(s) === key);
+  if (i < 0) return;
+  const now = lobbyTrucks(slots), truck = nextTruck(now[i], dir, now.filter((_, k) => k !== i && slots[k].kind !== 'ai'));
+  if (slots[i].kind === 'peer') host.peers.get(slots[i].id).truck = truck;
+  else { host.trucks.set(key, truck); save({ trucks: Object.fromEntries(host.trucks) }); }
+  sendLobby();
+}
+
+function setSetup(patch) {
+  host.setup = mergeSetup(host.setup, patch);
+  save({ setup: host.setup });
+  sendLobby();
+}
+
 const countAi = (slots) => slots.filter((s) => s.kind === 'ai').length;
 
 // AI-valget er antallet boter som faktisk er med. Tar en spiller en plass, forsvinner en bot for godt, så en plass
@@ -114,22 +148,24 @@ function setAi(n, lvl) {
   const choices = MAX_PLAYERS - players().length + 1;
   host.ai = ((Math.round(n) % choices) + choices) % choices;
   host.lvl = ((Math.round(lvl) % LEVELS.length) + LEVELS.length) % LEVELS.length;
+  save({ ai: host.ai, lvl: host.lvl });
   sendLobby();
 }
 
 // Tar en spiller ut av eller med i neste løp (klikk i lobbyen eller P).
 function toggleSeat(key) {
   if (!host.off.delete(key)) host.off.add(key);
+  save({ alone: host.off.has('l1') });
   fitAi();
   sendLobby();
 }
 
 function sendLobby() {
   if (!net) return;
-  const slots = host.slots.length ? host.slots : lobbySlots();
+  const slots = host.slots.length ? host.slots : lobbySlots(), trucks = lobbyTrucks(slots);
   for (const p of host.peers.values()) {
     const you = slots.findIndex((s) => s.kind === 'peer' && s.id === p.id);
-    net.send({ t: 'lobby', to: p.id, you, n: slots.length, state: game.state, ai: countAi(slots), lvl: host.lvl });
+    net.send({ t: 'lobby', to: p.id, you, n: slots.length, state: game.state, ai: countAi(slots), lvl: host.lvl, set: host.setup, trucks });
   }
 }
 
@@ -139,7 +175,7 @@ function startRace() {
   host.slots = planned;
   // Tastaturplassen ligger fast gjennom løpet, selv om en kontroller faller ut.
   input.keyboardSeat = keyboardSeatFree();
-  game.start(host.slots.length);
+  game.start(host.slots.length, raceSeed(host.setup, game.rand), { laps: host.setup.laps, models: lobbyTrucks(planned) });
   host.log.clear();
   host.ais = host.slots.map((s, i) => (s.kind === 'ai' ? createAI(game.seed, i, host.lvl) : null));
   const ai = countAi(host.slots);
@@ -166,6 +202,12 @@ function hostMessage(m) {
     if (p) { p.watch = true; if (game.state === 'menu') sendLobby(); }
   } else if (m.t === 'ai') {
     if (game.state === 'menu' && Number.isFinite(m.n) && Number.isFinite(m.lvl)) setAi(m.n, m.lvl);
+  } else if (m.t === 'set') {
+    if (game.state === 'menu') setSetup(m.set);
+  } else if (m.t === 'truck') {
+    const p = host.peers.get(m.from);
+    if (!p || game.state !== 'menu') return;
+    if (isTruck(m.m)) { p.truck = m.m; sendLobby(); } else if (m.d === 1 || m.d === -1) turnTruck(`p${m.from}`, m.d);
   } else if (m.t === 'in') {
     const p = host.peers.get(m.from);
     if (p && Number.isFinite(m.th) && Number.isFinite(m.st)) p.input = { throttle: clamp(m.th, 0, 1), steer: clamp(m.st, -1, 1), brake: clamp(+m.br || 0, 0, 1), jump: !!m.jp };
@@ -173,7 +215,7 @@ function hostMessage(m) {
 }
 
 // ---------- Klient: viser verten sitt spill fra egen truck ----------
-const client = { status: 'connecting', id: null, slot: null, prev: null, cur: null, curTime: 0, sentAt: 0, sent: '', buf: [], rq: 0, gaps: [], dry: 0, ai: 0, lvl: 1, rdy: null, events: new EventReader() };
+const client = { status: 'connecting', id: null, slot: null, prev: null, cur: null, curTime: 0, sentAt: 0, sent: '', buf: [], rq: 0, gaps: [], dry: 0, ai: 0, lvl: 1, rdy: null, setup: null, trucks: [], n: 0, cloud: false, picked: false, events: new EventReader() };
 
 function clientMessage(m) {
   if (m.t === 'hello' || m.t === 'host') client.events.reset();
@@ -181,17 +223,25 @@ function clientMessage(m) {
     client.id = m.id;
     client.status = m.host ? 'lobby' : 'nohost';
     if (watch) net.send({ t: 'watch' });
+    if (m.host) wishTruck();
     if (restart && m.host) { restart = false; net.send({ t: 'restart' }); }
   }
-  else if (m.t === 'host') { client.status = 'lobby'; if (watch) net.send({ t: 'watch' }); }
+  else if (m.t === 'host') { client.status = 'lobby'; if (watch) net.send({ t: 'watch' }); wishTruck(); }
   else if (m.t === 'hostgone') { client.status = 'nohost'; client.cur = client.prev = null; client.buf = []; }
   else if (m.t === 'lobby') {
     client.slot = m.you >= 0 ? m.you : null;
-    client.ai = m.ai || 0;
-    client.lvl = m.lvl ?? 1;
-    client.rdy = m.rdy || null; // bare Cloudflare-serveren sender klar-status; relayen gjør ikke det
+    client.ai = savedInt(m.ai, MAX_PLAYERS - 1, 0);
+    client.lvl = savedInt(m.lvl, LEVELS.length - 1, 1);
+    client.n = savedInt(m.n, MAX_PLAYERS, 0);
+    client.rdy = Array.isArray(m.rdy) ? m.rdy : null; // bare Cloudflare-serveren sender klar-status; relayen gjør ikke det
+    if (client.rdy) client.cloud = true;
+    if (m.state === 'menu') lobbySetup(m);
     client.status = m.state === 'menu' ? 'lobby' : 'spectate';
-    if (m.state === 'menu') { client.cur = client.prev = null; client.buf = []; }
+    if (m.state === 'menu') {
+      client.cur = client.prev = null;
+      client.buf = [];
+      if (game.state !== 'menu') game.toMenu();
+    }
   } else if (m.t === 'assign') { client.slot = m.slot; client.ai = m.ai || 0; client.status = 'playing'; }
   else if (m.t === 'full') client.status = 'full';
   else if (m.t === 'snap') {
@@ -210,6 +260,19 @@ function clientMessage(m) {
     else if (client.slot === null && client.status === 'lobby') client.status = 'spectate';
     raceEvents(client.events.read(m.s.ev), m.s.seed, m.s.n, m.s.tm);
   }
+}
+
+// Ønsker seg trucken vi kjørte sist. Er den opptatt, gir verten eller serveren oss en annen.
+function wishTruck() { if (!watch && isTruck(saved.me)) net.send({ t: 'truck', m: saved.me }); }
+
+// Banen og truckene i lobbyen. Er rommet nytt og vi er først inn, legger vi inn valgene fra sist.
+function lobbySetup(m) {
+  client.setup = m.set ? mergeSetup(newSetup(), m.set) : null;
+  client.trucks = Array.from({ length: client.n }, (_, i) => (isTruck(m.trucks?.[i]) ? m.trucks[i] : i));
+  if (client.picked && client.slot !== null) { client.picked = false; save({ me: client.trucks[client.slot] }); }
+  if (!m.fresh || client.slot !== 0 || watch || !saved.setup) return;
+  net.send({ t: 'set', set: saved.setup });
+  net.send({ t: 'ai', n: savedInt(saved.ai, MAX_PLAYERS - 1, 1), lvl: savedInt(saved.lvl, LEVELS.length - 1, 1) });
 }
 
 // Alt som skal reagere på hendelsene fra simuleringen, likt hos verten (etter hvert steg) og hos en klient (per øyeblikksbilde).
@@ -254,23 +317,104 @@ if (online && role === 'host') {
   }, watch ? null : playerId());
 }
 
+// ---------- Oppsettskjermen ----------
+const cloudLobby = () => client.status === 'lobby' && !!client.rdy;
+// Klienten viser endringen med en gang, og lobby-meldingen som kommer tilbake er fasiten.
+const act = role === 'host' ? {
+  set: setSetup,
+  ai: (n) => setAi(clamp(n, 0, MAX_PLAYERS - players().length), host.lvl),
+  lvl: (l) => setAi(host.ai, l),
+  truck: turnTruck,
+  seat: toggleSeat,
+  start: () => { if (game.state === 'menu') startRace(); },
+  go() {},
+} : {
+  set(patch) { client.setup = mergeSetup(client.setup, patch); net?.send({ t: 'set', set: patch }); save({ setup: client.setup }); },
+  ai(n) { client.ai = clamp(n, 0, MAX_PLAYERS - 1); sendAi(); },
+  lvl(l) { client.lvl = l; sendAi(); },
+  truck(_, d) { client.picked = true; net?.send({ t: 'truck', d }); },
+  seat() {},
+  start: () => net?.send({ t: 'ready' }),
+  go: () => net?.send({ t: 'go' }),
+};
+act.music = () => toast(sound.toggleMusic() ? 'Musikk på' : 'Musikk av');
+function sendAi() { net?.send({ t: 'ai', n: client.ai, lvl: client.lvl }); save({ ai: client.ai, lvl: client.lvl }); }
+const menu = new Menu($('menu'), act);
+
+const key = (c) => input.pressed.has(c);
+const padMenus = () => input.pads.map((_, k) => input.menuPad(k));
+
+// Tastene og knappene som er like for verten og spillerne i en nettlobby. Gir false når hjelpesiden er åpen og eier tastene.
+function menuKeys(pads) {
+  const help = key('KeyH') || pads.some((p) => p.help);
+  if (menu.helpOpen) {
+    if (help || input.menuBack() || input.confirmPressed()) menu.toggleHelp(false);
+    return false;
+  }
+  if (help) { menu.toggleHelp(true); return false; }
+  menu.nav(input.menuNav());
+  if (menu.view && (key('KeyR') || pads.some((p) => p.deal))) menu.deal();
+  return true;
+}
+
+// Taster som blar i truckene: 1 og 3 for den som styrer med dem, høyre ⌥ og ⌘ (gass og hopp) for spilleren på piltastene.
+const turnKeys = (prev, next) => (next.some(key) ? 1 : 0) - (key(prev) ? 1 : 0);
+let hadPads = input.pads.map(Boolean);
+function hostMenu() {
+  const pads = padMenus(), kb = keyboardSeatFree();
+  // En kontroller som kobles til er med med en gang, også om plassen var tatt ut.
+  input.pads.forEach((p, k) => { if (p && !hadPads[k] && host.off.has(`l${k}`)) toggleSeat(`l${k}`); });
+  hadPads = input.pads.map(Boolean);
+  // P tar tastaturets andre spiller ut eller med: spiller 2, eller spiller 5 når tastaturet har egen plass.
+  if (key('KeyP') && !menu.helpOpen) toggleSeat(kb ? `l${KEYBOARD_SEAT}` : 'l1');
+  fitAi(); // en kontroller eller fjernspiller kan ha tatt en plass
+  if (!menuKeys(pads)) return;
+  if (key('KeyK')) input.bridge?.forget();
+  if (key('KeyN') || key('KeyV')) setAi(host.ai + (key('KeyN') ? 1 : 0), host.lvl + (key('KeyV') ? 1 : 0));
+  pads.forEach((p, k) => {
+    if (p.leave) toggleSeat(`l${k}`);
+    if (p.truck) turnTruck(`l${k}`, p.truck);
+  });
+  const one = turnKeys('Digit1', ['Digit3']), two = kb ? 0 : turnKeys('AltRight', ['MetaRight', 'ShiftRight']);
+  if (one) turnTruck(kb ? `l${KEYBOARD_SEAT}` : 'l0', one);
+  if (two) turnTruck('l1', two);
+  if (input.confirmPressed()) startRace();
+}
+
+function clientMenu() {
+  const pads = padMenus();
+  if (!menuKeys(pads)) return;
+  if (key('KeyN')) { client.ai = (client.ai + 1) % (MAX_PLAYERS - (client.n - client.ai) + 1); sendAi(); }
+  if (key('KeyV')) act.lvl((client.lvl + 1) % LEVELS.length);
+  const d = turnKeys('Digit1', ['Digit3']) || pads.map((p) => p.truck).find(Boolean);
+  if (d) act.truck(null, d);
+  if (cloudLobby()) {
+    if (input.confirmPressed()) act.start();
+    if (key('KeyS')) act.go();
+  }
+}
+
+const inLobby = () => role === 'client' && client.status === 'lobby' && !watch && !!client.setup;
+
+// Banen bak menyen følger valget. Å bygge en bane tar litt tid, så vi venter til markøren har stått stille et øyeblikk.
+const PREVIEW_WAIT = 350;
+let previewWant = null, previewAt = 0;
+function previewTrack(setup, now) {
+  const want = setup.seed ?? (setup.biome && suggestSeeds(setup)[0]);
+  if (want === previewWant && now - previewAt > PREVIEW_WAIT) { if (want !== null && want !== game.seed) game.newRace(want); return; }
+  if (want !== previewWant) { previewWant = want; previewAt = now; }
+}
+
 // ---------- Simulering (vert) ----------
 let lastInputs = [IDLE, IDLE];
 function simStep() {
   input.poll();
   if (input.pressed.size || input.padEdges.size) sound.unlock();
 
-  if (game.state === 'menu') {
-    // P tar tastaturets andre spiller ut eller med: spiller 2, eller spiller 5 når tastaturet har egen plass.
-    if (input.pressed.has('KeyP')) toggleSeat(keyboardSeatFree() ? `l${KEYBOARD_SEAT}` : 'l1');
-    fitAi(); // en kontroller eller fjernspiller kan ha tatt en plass
-    if (input.pressed.has('KeyK')) input.bridge?.forget();
-    const nav = input.menuNav();
-    const dn = (input.pressed.has('KeyN') ? 1 : 0) + nav.dy, dl = (input.pressed.has('KeyV') ? 1 : 0) + nav.dx;
-    if (dn || dl) setAi(host.ai + dn, host.lvl + dl);
+  if (game.state === 'menu') hostMenu();
+  else if (game.state === 'finished' && game.stateTime > 1.2) {
     if (input.confirmPressed()) startRace();
-  } else if (game.state === 'finished') {
-    if (game.stateTime > 1.2 && input.confirmPressed()) startRace();
+    else if (input.menuBack()) goMenu();
   }
   if (input.backPressed() && game.state !== 'menu') goMenu();
 
@@ -312,17 +456,10 @@ function updateSnapDelay(now) {
 function clientStep(now, dt) {
   input.poll();
   if (input.pressed.size || input.padEdges.size) sound.unlock();
-  // Spillserveren (server/worker.js) har ingen vert som kan trykke Enter, så en klient kan starte løpet selv.
-  if (net && input.confirmPressed()) {
-    if (client.status === 'lobby' && client.rdy) { if (!watch) net.send({ t: 'ready' }); } // Cloudflare: klar-markering (veksler)
-    else if (client.status === 'lobby' || (client.status === 'playing' && game.state === 'finished')) net.send({ t: 'start' });
-  }
-  if (net && !watch && client.status === 'lobby' && client.rdy && input.pressed.has('KeyS')) net.send({ t: 'go' }); // start nå
-  // AI-valget gjelder for hele rommet: også en klient kan endre det i lobbyen (Cloudflare-modus har ingen vert).
-  if (net && !watch && client.status === 'lobby') {
-    const nav = input.menuNav();
-    const dn = (input.pressed.has('KeyN') ? 1 : 0) + nav.dy, dl = (input.pressed.has('KeyV') ? 1 : 0) + nav.dx;
-    if (dn || dl) net.send({ t: 'ai', n: client.ai + dn, lvl: client.lvl + dl });
+  if (net && inLobby()) clientMenu();
+  else if (net && !watch && client.status === 'playing' && game.state === 'finished') {
+    if (input.confirmPressed()) net.send({ t: 'start' });
+    else if (input.menuBack()) net.send({ t: 'menu' }); // tilbake til oppsettet, for alle i rommet
   }
   const inp = clientInput();
   lastInputs = [{ throttle: inp.th, steer: inp.st }];
@@ -383,8 +520,7 @@ function currentViews() {
 
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const setClass = (el, cls) => { if (el.className !== cls) el.className = cls; };
-const BIOME_NAMES = { fjord: 'Fjorden', orken: 'Ørkenen', sno: 'Vinterfjellet', strand: 'Stranda', vulkan: 'Vulkanen', host: 'Høstskogen', mane: 'Månen', by: 'Byen' };
-const trackName = () => game.track.name || BIOME_NAMES[terrainBiome()] || 'Ny bane';
+const trackName = () => game.track.name || 'Ny bane';
 const MENU_EVERY = 100, PANEL_EVERY = 33; // ms mellom hver gang menyen og minikartet oppdateres
 let lastKey = '', menuAt = -Infinity, centerAt = -Infinity;
 function updateBest() {
@@ -425,34 +561,23 @@ function updatePanels(views, spec, playing, showState, showCenter) {
   // Med 3 eller 5 skjermer er én rute ledig: da flytter tid og «Bli med» dit, og toppfeltet fjernes så rutene blir større.
   document.body.classList.toggle('hud-cell', showCenter && (views.length === 3 || views.length === 5));
   setText($status, game.state === 'menu' ? 'Klar?' : game.state === 'finished' ? `${truckName(game.winner)} vant!` : trackName());
-  $('menu').classList.toggle('hidden', role !== 'host' || game.state !== 'menu');
+  const setup = role === 'host' ? game.state === 'menu' : showState === 'menu' && inLobby();
+  document.body.classList.toggle('in-menu', setup);
+  $('menu').classList.toggle('hidden', !setup);
+  if (setup) {
+    const view = role === 'host' ? hostView() : clientView();
+    menu.render(view);
+    game.setModels(view.slots.map((v) => v.truck)); // truckene på startstreken bak menyen er de som er valgt
+  }
+  else menu.toggleHelp(false);
   $('results').classList.toggle('hidden', showState !== 'finished');
-  $('client-panel').classList.toggle('hidden', role !== 'client' || showState !== 'menu');
+  $('client-panel').classList.toggle('hidden', role !== 'client' || showState !== 'menu' || setup);
   setClass(introEl, showState === 'countdown' ? '' : 'hidden');
   if (showState === 'countdown') {
     setText($('intro-name'), trackName());
-    setText($('intro-hint'), `${LAPS} runder · Rakettstart: trykk gassen rett før GO, og hold`);
+    setText($('intro-hint'), `${game.laps} ${game.laps === 1 ? 'runde' : 'runder'} · Rakettstart: trykk gassen rett før GO, og hold`);
   }
 
-  if (role === 'host' && game.state === 'menu') {
-    for (let i = 0; i < PAD_SLOTS; i++) {
-      const pad = input.padInfo(i);
-      const ps = $(`pad-status-${i}`);
-      setText(ps, pad ? `✓ ${pad.name} tilkoblet` : i >= 2 ? '' : 'Tastatur (eller trykk en knapp på en kontroller)');
-      ps.classList.toggle('on', !!pad);
-      if (i >= 2) ps.classList.toggle('hidden', !pad);
-    }
-    const kb = keyboardSeatFree();
-    $('ctl-p1').classList.toggle('off', host.off.has('l0'));
-    $('ctl-p2').classList.toggle('off', host.off.has('l1'));
-    $('ctl-kb').classList.toggle('off', host.off.has(`l${KEYBOARD_SEAT}`));
-    $('ctl-p1').classList.toggle('hidden', kb);
-    $('ctl-p2').classList.toggle('hidden', kb);
-    $('ctl-kb').classList.toggle('hidden', !kb);
-    setText($('ai-count'), `AI-motstandere: ${countAi(lobbySlots())}`);
-    setText($('ai-level'), `Vanskelighet: ${LEVEL_LABELS[host.lvl]}`);
-    renderLobby();
-  }
   if (role === 'client') renderClientPanel();
   if (showState === 'finished') renderResults(spec);
 }
@@ -464,7 +589,7 @@ function renderResults(spec) {
   $('winner-text').textContent = `${truckName(game.winner)} vant!`;
   $('winner-text').style.color = COLORS[game.winner];
   $('winner-time').textContent = `Tid: ${fmtTime(game.finishTime)}`;
-  const rec = submitTime(game.seed, game.finishTime);
+  const rec = submitTime(game.seed, game.finishTime, game.laps);
   let recText = '';
   if (rec.newRecord) recText = 'NY REKORD!';
   else if (rec.newTrackRecord) recText = 'NY BANEREKORD!';
@@ -480,75 +605,65 @@ function renderResults(spec) {
       <td id="res-tricks-${t.id}">${esc(s.tricks)}</td><td id="res-wrecks-${t.id}">${esc(s.wrecks)}</td><td class="style">${esc(s.style)}</td>
       <td class="${fast ? 'fast' : ''}">${s.best === null ? '–' : fmtTime(s.best)}${fast ? '<small>raskest</small>' : ''}</td></tr>`;
   }).join('');
-  $('again').innerHTML = spec ? 'Venter på neste løp …' : 'Trykk <kbd>Enter</kbd> eller <kbd>✕</kbd> for å kjøre igjen';
+  const guest = role === 'client' && !client.cloud; // på samme nett er det verten som styrer
+  $('again').innerHTML = spec ? 'Venter på neste løp …' : guest ? 'Verten starter neste løp' : 'Trykk <kbd>Enter</kbd> eller <kbd>✕</kbd> for å kjøre igjen';
+  $('back').classList.toggle('hidden', spec || guest);
 }
 
-// Lobby på startskjermen: hvem som er med og hvordan andre kan bli med.
-let lobbyKey = '', joinText = '';
-function renderLobby() {
-  const slots = lobbySlots();
-  // Når tastaturet er spiller 5, styres spiller 1–2 bare med kontroller.
-  const kb = keyboardSeatFree();
-  const label = (s) => (s.kind === 'peer' ? `Fjernspiller #${s.id}`
-    : s.k === KEYBOARD_SEAT ? 'Vert · tastatur (piltaster, S, mellomrom)'
-    : s.k === 0 && !kb ? 'Vert · S 1 2 3 / kontroller 1'
-    : s.k === 1 && !kb ? 'Vert · piltaster / kontroller 2'
-    : `Vert · kontroller ${s.k + 1}`);
-  const cells = Array.from({ length: MAX_PLAYERS }, (_, i) => {
-    const s = slots[i];
-    if (!s) return `<div class="slot empty c${i}" data-act="bot" title="Klikk for å legge til en bot"><b>Spiller ${i + 1}</b><span>Ledig · klikk for bot</span></div>`;
-    if (s.kind === 'ai') return `<div class="slot c${i}" data-act="unbot" title="Klikk for å fjerne boten"><b>Bot ${s.k + 1} (${COLOR_NAMES[i]})</b><span>Datastyrt · ${LEVEL_LABELS[host.lvl]}</span></div>`;
-    return `<div class="slot c${i}" data-act="seat" data-key="${seatKey(s)}" title="Klikk for å ta spilleren ut"><b>Spiller ${i + 1} (${COLOR_NAMES[i]})</b><span>${label(s)}</span></div>`;
-  }).join('');
-  // Spillere som er tatt ut, står i en egen rad så de kan tas med igjen.
-  const offCells = seats().filter((s) => host.off.has(seatKey(s))).map((s) =>
-    `<div class="slot off" data-act="seat" data-key="${seatKey(s)}" title="Klikk for å ta spilleren med"><b>Ute</b><span>${label(s)}</span></div>`).join('');
-  const urls = host.info
-    ? [...host.info.lan, host.info.public].filter(Boolean).map((u) => `<b>${esc(u)}</b>`).join(' &nbsp;·&nbsp; ')
-    : '';
-  const join = !online ? '' : urls
-    ? `Andre blir med ved å åpne: ${urls}`
-    : 'Henter adresser …';
-  const key = cells + offCells + join;
-  if (key === lobbyKey) return;
-  lobbyKey = key;
-  $('lobby').innerHTML = `<div class="slots">${cells}</div>${offCells ? `<div class="slots">${offCells}</div>` : ''}<div class="joinurls">${join}</div>`;
+// Det oppsettskjermen viser hos verten.
+let joinText = '';
+function hostView() {
+  const slots = lobbySlots(), trucks = lobbyTrucks(slots), kb = keyboardSeatFree();
+  const device = (s) => {
+    const pad = input.padInfo(s.k)?.name;
+    if (s.kind === 'peer') return 'Egen skjerm';
+    if (s.k === KEYBOARD_SEAT) return 'Tastatur (piltaster)';
+    if (kb || s.k > 1) return pad || 'Kontroller';
+    const keys = s.k ? 'piltaster' : '1 2 3 og S';
+    return pad ? `${pad} eller ${keys}` : `Tastatur (${keys})`;
+  };
+  const turn = (s) => (s.kind === 'peer' ? null : s.k === KEYBOARD_SEAT || (s.k === 0 && !kb) ? ['1', '3'] : s.k === 1 && !kb && !input.pads[1] ? ['⌥', '⌘'] : ['', '□']);
+  const h = host;
+  const urls = h.info ? [...h.info.lan, h.info.public].filter(Boolean).map((u) => `<b>${esc(u)}</b>`).join(' &nbsp; ') : '';
   $('joininfo').innerHTML = urls ? `Bli med: ${urls}` : '';
   joinText = $('joininfo').textContent;
+  return {
+    setup: h.setup, ai: countAi(slots), maxAi: MAX_PLAYERS - players().length, lvl: h.lvl, music: sound.musicOn,
+    slots: slots.map((s, i) => (s.kind === 'ai' ? { kind: 'bot', name: `Bot ${s.k + 1}`, device: 'Datastyrt', truck: trucks[i] }
+      : { kind: s.kind, key: seatKey(s), name: `Spiller ${i + 1}`, device: device(s), truck: trucks[i], keys: turn(s), removable: true })),
+    out: seats().filter((s) => h.off.has(seatKey(s))).map((s) => ({
+      key: seatKey(s), name: device(s), hint: s.kind === 'peer' ? '' : s.k === KEYBOARD_SEAT || (s.k === 1 && !kb) ? 'P' : '○',
+    })),
+    join: !online ? '' : urls ? `Andre blir med ved å åpne ${urls}` : 'Henter adressen andre kan bli med på …',
+    start: slots.length ? 'START <kbd>Enter</kbd> <kbd>✕</kbd>' : 'Ingen er med ennå',
+    waiting: !slots.length,
+  };
 }
 
-// Klikk på en plass i lobbyen: ta spilleren ut/med, eller legg til/fjern en bot.
-$('lobby').addEventListener('click', (e) => {
-  const el = e.target.closest('[data-act]');
-  if (!el || game.state !== 'menu') return;
-  if (el.dataset.act === 'seat') toggleSeat(el.dataset.key);
-  else setAi(countAi(lobbySlots()) + (el.dataset.act === 'bot' ? 1 : -1), host.lvl);
-});
+// Det samme hos en fjernspiller: i en nettlobby (Cloudflare) kan alle endre oppsettet, og på samme nett starter verten.
+function clientView() {
+  const { rdy, slot, n } = client, humans = n - client.ai, link = `${location.origin}/?room=${encodeURIComponent(room)}`;
+  const mine = slot !== null && !!rdy?.[slot];
+  return {
+    setup: client.setup, ai: client.ai, maxAi: MAX_PLAYERS - humans, lvl: client.lvl, music: sound.musicOn, out: [],
+    slots: client.trucks.map((truck, i) => (i >= humans ? { kind: 'bot', name: `Bot ${i - humans + 1}`, device: 'Datastyrt', truck }
+      : { kind: 'peer', me: i === slot, key: `p${i}`, name: i === slot ? `Spiller ${i + 1} (deg)` : `Spiller ${i + 1}`, device: '', truck, keys: i === slot ? ['1', '3'] : null, ready: rdy ? !!rdy[i] : undefined })),
+    join: rdy ? `Send lenken til de andre: <b>${esc(link)}</b>` : '',
+    start: !rdy ? 'Verten starter løpet' : humans <= 1 ? 'START <kbd>Enter</kbd> <kbd>✕</kbd>' : mine ? 'Vent litt likevel <kbd>Enter</kbd>' : 'Jeg er klar <kbd>Enter</kbd> <kbd>✕</kbd>',
+    waiting: !rdy, go: !!rdy && humans > 1,
+  };
+}
 
 function renderClientPanel() {
   const msgs = {
     connecting: 'Kobler til …',
     nohost: 'Venter på at verten åpner spillet …',
-    lobby: watch ? 'Tilskuerskjerm. Løpet vises her når det starter.' : client.rdy ? 'Koblet til! Løpet starter når alle spillerne er klare.' : 'Koblet til! Trykk Enter (eller ✕) for å starte løpet.',
+    lobby: watch ? 'Tilskuerskjerm. Løpet vises her når det starter.' : 'Koblet til!',
     spectate: watch ? 'Tilskuerskjerm. Et løp pågår, venter på bilder fra verten …' : 'Et løp pågår. Du blir med i neste løp.',
     full: 'Løpet er fullt (maks 5 spillere). Du blir med i neste løp hvis det er plass.',
     playing: 'Venter på data fra verten …',
   };
   setText($('client-status'), msgs[client.status] || '');
-  const aiOpts = $('client-ai');
-  setText(aiOpts, client.status === 'lobby' && !watch ? `AI-motstandere: ${client.ai} · Vanskelighet: ${LEVEL_LABELS[client.lvl]} (N / V)` : '');
-  const cloud = client.status === 'lobby' && !watch && !!client.rdy;
-  const roomEl = $('client-room');
-  roomEl.classList.toggle('hidden', !cloud);
-  if (cloud) setText($('client-roomlink'), `${location.origin}/?room=${encodeURIComponent(room)}`);
-  const list = $('client-players');
-  list.classList.toggle('hidden', !cloud);
-  if (cloud) {
-    const html = client.rdy.map((r, i) => `<li class="c${i}${i === client.slot ? ' me' : ''}">Spiller ${i + 1}${i === client.slot ? ' (deg)' : ''}<span class="${r ? 'ready' : 'waiting'}">${r ? 'klar' : 'venter'}</span></li>`).join('');
-    if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html; }
-  }
-  const help = $('client-help');
-  help.classList.toggle('hidden', !cloud);
   const you = $('client-you');
   if (client.slot !== null) {
     setText(you, `Du er spiller ${client.slot + 1} (${COLOR_NAMES[client.slot]})`);
@@ -585,20 +700,9 @@ function toast(text) {
 }
 window.addEventListener('keydown', (e) => {
   sound.unlock();
-  if (e.code === 'KeyM' && !e.repeat) toast(sound.toggleMusic() ? 'Musikk på' : 'Musikk av');
+  if (e.code === 'KeyM' && !e.repeat) act.music();
 });
 window.addEventListener('pointerdown', () => sound.unlock());
-// Menyvalg med musepila: antall AI og vanskelighet.
-const menuClicks = {
-  'ai-count': () => setAi(host.ai + 1, host.lvl),
-  'ai-level': () => setAi(host.ai, host.lvl + 1),
-};
-for (const [id, act] of Object.entries(menuClicks)) {
-  const el = $(id);
-  el.classList.add('clickable');
-  el.addEventListener('click', () => { if (role === 'host' && game.state === 'menu') act(); });
-}
-
 const dbg = new URLSearchParams(location.search).has('debug') ? document.body.appendChild(Object.assign(document.createElement('pre'), { style: 'position:fixed;left:6px;bottom:6px;z-index:99;margin:0;padding:4px 6px;background:#000a;color:#8f8;font:11px monospace;pointer-events:none' })) : null;
 let fpsN = 0, fpsT = performance.now(), fps = 0;
 function updateDebug(now) {
@@ -629,6 +733,7 @@ function frame(now) {
   if (smooth) interp.apply(game, acc / DT);
   try { renderer.draw(game, dt, clock, views); } finally { if (smooth) interp.restore(); }
   updateHud(views, now, false);
+  if (game.state === 'menu' && (role === 'host' || inLobby())) previewTrack(role === 'host' ? host.setup : client.setup, now);
   updateAudio(dt, views);
   if (dbg) updateDebug(now);
   requestAnimationFrame(frame);
@@ -639,7 +744,7 @@ updateHud();
 
 // Hooks for automated tests.
 window.__game = {
-  game, input, renderer, role, host, client, setAi, sound, stats, interp,
+  game, input, renderer, role, host, client, setAi, sound, stats, interp, menu,
   // Som advance, men uten å tegne mellom hvert steg (raskt nok for lange simuleringer).
   simulate(seconds) {
     const n = Math.round(seconds / DT);

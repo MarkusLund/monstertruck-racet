@@ -55,6 +55,7 @@ export class Game {
   constructor(rand = Math.random, players = 2) {
     this.rand = rand;
     this.trucks = [];
+    this.laps = LAPS;
     this.setPlayers(players);
     this.state = 'menu';
     this.events = [];
@@ -101,12 +102,17 @@ export class Game {
     this.gas = this.trucks.map(() => null); // nedtellingen da gassen ble trykket inn (null = ikke inne)
   }
 
-  start(players = this.trucks.length, seed = null) {
+  // laps: antall runder. models: hvilken truck hver plass kjører (indeks i trucks.js, standard: plassnummeret).
+  start(players = this.trucks.length, seed = null, { laps = LAPS, models = [] } = {}) {
     this.setPlayers(players);
+    this.laps = laps;
+    this.setModels(models);
     this.newRace(seed);
     this.state = 'countdown';
     this.stateTime = 0;
   }
+
+  setModels(models) { this.trucks.forEach((t, i) => { t.model = models[i] ?? i; }); }
 
   toMenu() {
     this.newRace();
@@ -115,11 +121,11 @@ export class Game {
 
   emit(e) { this.events.push(e); }
 
-  // Rundenummer (1..LAPS) for en truck.
-  lap(t) { return Math.min(LAPS, Math.floor(Math.max(0, t.dist) / this.track.length) + 1); }
+  // Rundenummer (1..laps) for en truck.
+  lap(t) { return Math.min(this.laps, Math.floor(Math.max(0, t.dist) / this.track.length) + 1); }
 
   progress(t) {
-    return Math.max(0, Math.min(1, t.dist / (this.track.length * LAPS)));
+    return Math.max(0, Math.min(1, t.dist / (this.track.length * this.laps)));
   }
 
   // 1 for lederen, ... N for den bakerste. Ved uavgjort teller lavest id først.
@@ -446,7 +452,7 @@ export class Game {
     const done = Math.max(0, Math.floor(t.dist / this.track.length));
     if (done > t.lapsDone && !t.finished) {
       t.lapsDone = done;
-      if (done < LAPS) this.emit({ type: 'lap', truck: t.id, lap: done });
+      if (done < this.laps) this.emit({ type: 'lap', truck: t.id, lap: done, last: done === this.laps - 1 });
     }
     // Mynter og vrak dukker opp igjen når en ny runde starter for den som leder.
     const lead = Math.max(...this.trucks.map((q) => Math.floor(Math.max(0, q.dist) / this.track.length)));
@@ -457,7 +463,7 @@ export class Game {
     }
 
     // Mål
-    if (!t.finished && t.dist >= this.track.length * LAPS) {
+    if (!t.finished && t.dist >= this.track.length * this.laps) {
       t.finished = true;
     }
   }
@@ -469,6 +475,8 @@ Game.prototype.snapshot = function snapshot() {
     seed: this.seed,
     st: this.state,
     n: this.trucks.length,
+    lp: this.laps,
+    mo: this.trucks.map((t) => t.model),
     cd: this.countdown,
     tm: this.time,
     w: this.winner,
@@ -499,6 +507,8 @@ Game.prototype.applySnapshot = function applySnapshot(sn) {
     this.setPlayers(sn.n);
     this.newRace(sn.seed);
   }
+  this.laps = Number.isInteger(sn.lp) ? sn.lp : LAPS;
+  this.trucks.forEach((t, i) => { t.model = Number.isInteger(sn.mo?.[i]) ? sn.mo[i] : i; });
   useTerrain(this.terrain);
   this.state = sn.st;
   this.countdown = sn.cd;

@@ -77,8 +77,8 @@ test.describe('Joy-Con 2 via UDP-broen', () => {
     });
     await page.evaluate(() => window.__setBridge());
     await advance(page, 0.1);
-    await expect(page.locator('#pad-status-2')).toContainText('Joy-Con tilkoblet');
-    await expect(page.locator('#pad-status-3')).toContainText('Joy-Con tilkoblet');
+    await expect(page.locator('#lobby .slot[data-key="l2"] .dev')).toHaveText('Joy-Con');
+    await expect(page.locator('#lobby .slot[data-key="l3"] .dev')).toHaveText('Joy-Con');
     await startRace(page);
     expect((await state(page)).trucks).toHaveLength(5); // tastaturet er spiller 5
     await page.evaluate(() => { window.__jc.b[3] = 1; });

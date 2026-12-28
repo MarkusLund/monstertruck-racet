@@ -1,6 +1,5 @@
 // HUD-en i én spillerrute: plassering, kort (mynter og runde), meldinger, driftmåler og fartsmåler.
 // Elementene hentes én gang, og DOM-en røres bare når noe faktisk er endret, så HUD-en koster nesten ingenting per bilde.
-import { LAPS } from './game.js';
 import { driftTier, DRIFT_TIERS } from './truck.js';
 import { fmtTime } from './stats.js';
 
@@ -135,7 +134,7 @@ export class PlayerHud {
     this.setPlace(game.place(t), racing);
     this.of.set(game.trucks.length > 1 ? `/${game.trucks.length}` : '');
     this.score.set(String(t.score));
-    this.lap.set(`Runde ${game.lap(t)}/${LAPS}`);
+    this.lap.set(`Runde ${game.lap(t)}/${game.laps}`);
     const lapTime = racing ? stats.lapTime(this.ti, game.time) : null;
     this.lapTime.set(lapTime === null ? '' : fmtTime(lapTime));
     const best = stats.trucks[this.ti]?.best ?? null;

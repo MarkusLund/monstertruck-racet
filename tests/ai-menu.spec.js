@@ -2,13 +2,14 @@ import { test, expect } from '@playwright/test';
 import { open, state, advance } from './helpers.js';
 
 // Menyvalg for AI-motstandere: antall og vanskelighetsgrad, og at de blir til trucks i løpet.
+const chosen = (page, row) => page.locator(`[data-row="${row}"] .on`);
 const net = (page) => state(page).then((s) => s.net);
 
 test.describe('AI-meny', () => {
   test('standardvalget er én AI-motstander på nivå Middels', async ({ page }) => {
     await open(page, { query: 'ai=1' });
-    await expect(page.locator('#ai-count')).toHaveText('AI-motstandere: 1');
-    await expect(page.locator('#ai-level')).toHaveText('Vanskelighet: Middels');
+    await expect(chosen(page, 'ai')).toHaveText('1');
+    await expect(chosen(page, 'lvl')).toHaveText('Middels');
   });
 
   test('tastene N og V endrer antall AI og nivå', async ({ page }) => {
@@ -17,15 +18,15 @@ test.describe('AI-meny', () => {
     await page.keyboard.press('KeyN');
     await advance(page, 0.05);
     expect((await net(page)).ai).toBe(1);
-    await expect(page.locator('#ai-count')).toHaveText('AI-motstandere: 1');
+    await expect(chosen(page, 'ai')).toHaveText('1');
     await page.keyboard.press('KeyV');
     await advance(page, 0.05);
     expect((await net(page)).lvl).toBe(2);
-    await expect(page.locator('#ai-level')).toHaveText('Vanskelighet: Vanskelig');
+    await expect(chosen(page, 'lvl')).toHaveText('Vanskelig');
     await page.keyboard.press('KeyV');
     await advance(page, 0.05);
     expect((await net(page)).lvl).toBe(0);
-    await expect(page.locator('#ai-level')).toHaveText('Vanskelighet: Lett');
+    await expect(chosen(page, 'lvl')).toHaveText('Lett');
   });
 
   test('antallet går rundt fra 4 til 0', async ({ page }) => {
@@ -39,7 +40,7 @@ test.describe('AI-meny', () => {
   test('løp med én lokal spiller og N AI gir 1+N trucks', async ({ page }) => {
     for (const n of [1, 2, 3]) {
       await open(page, { query: `ai=${n}` });
-      await page.keyboard.press('KeyP');
+      if (n === 1) await page.keyboard.press('KeyP'); // huskes til neste innlasting
       await page.keyboard.press('Enter');
       await advance(page, 0.05);
       const s = await state(page);

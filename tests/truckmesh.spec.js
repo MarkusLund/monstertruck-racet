@@ -33,45 +33,50 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe('Truckmodellen', () => {
-  test('få tegnekall og rimelig antall trekanter per truck', async ({ page }) => {
-    const r = await page.evaluate(() => {
-      const out = [];
-      for (const m of window.__game.renderer.trucks) {
-        let calls = 0, tris = 0;
-        m.root.traverse((o) => {
-          if (!o.isMesh || !o.visible || !o.parent.visible) return;
-          const g = o.geometry, n = ((g.index ?? g.attributes.position).count / 3) * (o.isInstancedMesh ? o.count : 1);
-          calls += o.castShadow ? 2 : 1; // skyggekartet tegnes i tillegg
-          tris += n;
-        });
-        out.push({ calls, tris });
-      }
-      return out;
-    });
-    expect(r).toHaveLength(5);
-    for (const { calls, tris } of r) {
-      expect(calls).toBeLessThan(12);
-      expect(tris).toBeLessThan(14000);
+  // Bygger truck 0 som hver av de ti modellene og måler den.
+  const measure = (page) => page.evaluate(() => {
+    const { game, renderer } = window.__game, out = [];
+    for (let model = 0; model < 10; model++) {
+      game.trucks[0].model = model;
+      for (let k = 0; k < 4; k++) window.__game.advance(1 / 60); // flammer og boble er synlige i de to første bildene
+      const m = renderer.trucks[0], g = m.chassis.children[0].geometry;
+      let calls = 0, tris = 0;
+      m.root.traverse((o) => {
+        if (!o.isMesh || !o.visible || !o.parent.visible) return;
+        const q = o.geometry;
+        calls += o.castShadow ? 2 : 1; // skyggekartet tegnes i tillegg
+        tris += ((q.index ?? q.attributes.position).count / 3) * (o.isInstancedMesh ? o.count : 1);
+      });
+      g.computeBoundingBox();
+      const b = g.boundingBox;
+      out.push({
+        model: m.model, calls, tris, verts: g.attributes.position.count,
+        length: b.max.x - b.min.x, width: b.max.z - b.min.z, top: b.max.y + 2, // karosseriet er bygget rundt y = 2
+        wheels: m.wheels.map((w) => [w.userData.base.x, w.userData.base.z]),
+        finite: [...g.attributes.position.array, ...g.attributes.normal.array, ...g.attributes.uv.array].every(Number.isFinite),
+      });
+    }
+    return out;
+  });
+
+  test('få tegnekall og rimelig antall trekanter for alle modellene', async ({ page }) => {
+    expect(await page.evaluate(() => window.__game.renderer.trucks.length)).toBe(5);
+    for (const { model, calls, tris } of await measure(page)) {
+      expect(calls, `modell ${model}`).toBeLessThan(12);
+      expect(tris, `modell ${model}`).toBeLessThan(14000);
     }
   });
 
-  test('fem ulike karosserier med samme mål og hjulplassering', async ({ page }) => {
-    const r = await page.evaluate(() => window.__game.renderer.trucks.map((m) => {
-      const g = m.chassis.children[0].geometry;
-      g.computeBoundingBox();
-      const b = g.boundingBox;
-      return {
-        verts: g.attributes.position.count, length: b.max.x - b.min.x, width: b.max.z - b.min.z,
-        wheels: m.wheels.map((w) => [w.userData.base.x, w.userData.base.z]),
-        finite: [...g.attributes.position.array, ...g.attributes.normal.array, ...g.attributes.uv.array].every(Number.isFinite),
-      };
-    }));
-    expect(new Set(r.map((q) => q.verts)).size).toBe(5);
+  test('ti ulike karosserier med samme mål og hjulplassering', async ({ page }) => {
+    const r = await measure(page);
+    expect(r.map((q) => q.model)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(new Set(r.map((q) => q.verts)).size).toBe(10);
     for (const q of r) {
       expect(q.finite).toBe(true);
-      expect(q.length).toBeGreaterThan(5.5);
-      expect(q.length).toBeLessThan(7);
-      expect(q.width).toBeLessThan(4);
+      expect(q.length, `modell ${q.model}`).toBeGreaterThan(5.5);
+      expect(q.length, `modell ${q.model}`).toBeLessThan(7);
+      expect(q.width, `modell ${q.model}`).toBeLessThan(4);
+      expect(q.top, `modell ${q.model}`).toBeLessThan(4.9);
       expect(q.wheels).toEqual(r[0].wheels);
     }
   });

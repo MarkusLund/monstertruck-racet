@@ -563,7 +563,8 @@ function placeFeatures(track, rand) {
   track.jumps.sort((a, b) => a.s0 - b.s0);
 }
 
-function pickStyle(rand) {
+// Karakteren er det første buildTrack trekker, så den kan finnes for et frø uten å bygge banen.
+export function pickStyle(rand) {
   let u = rand();
   for (const [name, { weight }] of Object.entries(STYLES)) { if (u < weight) return name; u -= weight; }
   return 'rundbane';

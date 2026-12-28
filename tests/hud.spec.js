@@ -197,13 +197,12 @@ test.describe('HUD', () => {
     await expect(page.locator('#intro')).toBeHidden();
   });
 
-  test('startskjermen forklarer drift, hopp-drift, triks, vrak og rakettstart, og får plass i vinduet', async ({ page }) => {
+  test('hjelpesiden forklarer drift, hopp-drift, triks, vrak og rakettstart, og oppsettet får plass i vinduet', async ({ page }) => {
     await open(page);
-    for (const w of ['Drift', 'Hopp-drift', 'Triks', 'Knus vrak', 'Rakettstart']) await expect(page.locator('#menu .moves')).toContainText(w);
+    for (const w of ['Drift', 'Hopp-drift', 'Triks', 'Knus vrak', 'Rakettstart']) await expect(page.locator('#help .moves')).toContainText(w);
     for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
       await page.setViewportSize(size);
-      await expect(page.locator('#menu .start')).toBeInViewport({ ratio: 1 });
-      await expect(page.locator('#menu h1')).toBeInViewport({ ratio: 1 });
+      for (const el of ['#start', '#menu > .top h1', '[data-row="lvl"]', '#lobby .slot:last-child']) await expect(page.locator(el)).toBeInViewport({ ratio: 1 });
     }
   });
 

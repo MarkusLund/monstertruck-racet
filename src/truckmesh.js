@@ -1,6 +1,7 @@
 // Truckmodellen og alt som følger den: karosseri, hjul, fjæring, flammer, skjoldboble og fly. render.js lager én aktør per
-// spillerfarge (createTruckActor) og lar animateTruck stille den etter spilltilstanden hver frame. Geometrien og lakken
-// bygges i truckgeo.js. Alt er visning: fjæring, krenging og triks regnes ut fra tilstanden og påvirker aldri simuleringen.
+// plass (createTruckActor: farge fra plassen, form fra modellen) og lar animateTruck stille den etter spilltilstanden hver
+// frame. Geometrien bygges i truckgeo.js og lakken i truckpaint.js. Alt er visning: fjæring, krenging og triks regnes ut fra
+// tilstanden og påvirker aldri simuleringen.
 import * as THREE from 'three';
 import { heightAt, SPACING } from './track.js';
 import { groundHeight, terrainBiome } from './terrain.js';
@@ -9,6 +10,7 @@ import {
   bodyGeometry, wheelGeometry, axleGeometry, shockGeometry, linkGeometry, planeGeometry, propGeometry, liveryTexture,
   WHEEL_X, WHEEL_Y, WHEEL_Z,
 } from './truckgeo.js';
+import { modelOr } from './trucks.js';
 
 export const PLAYER_COLORS = [
   { body: 0xe8412c, dark: 0xa82513, accent: 0xffc21a },
@@ -18,7 +20,7 @@ export const PLAYER_COLORS = [
   { body: 0xa35ae0, dark: 0x6a2fa8, accent: 0x2be0e8 },
 ];
 
-const PIVOT = 2; // høyden trucken roterer om i triks (og karosseriet om i fjæringen)
+export const PIVOT = 2; // høyden trucken roterer om i triks (og karosseriet om i fjæringen)
 const WHEELS = [[1, 1], [1, -1], [-1, 1], [-1, -1]]; // foran/bak, høyre/venstre
 const STEP = 1 / 120; // lengste steg i fjærmodellen
 const HEAVE_W = 12, HEAVE_D = 0.4; // fjæringens egenfrekvens (rad/s) og demping
@@ -61,7 +63,7 @@ function studioTexture() {
 }
 
 // Ett materiale per truck for alt som er av metall, gummi, glass og lakk. Ruhet, metall og glød ligger per hjørne («fin»).
-function truckMaterial(map, envMap) {
+export function truckMaterial(map, envMap) {
   const mat = new THREE.MeshStandardMaterial({ map, envMap, vertexColors: true });
   const brake = { value: 1 };
   mat.userData.brake = brake;
@@ -150,7 +152,7 @@ function bubbleMesh() {
 
 const shared = {}; // speilbilde og skyggeflekk er like for alle truckene
 
-function sharedAssets() {
+export function sharedAssets() {
   shared.env ??= studioTexture();
   shared.shadow ??= canvasTexture(64, 64, (g, w) => {
     const r = g.createRadialGradient(w / 2, w / 2, 2, w / 2, w / 2, w / 2);
@@ -172,25 +174,19 @@ function instanced(parent, geo, mat, count, radius, shadow) {
   return m;
 }
 
-export function createTruckActor(scene, c, i) {
-  const { env, shadow: blob, link } = sharedAssets();
-  const mat = truckMaterial(liveryTexture(i, c), env);
-  // root: posisjon og retning → tilt: følger bakken → spin: triks → karosseri (fjærende), hjul og aksler.
-  const root = new THREE.Group(), tilt = new THREE.Group(), spin = new THREE.Group(), chassis = new THREE.Group();
-  tilt.rotation.order = spin.rotation.order = chassis.rotation.order = 'ZYX';
-  root.add(tilt);
-  tilt.add(spin);
+// Karosseri, hjul, aksler, dempere og stag i spin. Brukes av aktørene i spillet og av portrettene i menyen.
+export function buildRig(spin, c, model, mat) {
+  const chassis = new THREE.Group();
+  chassis.rotation.order = 'ZYX';
   spin.add(chassis);
-  const body = new THREE.Mesh(bodyGeometry(i, c).translate(0, -PIVOT, 0), mat);
+  const body = new THREE.Mesh(bodyGeometry(model, c).translate(0, -PIVOT, 0), mat);
   body.castShadow = true;
   body.receiveShadow = true;
   chassis.add(body);
-  const flames = flameMesh();
-  chassis.add(flames);
-  const wheelMesh = instanced(spin, wheelGeometry(i, c), mat, 4, 10, true);
+  const wheelMesh = instanced(spin, wheelGeometry(model, c), mat, 4, 10, true);
   const axles = instanced(spin, axleGeometry(c), mat, 2, 4, false);
   const shocks = instanced(spin, shockGeometry(c), mat, 4, 4, false);
-  const links = instanced(spin, link, mat, 6, 4, false);
+  const links = instanced(spin, sharedAssets().link, mat, 6, 4, false);
   // Hjulene er plassholdere (posisjon, rotasjon, synlighet) som skrives til wheelMesh.
   const wheels = WHEELS.map(([f, side]) => {
     const w = new THREE.Object3D();
@@ -198,11 +194,46 @@ export function createTruckActor(scene, c, i) {
     w.userData.base = new THREE.Vector3(f * WHEEL_X, WHEEL_Y - PIVOT, side * WHEEL_Z);
     return w;
   });
+  return { spin, chassis, body, wheels, wheelMesh, axles, shocks, links, off: new Float32Array(4) };
+}
+
+// Frigjør geometri og instansbuffere under root. Speilbilde, skyggeflekk og stag deles av alle truckene og skal bli værende.
+export function disposeRig(root) {
+  root.traverse((o) => {
+    if (o.geometry && o.geometry !== shared.link) o.geometry.dispose();
+    if (o.isInstancedMesh) o.dispose();
+  });
+}
+
+export function disposeTruckActor(m) {
+  m.root.removeFromParent();
+  disposeRig(m.root);
+  m.mat.map.dispose();
+  for (const mat of [m.mat, m.shade, m.flames.material, m.bubble.material, m.shadow.material]) mat.dispose();
+}
+
+// i = plassen (farge og startnummer), model = hvilken av de ti truckene (se trucks.js).
+export function createTruckActor(scene, c, i, model = i) {
+  model = modelOr(model, i);
+  const { env, shadow: blob } = sharedAssets();
+  const mat = truckMaterial(liveryTexture(model, c, i + 1), env);
+  // root: posisjon og retning → tilt: følger bakken → spin: triks → karosseri (fjærende), hjul og aksler.
+  const root = new THREE.Group(), tilt = new THREE.Group(), spin = new THREE.Group();
+  tilt.rotation.order = spin.rotation.order = 'ZYX';
+  root.add(tilt);
+  tilt.add(spin);
+  const rig = buildRig(spin, c, model, mat);
+  // Eget skyggemateriale: det felles i three.js husker lakkbildet til forrige truck og ville lastet det opp igjen etter et modellbytte.
+  const shade = new THREE.MeshDepthMaterial();
+  for (const mesh of [rig.body, rig.wheelMesh]) mesh.customDepthMaterial = shade;
+  const flames = flameMesh();
+  rig.chassis.add(flames);
   const bubble = bubbleMesh();
   root.add(bubble);
   const plane = new THREE.Group();
   const hull = new THREE.Mesh(planeGeometry(c), mat), prop = new THREE.Mesh(propGeometry(c), mat);
   hull.castShadow = true;
+  hull.customDepthMaterial = shade;
   prop.position.x = 4.15;
   plane.add(hull, prop);
   plane.visible = false;
@@ -216,9 +247,9 @@ export function createTruckActor(scene, c, i) {
   root.add(shadow);
   scene.add(root);
   return {
-    root, tilt, spin, chassis, wheels, wheelMesh, axles, shocks, links, flames, bubble, plane, prop, shadow, mat,
+    model, root, tilt, ...rig, flames, bubble, plane, prop, shadow, mat, shade,
     lostFor: 0, warm: 2, // de første bildene tegnes flammer og boble usynlig, så shaderne er kompilert før de trengs
-    contact: new Float32Array(4), off: new Float32Array(4), pitch: 0, roll: 0,
+    contact: new Float32Array(4), pitch: 0, roll: 0,
     s: { heave: 0, vHeave: 0, lean: 0, vLean: 0, sway: 0, vSway: 0, squash: 0, vSquash: 0 }, // fjærtilstanden
     lastY: 0, vY: 0, lastVf: 0, acc: 0, lat: 0, lastTheta: 0, wasAir: false, flipX: 0, flipZ: 0, drop: 0, rise: 0, fresh: true,
   };
@@ -392,6 +423,11 @@ function updateRunningGear(m, t, lost, plane) {
     between(m.links, 4 + a, 1.5);
   }
   m.axles.instanceMatrix.needsUpdate = m.shocks.instanceMatrix.needsUpdate = m.links.instanceMatrix.needsUpdate = true;
+}
+
+// Truck i ro med hjulene på bakken (portrettene).
+export function standStill(rig, steerIn) {
+  updateRunningGear(rig, { steerIn, wheelSpin: 0.2 }, -1, false);
 }
 
 function updateShadow(m, t, plane, rootY) {

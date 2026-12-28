@@ -15,17 +15,21 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe('Startskjerm', () => {
-  test('viser kontrollene (gass og sving) på norsk', async ({ page }) => {
+  test('viser spillerne, banevalget og innstillingene, og styringen på hjelpesiden', async ({ page }) => {
     await open(page);
     const menu = page.locator('#menu');
     await expect(menu).toBeVisible();
-    for (const w of ['MONSTERTRUCK', 'Spiller 1', 'Spiller 2', 'Gass', 'Rygg', 'Hopp', 'Sving', 'DualSense', 'Tastatur', 'R2', 'for å starte']) {
-      await expect(menu).toContainText(w);
-    }
-    const p1 = page.locator('#menu .ctl.p1');
-    const p2 = page.locator('#menu .ctl.p2');
-    for (const k of ['S', 'A', '1', '3']) await expect(p1.locator('kbd', { hasText: new RegExp(`^${k}$`) })).toHaveCount(1);
-    for (const k of ['⌥', '⌘', '←', '→']) await expect(p2.locator('kbd', { hasText: k })).toHaveCount(1);
+    for (const w of ['MONSTERTRUCK', 'Spiller 1', 'Spiller 2', 'Miljø', 'Bane', 'Runder', 'Boter', 'Vanskelighet', 'START']) await expect(menu).toContainText(w);
+    const help = page.locator('#help');
+    await expect(help).toBeHidden();
+    await page.keyboard.press('h');
+    await advance(page, 0.05);
+    await expect(help).toBeVisible();
+    for (const w of ['Gass', 'Rygg', 'Hopp', 'Sving', 'Kontroller', 'Joy-Con', 'Tastatur', 'R2', '⌥', '⌘']) await expect(help).toContainText(w);
+    // Enter lukker hjelpen i stedet for å starte løpet.
+    await page.keyboard.press('Enter');
+    await advance(page, 0.05);
+    await expect(help).toBeHidden();
     expect((await state(page)).state).toBe('menu');
   });
 
@@ -33,8 +37,7 @@ test.describe('Startskjerm', () => {
     await open(page);
     await page.evaluate(() => { window.__pads.connect(0); window.__pads.connect(1); });
     await advance(page, 0.05);
-    await expect(page.locator('#pad-status-0')).toContainText('DualSense tilkoblet');
-    await expect(page.locator('#pad-status-1')).toContainText('DualSense tilkoblet');
+    for (const k of ['l0', 'l1']) await expect(page.locator(`#lobby .slot[data-key="${k}"] .dev`)).toContainText('DualSense');
   });
 
   for (const key of ['Enter', 'Space']) {

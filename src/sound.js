@@ -335,7 +335,7 @@ export class Sound {
     else if (st === 'racing') {
       this.music.play('race', game.seed, { biome: terrainBiome() });
       const watched = listeners.length ? listeners : game.trucks.map((_, i) => i);
-      this.music.setFinal(watched.some((i) => game.trucks[i] && game.lap(game.trucks[i]) >= LAPS));
+      this.music.setFinal(game.laps > 1 && watched.some((i) => game.trucks[i] && game.lap(game.trucks[i]) >= game.laps));
     } else if (st === 'finished') this.music.play('finish', game.seed, { win: !listeners.length || listeners.includes(game.winner) });
   }
 
@@ -361,7 +361,7 @@ export class Sound {
     else if (e.type === 'startboost') { this.boosted(e.truck); this.startBoost(w); }
     else if (e.type === 'boost') { this.boosted(e.truck); this.boost(w, e.tier || 1); }
     else if (e.type === 'rescue') this.rescue(e.why, w);
-    else if (e.type === 'lap') { if (w.own) this.lap(e.lap); }
+    else if (e.type === 'lap') { if (w.own) this.lap(e.last ?? e.lap === LAPS - 1); }
     // 'finish' får fanfaren fra musikken når løpet går over i 'finished'.
   }
 
@@ -599,10 +599,10 @@ export class Sound {
   }
 
   // Ny runde: et klokkespill. Inn på siste runde: en kort fanfare (musikken trappes opp samtidig).
-  lap(done) {
+  lap(last) {
     this.vary(0);
     const d = this.dest(HERE, 0.3);
-    if (done === LAPS - 1) {
+    if (last) {
       [0, 4, 7, 12].forEach((n, i) => this.tone(880 * 2 ** (n / 12), i === 3 ? 0.6 : 0.14, { type: 'triangle', vol: 0.08, at: i * 0.11, dest: d }));
     } else {
       this.tone(1319, 0.2, { type: 'triangle', vol: 0.08, dest: d });

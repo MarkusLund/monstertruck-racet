@@ -12,7 +12,8 @@ import { ChaseCam } from './chasecam.js';
 import { AdaptiveQuality } from './quality.js';
 import { Countdown3D } from './countdown.js';
 import { Fx } from './fx.js';
-import { PLAYER_COLORS, createTruckActor, animateTruck } from './truckmesh.js';
+import { PLAYER_COLORS, createTruckActor, disposeTruckActor, animateTruck } from './truckmesh.js';
+import { modelOr } from './trucks.js';
 
 export { PLAYER_COLORS };
 
@@ -142,10 +143,14 @@ export class Renderer {
     this.world.add(this.wrecks.group);
   }
 
-  // Trucker og effekter lages en gang og gjenbrukes mellom løp.
-  buildActors() {
-    if (this.trucks.length) return;
-    this.trucks = PLAYER_COLORS.map((c, i) => createTruckActor(this.scene, c, i));
+  // Truckene lages en gang og gjenbrukes mellom løp. Bare den som har byttet modell bygges på nytt.
+  buildActors(game) {
+    PLAYER_COLORS.forEach((c, i) => {
+      const old = this.trucks[i], t = game.trucks[i], model = t ? modelOr(t.model, i) : old?.model ?? i;
+      if (old?.model === model) return;
+      this.trucks[i] = createTruckActor(this.scene, c, i, model);
+      if (old) disposeTruckActor(old); // etter at den nye er laget, så de deler kompilerte shadere
+    });
   }
 
   resize(cssW, cssH) {
@@ -207,7 +212,7 @@ export class Renderer {
 
   // views: hvilke trucker som får en egen skjerm (standard: alle). En fjernspiller viser bare sin egen.
   draw(game, dt, time, views = game.trucks.map((_, i) => i)) {
-    this.buildActors();
+    this.buildActors(game);
     this.setDetail(views.length);
     this.buildWorld(game.track, game.seed);
     const { renderer, scene } = this;

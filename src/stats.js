@@ -110,7 +110,7 @@ export class RaceStats {
       case 'lap': {
         const { lap, record } = this.finishLap(s, time);
         const sub = lap === null ? '' : `${fmtTime(lap)}${record ? ' · din beste runde' : ''}`;
-        const last = e.lap === LAPS - 1;
+        const last = e.last ?? e.lap === LAPS - 1;
         return { truck: e.truck, kind: 'banner', text: last ? 'SISTE RUNDE!' : `RUNDE ${e.lap + 1}`, sub, tone: last ? 'last' : 'lap' };
       }
       case 'finish':

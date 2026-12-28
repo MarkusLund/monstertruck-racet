@@ -20,6 +20,11 @@ export const KEYBOARD_SEAT = 4;
 const BTN_CROSS = 0; // X
 const BTN_R2 = 7;
 const BTN_L2 = 6;
+const BTN_CIRCLE = 1;
+const BTN_TRIANGLE = 3;
+const BTN_L1 = 4;
+const BTN_R1 = 5;
+const BTN_SHARE = 8;
 const BTN_SQUARE = 2;
 const BTN_OPTIONS = 9;
 const BTN_DPAD_UP = 12;
@@ -27,6 +32,7 @@ const BTN_DPAD_DOWN = 13;
 const BTN_DPAD_LEFT = 14;
 const BTN_DPAD_RIGHT = 15;
 const STICK_DEADZONE = 0.12;
+const STICK_ON = 0.6, STICK_OFF = 0.35; // stikken som piltast i menyen: teller én gang per utslag
 export const PAD_SLOTS = 4;
 const BRIDGE_PAD_INDEX = 100; // Gamepad-indeks for Joy-Con via UDP-broen (src/joycon.js)
 const NO_KEYS = { accel: [], back: [], jump: [], left: [], right: [] }; // spiller 3 og 4 har bare kontroller
@@ -62,6 +68,7 @@ export class Input {
     this.prevPadButtons = new Map(); // gamepad index -> boolean[]
     this.padEdges = new Map(); // gamepad index -> Set(button) newly pressed this poll
     this.pads = Array(PAD_SLOTS).fill(null);
+    this.sticks = new Map(); // gamepad index -> { x, y, dx, dy } for stikken i menyen (dx/dy: nytt utslag i denne poll)
     this.rumbles = []; // per spiller: { strong, weak, until, sent, on } i performance.now()-tid
     this.keyboardSeat = false; // true: tastaturet er spiller 5, og spiller 1–2 styres bare med kontroller
     this.bridge = null; // JoyconBridge (UDP-bro) når switch2mac ikke kan lage virtuelle gamepader
@@ -127,9 +134,16 @@ export class Input {
       now.forEach((v, i) => v && !prev[i] && edges.add(i));
       this.padEdges.set(p.index, edges);
       this.prevPadButtons.set(p.index, now);
+      const s = this.sticks.get(p.index) || { x: 0, y: 0, dx: 0, dy: 0 };
+      for (const [axis, d, v] of [['x', 'dx', p.axes[0] || 0], ['y', 'dy', p.axes[1] || 0]]) {
+        const at = Math.abs(v) > STICK_ON ? Math.sign(v) : Math.abs(v) < STICK_OFF ? 0 : s[axis];
+        s[d] = at !== s[axis] ? at : 0;
+        s[axis] = at;
+      }
+      this.sticks.set(p.index, s);
     }
     for (const idx of [...this.prevPadButtons.keys()]) {
-      if (!present.has(idx)) this.prevPadButtons.delete(idx);
+      if (!present.has(idx)) { this.prevPadButtons.delete(idx); this.sticks.delete(idx); }
     }
     this.pads = this.padSlots.map((i) => (i === null ? null : byIndex.get(i) || null));
     this.refreshRumble();
@@ -212,18 +226,37 @@ export class Input {
     return false;
   }
 
-  // Menyvalg for AI: d-pad opp/ned (antall) og venstre/høyre (vanskelighet), på tvers av alle kontrollere.
+  // Flytting i menyen: piltaster, d-pad og venstre stikke på alle kontrollerne. dy er positiv nedover, dx mot høyre.
   menuNav() {
-    let dx = 0, dy = 0;
-    for (const edges of this.padEdges.values()) {
-      dy += (edges.has(BTN_DPAD_UP) ? 1 : 0) - (edges.has(BTN_DPAD_DOWN) ? 1 : 0);
-      dx += (edges.has(BTN_DPAD_RIGHT) ? 1 : 0) - (edges.has(BTN_DPAD_LEFT) ? 1 : 0);
+    const key = (c) => (this.pressed.has(c) ? 1 : 0);
+    let dx = key('ArrowRight') - key('ArrowLeft'), dy = key('ArrowDown') - key('ArrowUp');
+    for (const [idx, edges] of this.padEdges) {
+      const stick = this.sticks.get(idx);
+      dx += (edges.has(BTN_DPAD_RIGHT) ? 1 : 0) - (edges.has(BTN_DPAD_LEFT) ? 1 : 0) + (stick?.dx || 0);
+      dy += (edges.has(BTN_DPAD_DOWN) ? 1 : 0) - (edges.has(BTN_DPAD_UP) ? 1 : 0) + (stick?.dy || 0);
     }
-    return { dx, dy };
+    return { dx: Math.sign(dx), dy: Math.sign(dy) };
+  }
+
+  // Knappene spiller k trykket på kontrolleren sin i menyen. Kontrollere uten standard mapping har andre
+  // knappenumre (A er 1 der), så de har bare hoppknappen.
+  menuPad(k) {
+    const pad = this.pads[k], edges = pad && this.padEdges.get(pad.index);
+    if (!edges) return {};
+    const has = (b) => !isRawPad(pad) && edges.has(b);
+    return {
+      truck: (edges.has(BTN_SQUARE) || has(BTN_R1) ? 1 : 0) - (has(BTN_L1) ? 1 : 0),
+      leave: has(BTN_CIRCLE), deal: has(BTN_TRIANGLE), help: has(BTN_SHARE),
+    };
   }
 
   backPressed() {
     return this.pressed.has('Escape');
+  }
+
+  // Tilbake fra resultatskjermen eller hjelpen. Under løpet er det bare Esc som teller, så ingen avbryter ved et uhell.
+  menuBack() {
+    return this.backPressed() || this.pads.some((_, k) => this.menuPad(k).leave);
   }
 
   padInfo(i) {

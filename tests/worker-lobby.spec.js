@@ -107,4 +107,50 @@ test.describe('Cloudflare-lobby (GameRoom)', () => {
     expect(room2.slotAi()).toBe(1);
     stop(room); stop(room2);
   });
+
+  test('oppsettet er felles for rommet, og løpet kjøres på valgt bane med valgt rundetall', () => {
+    const room = newRoom();
+    const a = connect(room, 1), b = connect(room, 2);
+    expect(a.last('lobby').fresh).toBe(true);
+    b.say({ t: 'set', set: { biome: 'fjord', seed: 7, laps: 5 } });
+    expect(a.last('lobby')).toMatchObject({ set: { biome: 'fjord', seed: 7, laps: 5 }, fresh: false });
+    b.say({ t: 'set', set: { biome: '<script>', laps: 1000 } });
+    expect(a.last('lobby').set).toMatchObject({ biome: 'fjord', seed: 7, laps: 5 });
+    a.say({ t: 'go' });
+    expect(room.game.seed).toBe(7);
+    expect(room.game.laps).toBe(5);
+    expect(room.game.snapshot()).toMatchObject({ lp: 5, mo: [0, 1, 2] });
+    stop(room);
+  });
+
+  test('to spillere kan ikke få samme truck, og botene tar de som er igjen', () => {
+    const room = newRoom();
+    const a = connect(room, 1), b = connect(room, 2);
+    a.say({ t: 'truck', m: 2 });
+    b.say({ t: 'truck', m: 2 }); // opptatt: får en annen
+    const { trucks } = b.last('lobby');
+    expect(trucks[0]).toBe(2);
+    expect(new Set(trucks).size).toBe(3);
+    b.say({ t: 'truck', d: 1 }); // hopper over 2
+    expect(b.last('lobby').trucks[1]).toBe(3);
+    b.say({ t: 'truck', d: 7 });
+    b.say({ t: 'truck', m: 'x' });
+    expect(b.last('lobby').trucks[1]).toBe(3);
+    a.say({ t: 'go' });
+    expect(room.game.trucks.map((t) => t.model).slice(0, 2)).toEqual([2, 3]);
+    stop(room);
+  });
+
+  test('etter målgang kan spillerne gå tilbake til oppsettet, men ingen kan avbryte et løp', () => {
+    const room = newRoom();
+    const a = connect(room, 1);
+    a.say({ t: 'ready' });
+    a.say({ t: 'menu' });
+    expect(room.game.state).toBe('countdown');
+    room.game.state = 'finished';
+    a.say({ t: 'menu' });
+    expect(room.game.state).toBe('menu');
+    expect(a.last('lobby')).toMatchObject({ you: 0, state: 'menu' });
+    stop(room);
+  });
 });

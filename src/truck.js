@@ -101,6 +101,7 @@ const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 export class Truck {
   constructor(id) {
     this.id = id;
+    this.model = id; // hvilken truck fra src/trucks.js som tegnes (bare utseende)
     this.score = 0;
     this.finished = false;
   }

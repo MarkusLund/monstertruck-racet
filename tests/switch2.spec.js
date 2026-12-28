@@ -14,8 +14,8 @@ test.describe('Switch 2-kontrollere og opptil fire lokale spillere', () => {
       window.__pads.connect(3, { id });
     }, SWITCH_ID);
     await advance(page, 0.1);
-    await expect(page.locator('#pad-status-2')).toContainText('Switch 2 tilkoblet');
-    await expect(page.locator('#pad-status-3')).toContainText('Switch 2 tilkoblet');
+    await expect(page.locator('#lobby .slot[data-key="l2"] .dev')).toContainText('Switch 2');
+    await expect(page.locator('#lobby .slot[data-key="l3"] .dev')).toContainText('Switch 2');
     await startRace(page);
     const s = await state(page);
     expect(s.trucks).toHaveLength(5); // tastaturet er spiller 5
@@ -34,7 +34,7 @@ test.describe('Switch 2-kontrollere og opptil fire lokale spillere', () => {
       window.__pads.connect(0, { id, mapping: '', axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.2857] });
     }, SWITCH_ID);
     await advance(page, 0.1);
-    await expect(page.locator('#pad-status-0')).toContainText('Switch 2 tilkoblet');
+    await expect(page.locator('#lobby .slot[data-key="l0"] .dev')).toContainText('Switch 2');
     await padSet(page, 0, 1, 1); // A
     await advance(page, 0.1);
     await padSet(page, 0, 1, 0);

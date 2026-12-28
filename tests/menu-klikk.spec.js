@@ -5,11 +5,20 @@ import { open, advance, state } from './helpers.js';
 test.describe('Meny med mus', () => {
   test('klikk endrer AI-antall og nivå', async ({ page }) => {
     await open(page, { query: 'ai=0' });
-    await page.click('#ai-count');
+    await page.click('[data-do="ai"][data-i="1"]');
+    await page.click('[data-do="lvl"][data-i="2"]');
     await advance(page, 0.05);
-    await expect(page.locator('#ai-count')).toHaveText('AI-motstandere: 1');
-    await page.click('#ai-level');
-    await advance(page, 0.05);
+    await expect(page.locator('[data-row="ai"] .on')).toHaveText('1');
     expect((await state(page)).net.lvl).toBe(2);
+  });
+
+  test('etter et klikk starter Enter løpet i stedet for å trykke på knappen igjen', async ({ page }) => {
+    await open(page);
+    await page.locator('#lobby .addbot').first().click();
+    await page.keyboard.press('Enter');
+    await advance(page, 0.05);
+    const s = await state(page);
+    expect(s.state).toBe('countdown');
+    expect(s.trucks).toHaveLength(3);
   });
 });

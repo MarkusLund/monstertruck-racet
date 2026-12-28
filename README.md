@@ -29,6 +29,7 @@ Du kan også bygge en statisk versjon med `npm run build` (legges i `dist/`) og 
 | Rygg   | L2                             | 2                    | ↓                    |
 | Hopp   | □                              | A                    | høyre ⌘              |
 | Start  | ✕ / Options                    | Enter / Mellomrom    | Enter / Mellomrom    |
+| Bytt truck (i menyen) | □ eller L1 / R1 | 1 / 3                | høyre ⌥ / høyre ⌘    |
 
 - Koble DualSense-kontrollerne til Macen via Bluetooth. Nettlesere viser ikke kontrollere før du har trykket en knapp på dem mens spillet er åpent. Den første kontrolleren blir spiller 1, den andre spiller 2.
 ### Nintendo Switch 2-kontrollere på Mac
@@ -41,9 +42,9 @@ Macen ser ikke Switch 2-kontrollere som spillkontrollere av seg selv. Du trenger
 2. Gi appen Bluetooth-tilgang når macOS spør. Det er den eneste tillatelsen den trenger.
 3. **Hold Sync-knappen** på kontrolleren (ved USB-C-porten) til spillerlysene begynner å sveipe. Kontrolleren kobles til appen og ikke via Bluetooth-innstillingene i macOS.
 4. Gjenta for hver kontroller (opptil 4). Etter første paring holder det å trykke en knapp for å koble til igjen.
-5. Åpne spillet og **trykk en knapp** på hver kontroller. Nettlesere viser ikke kontrollere før de er rørt. Startskjermen viser «✓ Switch 2 tilkoblet» per spiller. Den første kontrolleren blir spiller 1, den neste spiller 2, og så videre.
+5. Åpne spillet og **trykk en knapp** på hver kontroller. Nettlesere viser ikke kontrollere før de er rørt. Oppsettskjermen viser «Switch 2» på spilleren. Den første kontrolleren blir spiller 1, den neste spiller 2, og så videre.
 
-Styring på Switch 2: **ZR** gass, **ZL** rygg/brems, **Y** hopp (knappen til venstre), **venstre stikke** eller d-pad for sving, **A** eller **+** for å starte, og d-pad opp/ned og venstre/høyre i menyen for AI-valg.
+Styring på Switch 2: **ZR** gass, **ZL** rygg/brems, **Y** hopp (knappen til venstre), **venstre stikke** eller d-pad for sving, **A** eller **+** for å starte, og d-pad eller stikken for å velge i menyen.
 
 **Én Joy-Con 2 per spiller (UDP-bro).** switch2mac trenger Apples HID-entitlement for å lage virtuelle gamepader, og uten det ser ikke nettleseren kontrollerne. Da leser dev-serveren (`npm start`, kun localhost) switch2macs UDP-strøm på 127.0.0.1:24800–24803 og sender den videre til spillet (`server/joycon.js`, `src/joycon.js`). Hver Joy-Con holdes sidelengs og blir én spiller, som i Mario Kart: stikken styrer, knappen til høyre gasser, SL eller knappen nedenfor bremser/rygger, SR eller knappene oppe og til venstre hopper, +/− bekrefter. `?jcflip=1` snur oppsettet. Vibrasjon (treff, støt, landing, power-ups, mål) sendes tilbake til kontrolleren, og virker også på DualSense. Broen finnes ikke i Cloudflare-utgaven.
 
@@ -55,7 +56,7 @@ Merk: Mappingen for Switch 2 er laget etter standard Gamepad-mapping, med en res
 
 ## Spillet
 
-- Tre runder på en **tilfeldig generert bane** (ny for hvert løp). Først i mål vinner. Banene har seks karakterer (fart, teknisk, åttetall med bro, motocross, fjellpass og rundbane) og åtte landskap: fjord, ørken, snø, strand, vulkan, høstskog, måne (lav tyngdekraft) og neonby. Noen har snarveier i jord, gjørme eller is.
+- Én, tre eller fem runder. Velg miljø og bane blant forslagene i oppsettet, eller la banen være en **overraskelse** (ny for hvert løp). Først i mål vinner. Hver spiller velger sin egen truck, og to kan ikke ha samme. Banene har seks karakterer (fart, teknisk, åttetall med bro, motocross, fjellpass og rundbane) og åtte landskap: fjord, ørken, snø, strand, vulkan, høstskog, måne (lav tyngdekraft) og neonby. Noen har snarveier i jord, gjørme eller is.
 - **Delt skjerm** med kamera skrått ovenfra og bak trucken. Skygger, teksturer og lys.
 - **Drift:** hold full sving med gass til måleren lyser gul, oransje eller blå, og slipp for turbo. **Hopp-drift** (hopp i svingen og hold den når du lander) lader mye raskere.
 - **Triks:** trykk hopp igjen i lufta. Rett fram gir salto, sving gir rulle. Land rent for turbo.

@@ -6,7 +6,7 @@ test('fire kontrollere gir fem spillere der tastaturet er spiller 5', async ({ p
   await open(page);
   for (let i = 0; i < 4; i++) await page.evaluate((i) => window.__pads.connect(i, { id: 'Joy-Con (L)' }), i);
   await advance(page, 0.1);
-  await expect(page.locator('#ctl-kb')).toBeVisible();
+  await expect(page.locator('#lobby .slot[data-key="l4"] .dev')).toContainText('Tastatur');
   await startRace(page);
   const s0 = await state(page);
   expect(s0.trucks.length).toBe(5);
@@ -56,5 +56,4 @@ test('uten fire kontrollere er tastaturet fortsatt spiller 1 og 2', async ({ pag
   await startRace(page);
   expect((await state(page)).trucks.length).toBe(2);
   await expect(page.locator('#hud')).toBeVisible(); // to ruter: toppfeltet blir stående
-  await expect(page.locator('#ctl-kb')).toBeHidden();
 });

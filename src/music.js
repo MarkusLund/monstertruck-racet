@@ -369,7 +369,7 @@ export class Music {
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     src.connect(dest);
-    src.start(t, this.rand() * (this.noise.duration - dur - 0.1), dur + 0.05);
+    src.start(t, this.rand() * Math.max(0, this.noise.duration - dur - 0.1), dur + 0.05);
     return src;
   }
 

@@ -23,54 +23,58 @@
 
       <div id="intro" class="hidden"><b id="intro-name"></b><span id="intro-hint"></span></div>
 
-      <div id="menu" class="overlay">
-        <div class="panel">
+      <div id="menu" class="setup hidden">
+        <header class="top">
           <h1>MONSTERTRUCK<span>-RACET</span></h1>
-          <p class="tagline">Kjør tre runder, og først i mål vinner. Opptil 5 spillere.</p>
-          <div class="controls">
-            <div class="ctl p1" id="ctl-p1">
-              <h2>Spiller 1</h2>
-              <div class="pad-status" id="pad-status-0"></div>
-              <table>
-                <tr><th></th><th>DualSense</th><th>Tastatur</th></tr>
-                <tr><td>Gass</td><td><kbd>R2</kbd></td><td><kbd>S</kbd></td></tr>
-                <tr><td>Rygg / brems</td><td><kbd>L2</kbd></td><td><kbd>2</kbd></td></tr>
-                <tr><td>Hopp</td><td><kbd>□</kbd></td><td><kbd>A</kbd></td></tr>
-                <tr><td>Sving</td><td><kbd>Venstre stikke</kbd></td><td><kbd>1</kbd> <kbd>3</kbd></td></tr>
-              </table>
-            </div>
-            <div class="ctl p2" id="ctl-p2">
-              <h2>Spiller 2</h2>
-              <div class="pad-status" id="pad-status-1"></div>
-              <table>
-                <tr><th></th><th>DualSense</th><th>Tastatur</th></tr>
-                <tr><td>Gass</td><td><kbd>R2</kbd></td><td><kbd>Høyre ⌥</kbd></td></tr>
-                <tr><td>Rygg / brems</td><td><kbd>L2</kbd></td><td><kbd>↓</kbd></td></tr>
-                <tr><td>Hopp</td><td><kbd>□</kbd></td><td><kbd>Høyre ⌘</kbd></td></tr>
-                <tr><td>Sving</td><td><kbd>Venstre stikke</kbd></td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
-              </table>
-            </div>
-            <div class="ctl p5 hidden" id="ctl-kb">
-              <h2>Tastaturet (spiller 5)</h2>
-              <table>
-                <tr><td>Gass</td><td><kbd>S</kbd> <kbd>↑</kbd></td></tr>
-                <tr><td>Rygg / brems</td><td><kbd>↓</kbd></td></tr>
-                <tr><td>Hopp</td><td><kbd>Mellomrom</kbd> <kbd>A</kbd></td></tr>
-                <tr><td>Sving</td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
-              </table>
-            </div>
+          <div class="tools">
+            <button data-do="help">Slik spiller du <kbd>H</kbd></button>
+            <button data-do="music" id="music"></button>
           </div>
-          <div class="extrapads">
-            <div class="pad-status" id="pad-status-2"></div>
-            <div class="pad-status" id="pad-status-3"></div>
+        </header>
+
+        <section class="who">
+          <h2>Hvem kjører?</h2>
+          <div id="lobby">
+            <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
           </div>
+          <div id="out"></div>
+        </section>
+
+        <section class="race">
+          <div class="row" data-row="biome"><h2>Miljø</h2><div class="opts biomes"></div></div>
+          <div class="row" data-row="track">
+            <h2>Bane</h2><button class="deal" data-do="deal">Nye forslag <kbd>R</kbd> <kbd>△</kbd></button>
+            <div class="opts tracks"></div>
+          </div>
+          <div class="row line" data-row="laps"><h2>Runder</h2><div class="opts seg"></div></div>
+          <div class="row line" data-row="ai"><h2>Boter</h2><div class="opts seg"></div></div>
+          <div class="row line" data-row="lvl"><h2>Vanskelighet</h2><div class="opts seg"></div></div>
+        </section>
+
+        <footer class="bottom">
+          <div id="join"></div>
+          <button id="go" class="hidden" data-do="go">Start nå <kbd>S</kbd></button>
+          <button id="start" data-do="start"></button>
+        </footer>
+
+        <div id="help" class="hidden">
+          <header class="top">
+            <h1>Slik spiller du</h1>
+            <div class="tools"><button data-do="help">Tilbake <kbd>Esc</kbd></button></div>
+          </header>
+          <p class="lead">Først i mål vinner. <b>?</b>-boksene gir power-ups, og tett bak en annen truck får du slipstream.</p>
+          <table class="keys">
+            <thead><tr><th></th><th>Kontroller</th><th>Joy-Con på siden</th><th>Tastatur, spiller 1</th><th>Tastatur, spiller 2</th><th>Tastatur, spiller 5</th></tr></thead>
+            <tbody>
+              <tr><th>Gass</th><td><kbd>R2</kbd></td><td>Knappen til høyre</td><td><kbd>S</kbd></td><td><kbd>Høyre ⌥</kbd></td><td><kbd>S</kbd> <kbd>↑</kbd></td></tr>
+              <tr><th>Rygg og brems</th><td><kbd>L2</kbd></td><td><kbd>SL</kbd></td><td><kbd>2</kbd></td><td><kbd>↓</kbd></td><td><kbd>↓</kbd></td></tr>
+              <tr><th>Hopp</th><td><kbd>□</kbd></td><td><kbd>SR</kbd></td><td><kbd>A</kbd></td><td><kbd>Høyre ⌘</kbd></td><td><kbd>Mellomrom</kbd></td></tr>
+              <tr><th>Bytt truck i menyen</th><td><kbd>□</kbd> <kbd>L1</kbd> <kbd>R1</kbd></td><td><kbd>SR</kbd></td><td><kbd>1</kbd> <kbd>3</kbd></td><td><kbd>Høyre ⌥</kbd> <kbd>Høyre ⌘</kbd></td><td><kbd>1</kbd> <kbd>3</kbd></td></tr>
+              <tr><th>Sving</th><td>Venstre stikke</td><td>Stikken</td><td><kbd>1</kbd> <kbd>3</kbd></td><td><kbd>←</kbd> <kbd>→</kbd></td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
+            </tbody>
+          </table>
+          <p class="note">I menyen velger du med piltastene, stikken eller d-pad: opp og ned bytter rad, venstre og høyre endrer. Spiller 5 er tastaturet når fire kontrollere er koblet til. <kbd>○</kbd> tar deg ut av løpet eller med igjen, <kbd>P</kbd> gjør det samme for spilleren på piltastene, og <kbd>K</kbd> glemmer frakoblede Joy-Con.</p>
           <div class="moves"></div>
-          <div class="lobby" id="lobby"></div>
-          <p class="aiopts"><b id="ai-count"></b> <kbd>N</kbd> / <kbd>↑</kbd><kbd>↓</kbd> &nbsp;·&nbsp; <b id="ai-level"></b> <kbd>V</kbd> / <kbd>←</kbd><kbd>→</kbd></p>
-          <p class="start blink">Trykk <kbd>Enter</kbd> / <kbd>Mellomrom</kbd> eller <kbd>✕</kbd> / <kbd>Options</kbd> for å starte</p>
-          <p class="tips">Klikk på en spiller for å ta den ut eller med, og på en ledig plass for en bot. Kontroller 3 og 4 blir med automatisk, og med fire kontrollere blir tastaturet spiller 5.<br />
-            <b>?</b>-boksene gir power-ups, og tett bak en annen truck får du slipstream.<br />
-            <kbd>P</kbd> spiller 2 (eller 5) ut/inn · <kbd>M</kbd> musikk av/på · <kbd>K</kbd> glem frakoblede kontrollere</p>
         </div>
       </div>
 
@@ -79,11 +83,6 @@
           <h1>MONSTERTRUCK<span>-RACET</span></h1>
           <p class="tagline" id="client-status">Kobler til …</p>
           <p class="client-you" id="client-you"></p>
-          <p class="aiopts" id="client-ai"></p>
-          <p class="roomlink hidden" id="client-room">Send lenken til andre: <b id="client-roomlink"></b></p>
-          <ul class="players hidden" id="client-players"></ul>
-          <p class="tips hidden" id="client-help"><kbd>Enter</kbd>: klar · <kbd>S</kbd>: start nå · <kbd>N</kbd>/<kbd>V</kbd>: AI og vanskelighet. Løpet starter når alle er klare.</p>
-          <p class="tips">Når verten starter løpet, styrer du med <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (<kbd>S</kbd> gass, <kbd>A</kbd> hopp) eller piltastene (<kbd>Høyre ⌥</kbd> gass, <kbd>Høyre ⌘</kbd> hopp) eller en kontroller. <kbd>M</kbd> slår musikken av og på.</p>
           <div class="moves"></div>
         </div>
       </div>
@@ -98,7 +97,7 @@
             <tbody id="result-scores"></tbody>
           </table>
           <p class="start blink" id="again">Trykk <kbd>Enter</kbd> eller <kbd>✕</kbd> for å kjøre igjen</p>
-          <p class="tips"><kbd>Esc</kbd> for å gå tilbake til startskjermen</p>
+          <p class="tips" id="back"><kbd>Esc</kbd> eller <kbd>○</kbd> for å bytte bane, truck eller motstandere</p>
         </div>
       </div>
 

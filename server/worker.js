@@ -3,6 +3,7 @@ import { Game, DT, MAX_PLAYERS } from '../src/game.js';
 import { createAI, LEVELS } from '../src/ai.js';
 import { useTerrain } from '../src/terrain.js';
 import { EventLog } from '../src/evlog.js';
+import { newSetup, mergeSetup, raceSeed, assignTrucks, nextTruck, isTruck } from '../src/setup.js';
 
 // Spillserver på Cloudflare: ett Durable Object per rom (?room=...) kjører hele simuleringen (60 Hz) og
 // sender 30 øyeblikksbilder i sekundet til alle spillere. Alle er vanlige klienter (se src/net.js og
@@ -23,8 +24,7 @@ export class GameRoom extends DurableObject {
     // Nøkkel per truck i pågående løp. Nøkkelen er nettleserens faste id (?pid=, lagret i localStorage), så en spiller
     // som laster siden på nytt eller kobler til igjen fra samme nettleser får tilbake styringen over sin truck.
     this.slots = [];
-    this.ai = 1; // ønsket antall AI-motstandere (0–3) og nivå, felles for rommet
-    this.lvl = 1;
+    this.resetSetup();
     this.ais = []; // AI-objekt per truck i pågående løp (null for spillere)
     this.emptyTimer = null;
     this.nextId = 1;
@@ -34,6 +34,15 @@ export class GameRoom extends DurableObject {
     this.timer = null;
     this.last = 0;
     this.acc = 0;
+  }
+
+  // Oppsettet er felles for rommet: bane og runder (se src/setup.js), antall AI-motstandere (0–4) og nivået deres.
+  // fresh: ingen har rørt det ennå, så den første spilleren kan legge inn valgene sine fra sist.
+  resetSetup() {
+    this.setup = newSetup(Math.floor(Math.random() * 2 ** 31));
+    this.ai = 1;
+    this.lvl = 1;
+    this.fresh = true;
   }
 
   fetch(request) {
@@ -57,7 +66,7 @@ export class GameRoom extends DurableObject {
       o.key = `#${oid}`;
       if (this.game.state !== 'menu') this.send(o.ws, { t: 'lobby', you: -1, n: this.game.trucks.length, state: this.game.state, ai: this.slotAi(), lvl: this.lvl });
     }
-    this.peers.set(id, { ws, input: IDLE, key, ready: false });
+    this.peers.set(id, { ws, input: IDLE, key, ready: false, truck: null });
     clearTimeout(this.emptyTimer);
     this.emptyTimer = null;
     this.send(ws, { t: 'hello', id, host: true });
@@ -83,7 +92,7 @@ export class GameRoom extends DurableObject {
     }
     // Tomt rom: sett løpet på pause, og nullstill først hvis ingen kommer tilbake.
     this.stopLoop();
-    this.emptyTimer = setTimeout(() => { this.emptyTimer = null; this.slots = []; this.game.toMenu(); }, EMPTY_GRACE);
+    this.emptyTimer = setTimeout(() => { this.emptyTimer = null; this.slots = []; this.resetSetup(); this.game.toMenu(); }, EMPTY_GRACE);
   }
 
   message(id, data) {
@@ -100,8 +109,15 @@ export class GameRoom extends DurableObject {
       if (this.game.state === 'menu' && Number.isFinite(m.n) && Number.isFinite(m.lvl)) {
         this.ai = ((Math.round(m.n) % MAX_PLAYERS) + MAX_PLAYERS) % MAX_PLAYERS;
         this.lvl = ((Math.round(m.lvl) % LEVELS.length) + LEVELS.length) % LEVELS.length;
+        this.fresh = false;
         this.sendLobby();
       }
+    } else if (m.t === 'set') {
+      if (this.game.state === 'menu' && !p.watch) { this.setup = mergeSetup(this.setup, m.set); this.fresh = false; this.sendLobby(); }
+    } else if (m.t === 'truck') {
+      if (this.game.state === 'menu') { this.chooseTruck(p, m); this.sendLobby(); }
+    } else if (m.t === 'menu') {
+      if (this.game.state === 'finished' && !p.watch) this.toLobby(); // bare etter målgang, så ingen kan avbryte et løp for de andre
     } else if (m.t === 'ready') {
       // Lobbyen: hver spiller markerer seg klar (veksler). Løpet starter når alle spillere er klare.
       if (this.game.state === 'menu' && !p.watch) { p.ready = !p.ready; this.sendLobby(); this.startIfReady(); }
@@ -119,6 +135,27 @@ export class GameRoom extends DurableObject {
 
   // AI-motstandere fyller opp ledige plasser etter spillerne.
   botCount() { return Math.min(this.ai, MAX_PLAYERS - this.players().length); }
+
+  // Truckene i lobbyen, i plassrekkefølge: spillerne og så botene. Ingen kjører samme truck.
+  trucks() { return assignTrucks([...this.playerPeers().map((p) => p.truck), ...Array(this.botCount()).fill(null)]); }
+
+  // m: ønsket fra forrige gang, d: bla til neste (1) eller forrige (-1) ledige truck.
+  chooseTruck(p, { m, d }) {
+    const i = this.playerPeers().indexOf(p);
+    if (isTruck(m)) p.truck = m;
+    else if (i >= 0 && (d === 1 || d === -1)) {
+      const now = this.trucks();
+      p.truck = nextTruck(now[i], d, now.slice(0, this.playerPeers().length).filter((_, k) => k !== i));
+    }
+  }
+
+  toLobby() {
+    this.slots = [];
+    this.ais = [];
+    this.log.clear();
+    this.game.toMenu();
+    this.sendLobby();
+  }
 
   startIfReady() {
     const ps = this.playerPeers();
@@ -145,16 +182,18 @@ export class GameRoom extends DurableObject {
 
   sendLobby() {
     const keys = this.players();
+    const trucks = this.trucks();
     const rdy = this.playerPeers().map((p) => (p.ready ? 1 : 0)); // klar-status per spiller, i samme rekkefølge som `you`
-    for (const p of this.peers.values()) this.send(p.ws, { t: 'lobby', you: keys.indexOf(p.key), n: keys.length + this.botCount(), state: this.game.state, ai: this.botCount(), lvl: this.lvl, rdy });
+    for (const p of this.peers.values()) this.send(p.ws, { t: 'lobby', you: keys.indexOf(p.key), n: keys.length + this.botCount(), state: this.game.state, ai: this.botCount(), lvl: this.lvl, rdy, set: this.setup, trucks, fresh: this.fresh });
   }
 
   startRace() {
     const players = this.players();
     if (!players.length) return; // bare tilskuere i rommet
+    const models = this.trucks();
     for (const p of this.peers.values()) p.ready = false;
     this.slots = [...players, ...Array(this.botCount()).fill(AI_KEY)];
-    this.game.start(this.slots.length);
+    this.game.start(this.slots.length, raceSeed(this.setup, this.game.rand), { laps: this.setup.laps, models });
     this.ais = this.slots.map((key, i) => (key === AI_KEY ? createAI(this.game.seed, i, this.lvl) : null));
     this.log.clear();
     this.acc = 0;
@@ -166,6 +205,7 @@ export class GameRoom extends DurableObject {
   // ?restart i adressen: kast hele spilltilstanden og send alle tilbake til lobbyen.
   restart() {
     this.game = new Game();
+    this.resetSetup();
     this.slots = [];
     this.ais = [];
     this.log.clear();
