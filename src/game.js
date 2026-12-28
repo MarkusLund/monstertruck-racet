@@ -488,6 +488,12 @@ Game.prototype.snapshot = function snapshot() {
   };
 };
 
+// Verdier fra nettet beholder typen feltet har lokalt: der spillet venter et tall, kommer det aldri inn tekst (som kunne havnet i HTML-en).
+function sameType(now, v) {
+  if (typeof now === 'number') return Number.isFinite(v) ? v : 0;
+  return typeof now === 'boolean' ? !!v : String(v ?? '');
+}
+
 Game.prototype.applySnapshot = function applySnapshot(sn) {
   if (sn.seed !== this.seed || sn.n !== this.trucks.length) {
     this.setPlayers(sn.n);
@@ -502,7 +508,7 @@ Game.prototype.applySnapshot = function applySnapshot(sn) {
   this.coinLap = sn.cl;
   sn.tr.forEach((vals, i) => {
     const t = this.trucks[i];
-    TRUCK_FIELDS.forEach((f, k) => { t[f] = vals[k]; });
+    TRUCK_FIELDS.forEach((f, k) => { t[f] = sameType(t[f], vals[k]); });
   });
   this.coins.forEach((c, i) => { c.taken = sn.co[i] === '1'; });
   this.wrecks.forEach((w, i) => { w.crushed = sn.wk?.[i] === '1'; });

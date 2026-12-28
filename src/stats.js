@@ -82,7 +82,7 @@ export class RaceStats {
         s.kinds.push(e.kind || 1);
         return pop(trickName(s.kinds), TRICK_POINTS * s.kinds.length, 'trick');
       case 'trickland': {
-        const n = e.count || s.kinds.length || 1;
+        const n = Number.isInteger(e.count) && e.count > 0 ? e.count : s.kinds.length || 1; // hendelsen kan komme fra nettet
         const points = (TRICK_POINTS * n * (n + 1)) / 2;
         s.kinds = [];
         s.tricks += n;

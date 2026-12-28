@@ -168,3 +168,36 @@ test('en truck helt inntil kameraet skjules bare i den ruta der den ville dekket
   expect(r.seen[2]).toEqual([0, true, true]);
   expect(r.after).toEqual([true, true]);
 });
+
+test('tekst fra en fremmed vert blir aldri til HTML på resultatskjermen', async ({ page }) => {
+  await open(page);
+  await startRace(page);
+  const r = await page.evaluate(async () => {
+    const { TRUCK_FIELDS } = await import('/src/game.js');
+    const G = window.__game, { game, stats } = G, evil = '<img src=x onerror="window.__xss=1">';
+    const sn = JSON.parse(JSON.stringify(game.snapshot()));
+    sn.tr[0] = TRUCK_FIELDS.map(() => evil);
+    sn.tr[0][TRUCK_FIELDS.indexOf('msg')] = 'Hei';
+    game.applySnapshot(sn);
+    const t = game.trucks[0], types = [typeof t.score, typeof t.x, typeof t.finished, t.msg];
+    stats.sync(game.seed, game.trucks.length, game.time);
+    stats.event({ type: 'trickland', truck: 0, count: evil }, 1);
+    const tricks = stats.trucks[0].tricks;
+    // Selv om noe skulle slippe gjennom, vises det bare som tekst.
+    t.place(game.track, 10);
+    t.score = evil;
+    stats.trucks[0].tricks = evil;
+    game.winner = 0;
+    game.finishTime = 9;
+    game.state = 'finished';
+    game.stateTime = 5;
+    G.advance(0); // bare tegning
+    await new Promise((ok) => setTimeout(ok, 200));
+    return { types, tricks, imgs: document.querySelectorAll('#result-scores img').length, text: document.querySelector('#res-score-0').textContent, xss: window.__xss };
+  });
+  expect(r.types).toEqual(['number', 'number', 'boolean', 'Hei']);
+  expect(r.tricks).toBe(1);
+  expect(r.imgs).toBe(0);
+  expect(r.text).toContain('<img');
+  expect(r.xss).toBeUndefined();
+});

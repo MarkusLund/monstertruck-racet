@@ -476,8 +476,8 @@ function renderResults(spec) {
   $('result-scores').innerHTML = game.order().map((t, i) => {
     const s = stats.trucks[t.id] || { tricks: 0, wrecks: 0, style: 0, best: null };
     const fast = s.best !== null && s.best === fastest && game.trucks.length > 1;
-    return `<tr class="c${t.id}${i ? '' : ' first'}" style="--n:${i}"><td>${i + 1}.</td><td class="who">${truckName(t.id)}</td><td id="res-score-${t.id}">${t.score}</td>
-      <td id="res-tricks-${t.id}">${s.tricks}</td><td id="res-wrecks-${t.id}">${s.wrecks}</td><td class="style">${s.style}</td>
+    return `<tr class="c${t.id}${i ? '' : ' first'}" style="--n:${i}"><td>${i + 1}.</td><td class="who">${truckName(t.id)}</td><td id="res-score-${t.id}">${esc(t.score)}</td>
+      <td id="res-tricks-${t.id}">${esc(s.tricks)}</td><td id="res-wrecks-${t.id}">${esc(s.wrecks)}</td><td class="style">${esc(s.style)}</td>
       <td class="${fast ? 'fast' : ''}">${s.best === null ? '–' : fmtTime(s.best)}${fast ? '<small>raskest</small>' : ''}</td></tr>`;
   }).join('');
   $('again').innerHTML = spec ? 'Venter på neste løp …' : 'Trykk <kbd>Enter</kbd> eller <kbd>✕</kbd> for å kjøre igjen';
