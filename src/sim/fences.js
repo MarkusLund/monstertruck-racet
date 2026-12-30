@@ -7,6 +7,7 @@
 // Alt beregnes fra banen og terrenget, så verten og klientene får de samme gjerdene.
 import { WALL_LAT, WALL_MARGIN, SPACING } from './track.js';
 import { groundHeight, roadHeight } from './terrain.js';
+import * as M from './math.js';
 
 function mulberry(seed) {
   let a = seed;
@@ -52,7 +53,7 @@ export function placeFences(track, seed) {
       flat[i] = near > -3 && near < 6 && out > -6 && out < 14 ? 1 : 0; // flatt jorde eller slak beitebakke
       if (i % 2 || inZone(p.s)) continue;
       for (let j = 0; j < count;) {
-        const dx = pts[j].x - p.x, dz = pts[j].z - p.z, d = Math.hypot(dx, dz), dj = Math.abs(i - j);
+        const dx = pts[j].x - p.x, dz = pts[j].z - p.z, d = M.hypot(dx, dz), dj = Math.abs(i - j);
         if (d < NEIGHBOUR && Math.min(dj, count - dj) >= far && (dx * p.nx + dz * p.nz) * sg > 0 && !inZone(pts[j].s)) { close[i] = close[(i + 1) % count] = 1; break; }
         j += Math.max(2, Math.floor((d - NEIGHBOUR) / SPACING)); // punktene fram til dit er for langt unna
       }

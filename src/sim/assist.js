@@ -1,6 +1,7 @@
 // Kjørehjelp i kampanjen: gassen går av seg selv, og en rolig AI hjelper til med å styre. Bremsen og hoppet er spillerens.
 import { createAI } from './ai.js';
 import { halfWidthAt } from './track.js';
+import * as M from './math.js';
 
 const SHARE = [0, 0.35, 0.65]; // så mye av styringen AI-en har på Av, Litt og Mye når spilleren slipper eller er på vei ut
 const LISTEN = 0.7; // så mye av den andelen spilleren får tilbake ved fullt utslag midt på veien, så bilen hører etter
@@ -20,7 +21,7 @@ export function createAssist(seed, truckId, help) {
       const t = game.trucks[truckId];
       if (!share || game.state !== 'racing' || t.plane > 0) return player; // rakettstarten og flyturen er spillerens
       const own = ai.input(game, truckId);
-      const forward = t.vx * Math.cos(t.theta) + t.vz * Math.sin(t.theta);
+      const forward = t.vx * M.cos(t.theta) + t.vz * M.sin(t.theta);
       if (own.brake > 0 && forward < CRAWL) return own;
       const n = t.nearest;
       const lat = Math.abs(t.lat + (t.vx * n.nx + t.vz * n.nz) * AHEAD) / halfWidthAt(game.track, t.s);

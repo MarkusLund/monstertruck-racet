@@ -2,6 +2,7 @@ import { nearest, posAt, wrapS, heightAt, deckAt, halfWidthAt, WALL_MARGIN } fro
 import { groundHeight, groundSlope, terrainLevels, terrainGravity } from './terrain.js';
 import { fenceAt, fenceLat, FENCE_BAND } from './fences.js';
 import { surfaceAt, SURFACE, DIRT } from './surfaces.js';
+import * as M from './math.js';
 
 // Arkade-fysikk: bare gass og sving. Trucken har en fartsvektor og en nese som ikke alltid peker samme vei: svinger man
 // hardt i fart slipper sidegrepet opp, nesa peker inn i svingen og farten henger etter (slippvinkel). Slipper man
@@ -96,7 +97,7 @@ export const driftTier = (charge) => DRIFT_TIERS.filter((x) => charge >= x).leng
 export const turnRate = (v) => (TURN_SLOW - (TURN_SLOW - TURN_FAST) * Math.min(1, v / MAX_SPEED)) * Math.min(1, v / 6);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const angleDiff = (a, b) => M.atan2(M.sin(a - b), M.cos(a - b));
 
 export class Truck {
   constructor(id) {
@@ -179,7 +180,7 @@ export class Truck {
     this.locate(track, false);
   }
 
-  get speed() { return Math.hypot(this.vx, this.vz); }
+  get speed() { return M.hypot(this.vx, this.vz); }
 
   locate(track, accumulate = true) {
     const n = nearest(track, this.x, this.z, this.hint);
@@ -207,13 +208,13 @@ export class Truck {
   // Dytt framover (m/s), aldri over turbofarten.
   push(dv) {
     const k = Math.min(dv, Math.max(0, MAX_SPEED * (1 + TURBO_TOP) - this.speed));
-    this.vx += Math.cos(this.theta) * k;
-    this.vz += Math.sin(this.theta) * k;
+    this.vx += M.cos(this.theta) * k;
+    this.vz += M.sin(this.theta) * k;
   }
 
   // Dreier fartsvektoren a radianer (farten beholdes).
   rotate(a) {
-    const c = Math.cos(a), s = Math.sin(a), { vx, vz } = this;
+    const c = M.cos(a), s = M.sin(a), { vx, vz } = this;
     this.vx = vx * c - vz * s;
     this.vz = vx * s + vz * c;
   }
@@ -241,7 +242,7 @@ export class Truck {
     } else if (drifting || (this.driftGap -= dt) <= 0) {
       const tier = driftTier(this.drift);
       const { tx, tz } = this.nearest;
-      const aligned = Math.cos(this.theta) * tx + Math.sin(this.theta) * tz > BOOST_ALIGN;
+      const aligned = M.cos(this.theta) * tx + M.sin(this.theta) * tz > BOOST_ALIGN;
       if (tier && !aligned && this.driftGap > -BOOST_WAIT) {
         if (drifting) this.driftGap -= dt;
         return;
@@ -263,7 +264,7 @@ export class Truck {
     const turning = !ramp && Math.abs(this.steerIn) > 0.35 && this.speed > HOP_MIN_SPEED;
     const up = ramp ? RAMP_JUMP * Math.max(0, this.air ? this.vy : this.rampVy) : this.climb * (this.climb > 0 ? 1 : 0.5);
     // Lav tyngdekraft gir lengre svev, men spranget dempes litt så man ikke mister banen.
-    this.vy = (turning ? HOP_SPEED : JUMP_SPEED) * Math.pow(terrainGravity(), 0.4) + up;
+    this.vy = (turning ? HOP_SPEED : JUMP_SPEED) * M.pow(terrainGravity(), 0.4) + up;
     this.air = true;
     this.jumped = true;
     this.ownJump = true;
@@ -380,12 +381,12 @@ export class Truck {
     this.plane = Math.max(0, this.plane - dt);
     const halfWidth = halfWidthAt(track, this.s);
     const steer = Math.max(-1, Math.min(1, input.steer || 0));
-    const vf = this.vx * Math.cos(this.theta) + this.vz * Math.sin(this.theta);
+    const vf = this.vx * M.cos(this.theta) + this.vz * M.sin(this.theta);
     const speed = vf + (PLANE_SPEED - vf) * Math.min(1, 3 * dt);
     const aim = posAt(track, this.s + 14 + speed * 0.3, steer * halfWidth * 0.6);
-    this.theta += angleDiff(Math.atan2(aim.z - this.z, aim.x - this.x), this.theta) * Math.min(1, 4 * dt);
-    this.vx = Math.cos(this.theta) * speed;
-    this.vz = Math.sin(this.theta) * speed;
+    this.theta += angleDiff(M.atan2(aim.z - this.z, aim.x - this.x), this.theta) * Math.min(1, 4 * dt);
+    this.vx = M.cos(this.theta) * speed;
+    this.vz = M.sin(this.theta) * speed;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     this.locate(track);
@@ -416,8 +417,8 @@ export class Truck {
       this.landPower = 6;
       this.lift = heightAt(track, this.s, this.lat);
       this.floor = this.y;
-      this.vx = Math.cos(this.theta) * PLANE_LAND_SPEED;
-      this.vz = Math.sin(this.theta) * PLANE_LAND_SPEED;
+      this.vx = M.cos(this.theta) * PLANE_LAND_SPEED;
+      this.vz = M.sin(this.theta) * PLANE_LAND_SPEED;
       this.safeS = this.s;
       this.safeLat = this.lat;
       this.safeDist = this.dist;
@@ -462,7 +463,7 @@ export class Truck {
     const helpless = locked || stunned || wheelless;
     const throttle = helpless || input.brake > 0 ? 0 : Math.max(this.turbo > 0 ? 1 : 0, clamp(input.throttle, 0, 1));
     const brake = helpless ? 0 : clamp(input.brake || 0, 0, 1);
-    const wish = helpless ? 0 : clamp(input.steer + (this.slick > 0 ? Math.sin(this.slick * 14) * 0.5 : 0), -1, 1);
+    const wish = helpless ? 0 : clamp(input.steer + (this.slick > 0 ? M.sin(this.slick * 14) * 0.5 : 0), -1, 1);
 
     // Glattet styring: digitale taster føles analoge. Raskt inn, enda raskere tilbake og mot.
     const away = wish * this.steerIn >= 0 && Math.abs(wish) > Math.abs(this.steerIn);
@@ -477,7 +478,7 @@ export class Truck {
     if (this.jumpBuf > 0 && this.coyote > 0 && !helpless) this.jump();
     else if (this.air) this.updateAir(dt, press && !helpless, steer, brake);
 
-    const fx = Math.cos(this.theta), fz = Math.sin(this.theta);
+    const fx = M.cos(this.theta), fz = M.sin(this.theta);
     const sx = -fz, sz = fx;
     let vf = this.vx * fx + this.vz * fz;
     let vs = this.vx * sx + this.vz * sz;
@@ -497,7 +498,7 @@ export class Truck {
       vf -= vf * NOWHEELS_DRAG * dt;
       vf -= slope.forward * SLOPE_ACCEL * dt;
     } else if (!air) {
-      const v = vf > 0 ? Math.hypot(vf, vs) : vf; // farten langs fartsretningen, så sladd ikke gir ekstra toppfart
+      const v = vf > 0 ? M.hypot(vf, vs) : vf; // farten langs fartsretningen, så sladd ikke gir ekstra toppfart
       if (v < max) vf += Math.min(max - v, ACCEL * accMul * under.acc * throttle * dt);
       else vf -= (v - max) * (paved ? 1.2 : 3) * dt;
       vf -= vf * (throttle > 0 ? 0.12 : 0.7) * dt; // rullemotstand, mer uten gass
@@ -508,7 +509,7 @@ export class Truck {
         if (vf > 0.5) vf = Math.max(0, vf - BRAKE * brake * dt);
         else vf = Math.max(-REVERSE_MAX * (paved ? 1 : 0.6), vf - ACCEL * 0.9 * brake * dt);
       }
-      if (stunned) vf *= Math.exp(-1.9 * dt);
+      if (stunned) vf *= M.exp(-1.9 * dt);
     }
 
     // Nesa dreier; fartsvektoren (i verdenskoordinater) følger etter så raskt sidegrepet rekker.
@@ -530,11 +531,11 @@ export class Truck {
       this.theta += turn * (this.hop ? HOP_TURN : 1) * (1 + 0.4 * bank) * dt;
       if (!wheelless && !this.hitWall && vf > 3) { // langs et gjerde er det gjerdet som dreier nesa (se under)
         // Myk oppretting når man slipper styringen: først mot fartsretningen, så mot veien.
-        const off = angleDiff(Math.atan2(this.nearest.tz, this.nearest.tx), this.theta);
-        const pull = Math.atan2(vs, vf) * (ALIGN + (ALIGN_SLIDE - ALIGN) * this.slide) + (vf > 8 && Math.abs(off) < ROAD_ALIGN_MAX ? off * ROAD_ALIGN : 0);
+        const off = angleDiff(M.atan2(this.nearest.tz, this.nearest.tx), this.theta);
+        const pull = M.atan2(vs, vf) * (ALIGN + (ALIGN_SLIDE - ALIGN) * this.slide) + (vf > 8 && Math.abs(off) < ROAD_ALIGN_MAX ? off * ROAD_ALIGN : 0);
         this.theta += pull * Math.max(0, 1 - Math.abs(steer) * (this.hop ? 3 : 1)) * dt; // i en hopp-drift står trucken på skrå til man slipper helt
       }
-      const nfx = Math.cos(this.theta), nfz = Math.sin(this.theta);
+      const nfx = M.cos(this.theta), nfz = M.sin(this.theta);
       vf = this.vx * nfx + this.vz * nfz;
       vs = this.vz * nfx - this.vx * nfz;
       const hard = this.hop ? 1 : speedFrac * clamp(Math.abs(steer) * 2 - 1, 0, 1);
@@ -545,7 +546,7 @@ export class Truck {
       grip *= 1 + bank;
       if (wheelless) grip = GRIP_WHEELLESS;
       // Sidegrepet dreier fartsretningen mot nesa, og det meste av farten beholdes (mindre jo mer man kjører på tvers).
-      const left = vs * Math.exp(-grip * dt);
+      const left = vs * M.exp(-grip * dt);
       const v2 = vf * vf;
       if (v2 > 1) vf = Math.sign(vf) * Math.sqrt(v2 + SLIP_KEEP * (v2 / (v2 + vs * vs)) * (vs * vs - left * left));
       this.vx = nfx * vf - nfz * left;
@@ -581,7 +582,7 @@ export class Truck {
       if (out > 0) { this.vx -= n.nx * out * side * (inside ? 1 : -1); this.vz -= n.nz * out * side * (inside ? 1 : -1); }
       this.vx *= 1 - 1.5 * dt;
       this.vz *= 1 - 1.5 * dt;
-      if (inside && !stunned && vf > -1) this.theta += angleDiff(Math.atan2(n.tz, n.tx), this.theta) * 2.2 * dt;
+      if (inside && !stunned && vf > -1) this.theta += angleDiff(M.atan2(n.tz, n.tx), this.theta) * 2.2 * dt;
       this.lat = side * target;
       this.hitWall = true;
     }
@@ -653,7 +654,7 @@ export class Truck {
     const along = this.vx * n.tx + this.vz * n.tz;
     if (along < -3) this.wrongWay += dt; else this.wrongWay = 0;
 
-    this.roll += (-steer * speedFrac * (this.hop ? 0.2 : 0.12) + Math.sin(this.wobble * 24) * this.wobble * 0.25 - this.roll) * Math.min(1, 8 * dt);
+    this.roll += (-steer * speedFrac * (this.hop ? 0.2 : 0.12) + M.sin(this.wobble * 24) * this.wobble * 0.25 - this.roll) * Math.min(1, 8 * dt);
     this.wheelSpin += vf * dt / 1.1;
   }
 }

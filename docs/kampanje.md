@@ -58,7 +58,7 @@ Merking: **[K]** lest i koden, **[S]** simulert i node med spillets egen simuler
 | «Kjørehjelp» for de minste: gassen går av seg selv, og spillet hjelper til med å styre | I simuleringen er dagens Lett for vanskelig for en helt fersk sjåfør |
 | To på sofaen kan spille sammen, og begge får premien | Kampanjen går på vertens skjerm, som alt kan dele bildet |
 | Kampanjen kjøres alltid på enheten selv, aldri på Cloudflare | Der er det serveren som kjører løpet. Kampanjen virker dermed også uten nett i appen |
-| `SIM_VERSION` økes ikke | Banene og øyeblikksbildet er uendret, så dagens app kan fortsatt spille på nett |
+| `SIM_VERSION` økes ikke | Banene og øyeblikksbildet er uendret, så dagens app kan fortsatt spille på nett. (Økt til 2 senere, da banene ble like i alle nettlesere, se `sim/math.js`. Navn, karakter og lengde på de 32 banene er som før.) |
 
 Ingen kjøp, reklame, daglige belønninger, tilfeldige premier, nedtellinger eller varsler. Alle priser og krav vises på forhånd.
 

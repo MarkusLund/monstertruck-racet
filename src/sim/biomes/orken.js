@@ -1,4 +1,6 @@
 // Terrengparametrene for ørken: lave, myke sanddyner med noen få flatetoppede mesas (se mountain() og groundHeight() i terrain.js).
+import * as M from '../math.js';
+
 export default {
   // Fjellfeltet er dempet: brede, slake bølger (selve formen kommer fra shape).
   peaks: [[900, 1], [420, 0.5], [190, 0.22]],
@@ -13,7 +15,7 @@ export default {
     // Dyner: to lag, vridd av lav støy så de ikke blir rette. Skarpere kam enn dal.
     const wx = x + 60 * N.fbm(x * 0.004, z * 0.004, 2), wz = z + 60 * N.fbm(x * 0.004 + 9.1, z * 0.004 - 4.7, 2);
     const u = wx * 0.0058 + wz * 0.0021;
-    const dune = 1 - Math.abs(Math.sin(u * Math.PI + 0.6 * Math.sin(wz * 0.006)));
+    const dune = 1 - Math.abs(M.sin(u * Math.PI + 0.6 * M.sin(wz * 0.006)));
     const dunes = (dune * dune - 0.35) * 15 + N.fbm(x * 0.012, z * 0.012, 2) * 3.5;
     const bigDunes = N.fbm(x * 0.0016 + 40, z * 0.0016, 2) * 11;
     h += (dunes + bigDunes) * (0.6 + 0.4 * smooth(0, 1, Math.abs(N.fbm(x * 0.002 + 3, z * 0.002, 2)) * 3));

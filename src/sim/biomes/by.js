@@ -1,5 +1,7 @@
 // Terrengparametrene for neonbyen: flat byslette med kai, havnebasseng og kanal (se mountain() og groundHeight() i terrain.js).
 
+import * as M from '../math.js';
+
 export default {
   peaks: [[900, 1], [420, 0.5], [190, 0.22]],
   mountainAmp: 4,
@@ -22,9 +24,9 @@ export default {
       mem.sway = N.noise(5.21, 8.43) * 6;
     }
     const { cx, cz, hx, hz, side, canal, sway } = mem;
-    const v = (z - cz) * side - hz + 14 * Math.sin(x * 0.011 + sway);
+    const v = (z - cz) * side - hz + 14 * M.sin(x * 0.011 + sway);
     const harbour = smooth(44, 53, v) * (1 - smooth(290, 300, v));
-    const cut = (1 - smooth(10, 15, Math.abs(x - cx - canal * hx - 18 * Math.sin(z * 0.012 + sway)))) * smooth(-2 * hz - 300, -2 * hz - 280, v);
+    const cut = (1 - smooth(10, 15, Math.abs(x - cx - canal * hx - 18 * M.sin(z * 0.012 + sway)))) * smooth(-2 * hz - 300, -2 * hz - 280, v);
     const street = Math.max(1.2, sea - base + 5) + N.fbm(x * 0.004, z * 0.004, 2) * 2 + far * 3;
     return street + (sea - base - 9 - street) * Math.max(harbour, cut);
   },

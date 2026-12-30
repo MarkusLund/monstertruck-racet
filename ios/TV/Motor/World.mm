@@ -4,6 +4,7 @@
 // endres her også.
 #import "JSKit.h"
 #import "Motor.h"
+#include "SimMath.h"
 #include <algorithm>
 #include <cmath>
 
@@ -60,7 +61,7 @@ struct World {
     }
     static double waves(const std::vector<double> &w, double x, double z) {
         double h = 0;
-        for (size_t i = 0; i < w.size(); i += 4) h += w[i + 3] * std::sin(w[i] * x + w[i + 1] * z + w[i + 2]);
+        for (size_t i = 0; i < w.size(); i += 4) h += w[i + 3] * sim::sin(w[i] * x + w[i + 1] * z + w[i + 2]);
         return h;
     }
 
@@ -69,7 +70,7 @@ struct World {
         double h = m * 0.28;
         double wx = x + 60 * fbm(x * 0.004, z * 0.004, 2), wz = z + 60 * fbm(x * 0.004 + 9.1, z * 0.004 - 4.7, 2);
         double u = wx * 0.0058 + wz * 0.0021;
-        double dune = 1 - std::fabs(std::sin(u * M_PI + 0.6 * std::sin(wz * 0.006)));
+        double dune = 1 - std::fabs(sim::sin(u * M_PI + 0.6 * sim::sin(wz * 0.006)));
         double dunes = (dune * dune - 0.35) * 15 + fbm(x * 0.012, z * 0.012, 2) * 3.5;
         double big = fbm(x * 0.0016 + 40, z * 0.0016, 2) * 11;
         h += (dunes + big) * (0.6 + 0.4 * smooth(0, 1, std::fabs(fbm(x * 0.002 + 3, z * 0.002, 2)) * 3));
@@ -90,7 +91,7 @@ struct World {
     double vulkan(double x, double z, double broad, double far) const {
         double wx = x + 45 * fbm(x * 0.005 + 3.1, z * 0.005 - 8.2, 2), wz = z + 45 * fbm(x * 0.005 - 6.4, z * 0.005 + 1.9, 2);
         double slabs = fbm(x * 0.022, z * 0.022, 3);
-        double h = 4.5 + broad * 5 + slabs * 2.2 + 1.6 * std::tanh(slabs * 7);
+        double h = 4.5 + broad * 5 + slabs * 2.2 + 1.6 * sim::tanh(slabs * 7);
         double mask = smooth(0.02 - 0.12 * far, 0.34, fbm(x * 0.0021 + 11.3, z * 0.0021 + 4.4, 2));
         double ridge = ridged(wx * 0.0052, wz * 0.0052, 5), wall = ridged(x * 0.0017, z * 0.0017, 4);
         h += mask * ridge * ridge * (62 + 120 * far) + far * (18 + 60 * (wall * wall));
@@ -101,10 +102,10 @@ struct World {
         return water - base + h;
     }
     double host(double x, double z, double broad, double far) const {
-        double v = std::sin(x * 0.0083 + 1.3 * std::sin(z * 0.0061 + 0.8)) * std::cos(z * 0.0092 - 1.1 * std::sin(x * 0.0055 - 2.1));
+        double v = sim::sin(x * 0.0083 + 1.3 * sim::sin(z * 0.0061 + 0.8)) * sim::cos(z * 0.0092 - 1.1 * sim::sin(x * 0.0055 - 2.1));
         double t = std::max(0.0, std::min(1.0, (v - 0.3) / 0.22)), field = t * t * (3 - 2 * t) * (1 - far);
         double h = -4 + broad * 17 + fbm(x * 0.0075, z * 0.0075, 3) * 12 * (1 - 0.8 * field) - 3 * field;
-        h += far * (30 + 210 * std::pow(ridged(x * 0.00085 + 3.7, z * 0.00085 - 1.9, 4), 1.7) + 40 * fbm(x * 0.0031, z * 0.0031, 3));
+        h += far * (30 + 210 * sim::pow(ridged(x * 0.00085 + 3.7, z * 0.00085 - 1.9, 4), 1.7) + 40 * fbm(x * 0.0031, z * 0.0031, 3));
         double basin = fbm(x * 0.0036 - 14.2, z * 0.0036 + 8.8, 2);
         return h + (water - base - 4 - h) * smooth(0.2, 0.34, basin) * (1 - far);
     }
@@ -130,8 +131,8 @@ struct World {
                 if (t > 1.9) continue;
                 double e = (t - 1) / 0.16, q = t / 0.17;
                 double bowl = t < 1 ? -l.depth * std::min(1.0, (1 - t * t) * 1.5) : 0;
-                double edge = l.rim * (t < 1 ? std::exp(-(e * e)) : std::pow((1.9 - t) / 0.9, 2.6));
-                double peak = k < 1 ? 0.09 * std::exp(-(q * q)) : 0;
+                double edge = l.rim * (t < 1 ? sim::exp(-(e * e)) : sim::pow((1.9 - t) / 0.9, 2.6));
+                double peak = k < 1 ? 0.09 * sim::exp(-(q * q)) : 0;
                 h += (bowl + edge + peak) * r;
             }
         }
@@ -143,9 +144,9 @@ struct World {
         return m * (0.16 + 0.24 * far) + far * (15 + 175 * massif) + plain + craters(x, z);
     }
     double by(double x, double z, double far) const {
-        double v = (z - cz) * side - hz + 14 * std::sin(x * 0.011 + sway);
+        double v = (z - cz) * side - hz + 14 * sim::sin(x * 0.011 + sway);
         double harbour = smooth(44, 53, v) * (1 - smooth(290, 300, v));
-        double cut = (1 - smooth(10, 15, std::fabs(x - cx - canal * hx - 18 * std::sin(z * 0.012 + sway)))) * smooth(-2 * hz - 300, -2 * hz - 280, v);
+        double cut = (1 - smooth(10, 15, std::fabs(x - cx - canal * hx - 18 * sim::sin(z * 0.012 + sway)))) * smooth(-2 * hz - 300, -2 * hz - 280, v);
         double street = std::max(1.2, water - base + 5) + fbm(x * 0.004, z * 0.004, 2) * 2 + far * 3;
         return street + (water - base - 9 - street) * std::max(harbour, cut);
     }
@@ -153,7 +154,7 @@ struct World {
     double mountain(double x, double z) const {
         double wx = x + 90 * fbm(x * 0.0019, z * 0.0019, 2), wz = z + 90 * fbm(x * 0.0019 + 31.7, z * 0.0019 - 12.3, 2);
         double broad = waves(peaks, wx, wz) / 1.5;
-        double far = smooth(reach, reach + 1100, std::hypot(x - cx, z - cz));
+        double far = smooth(reach, reach + 1100, sim::hypot(x - cx, z - cz));
         double land = smooth(-0.55, 0.35, broad);
         double m = 0;
         int b = (int)biome;
@@ -171,13 +172,13 @@ struct World {
             case 6: m = mane(m, x, z, far); break;
             case 7: m = by(x, z, far); break;
         }
-        return base + m + crag * std::tanh(m / 9) + std::max(0.0, m - 25) * 0.5;
+        return base + m + crag * sim::tanh(m / 9) + std::max(0.0, m - 25) * 0.5;
     }
     double terrain(double x, double z, double r, double c, double d, double factor) const {
         double h = r + waves(bumps, x, z) * factor;
         if (c < 0.001) return h;
         double t = std::max(0.0, d - cliffIn), off = mountain(x, z) - r;
-        double A = off > 0 ? 8 + up * t : 4 + down * t, held = A * std::tanh(off / A);
+        double A = off > 0 ? 8 + up * t : 4 + down * t, held = A * sim::tanh(off / A);
         double free = smooth(MARGIN - 75, MARGIN - 12, d);
         return h + (held + (off - held) * free) * c;
     }

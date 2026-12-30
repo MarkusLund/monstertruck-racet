@@ -13,6 +13,7 @@ import vulkan from './biomes/vulkan.js';
 import host from './biomes/host.js';
 import mane from './biomes/mane.js';
 import by from './biomes/by.js';
+import * as M from './math.js';
 
 const BIOME_TERRAIN = { fjord, orken, sno, strand, vulkan, host, mane, by };
 
@@ -58,7 +59,7 @@ function makeNoise(r) {
   const p = new Uint8Array(512);
   for (let i = 0; i < 512; i++) p[i] = perm[i & 255];
   const gx = new Float32Array(256), gz = new Float32Array(256);
-  for (let i = 0; i < 256; i++) { const a = r() * Math.PI * 2; gx[i] = Math.cos(a); gz[i] = Math.sin(a); }
+  for (let i = 0; i < 256; i++) { const a = r() * Math.PI * 2; gx[i] = M.cos(a); gz[i] = M.sin(a); }
   const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
   const noise = (x, z) => {
     const xi = Math.floor(x), zi = Math.floor(z);
@@ -96,12 +97,12 @@ function makeNoise(r) {
 const waves = (r, list, scale = 1) => list.map(([len, amp]) => {
   const dir = r() * Math.PI * 2;
   const k = (Math.PI * 2) / len;
-  return { kx: Math.cos(dir) * k, kz: Math.sin(dir) * k, phase: r() * Math.PI * 2, amp: amp * scale };
+  return { kx: M.cos(dir) * k, kz: M.sin(dir) * k, phase: r() * Math.PI * 2, amp: amp * scale };
 });
 
 const sumWaves = (ws, x, z) => {
   let h = 0;
-  for (const w of ws) h += w.amp * Math.sin(w.kx * x + w.kz * z + w.phase);
+  for (const w of ws) h += w.amp * M.sin(w.kx * x + w.kz * z + w.phase);
   return h;
 };
 
@@ -122,7 +123,7 @@ export function setTerrain(track, seed) {
   base /= profile.length;
   const xs = track.pts.map((p) => p.x), zs = track.pts.map((p) => p.z);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
-  const reach = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2 + 120;
+  const reach = M.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2 + 120;
   const noise = makeNoise(mulberry((seed ^ 0x51ed27f3) >>> 0)); // egen strøm, så veiprofilen ikke endres
   active = { track, seed, biome, params, bumps, peaks, noise, profile, bank: roadBank(track), base, cx, cz, reach, mem: {} };
   active.grid = buildGrid(active);
@@ -143,7 +144,7 @@ function roadProfile(track, r, grade) {
   const raw = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const u = (i * SPACING) / length;
-    for (const h of harm) raw[i] += h.a * Math.sin(Math.PI * 2 * h.k * u + h.ph);
+    for (const h of harm) raw[i] += h.a * M.sin(Math.PI * 2 * h.k * u + h.ph);
   }
   // Kryssing (bro over undergang): begge veiene ligger på samme nivå ved kryssingen, så bakken under broen er entydig.
   if (track.bridge) {
@@ -171,7 +172,7 @@ function roadProfile(track, r, grade) {
     let g = 0;
     for (let i = Math.ceil((s - half) / SPACING); i * SPACING < s + half; i++) g = Math.max(g, Math.abs(raw[i + 1] - raw[i]) * k / SPACING);
     const top = Math.max(1, Math.min(h, ((STEEPEST - g) * 2 * half) / Math.PI));
-    for (let i = Math.ceil((s - half) / SPACING); i * SPACING < s + half; i++) profile[i] += (top / 2) * (1 + Math.cos((Math.PI * (i * SPACING - s)) / half));
+    for (let i = Math.ceil((s - half) / SPACING); i * SPACING < s + half; i++) profile[i] += (top / 2) * (1 + M.cos((Math.PI * (i * SPACING - s)) / half));
   }
   return profile;
 }
@@ -371,13 +372,13 @@ function mountain(x, z) {
   const { noise: N, base, params: P } = active;
   const wx = x + 90 * N.fbm(x * 0.0019, z * 0.0019, 2), wz = z + 90 * N.fbm(x * 0.0019 + 31.7, z * 0.0019 - 12.3, 2);
   const broad = sumWaves(active.peaks, wx, wz) / 1.5; // omtrent -1..1: daler og massiver
-  const far = smooth(active.reach, active.reach + 1100, Math.hypot(x - active.cx, z - active.cz));
+  const far = smooth(active.reach, active.reach + 1100, M.hypot(x - active.cx, z - active.cz));
   const land = smooth(-0.55, 0.35, broad); // ingen rygger i fjordbunnen
   const ridge = N.ridged(wx * 0.0024, wz * 0.0024, 6);
   let m = broad * P.mountainAmp + (ridge - 0.3) * (45 + 150 * far) * land + far * 75 * land;
   m += N.fbm(x * 0.017, z * 0.017, 3) * (2.5 + 4 * land); // småknauser og ur
   if (P.shape) m = P.shape(m, x, z, { noise: N, base, broad, far, land, smooth, water: active.water, mem: active.mem });
-  return base + m + P.crag * Math.tanh(m / 9) + Math.max(0, m - 25) * 0.5;
+  return base + m + P.crag * M.tanh(m / 9) + Math.max(0, m - 25) * 0.5;
 }
 
 // Terrenghøyden regnet ut fra bunnen av, med verdiene fra rutenettet: r = veihøyde, c = fjellandel, d = avstand til veien.
@@ -389,7 +390,7 @@ function terrain(x, z, r, c, d, factor) {
   const t = Math.max(0, d - CLIFF_IN);
   const off = mountain(x, z) - r;
   const A = off > 0 ? 8 + active.params.upSlope * t : 4 + active.params.downSlope * t;
-  const held = A * Math.tanh(off / A);
+  const held = A * M.tanh(off / A);
   const free = smooth(MARGIN - 75, MARGIN - 12, d);
   return h + (held + (off - held) * free) * c;
 }
@@ -483,6 +484,6 @@ export function groundSlope(x, z, theta) {
   const e = GRADIENT_EPS;
   const gx = (groundHeight(x + e, z) - groundHeight(x - e, z)) / (2 * e);
   const gz = (groundHeight(x, z + e) - groundHeight(x, z - e)) / (2 * e);
-  const fx = Math.cos(theta), fz = Math.sin(theta);
+  const fx = M.cos(theta), fz = M.sin(theta);
   return { forward: gx * fx + gz * fz, side: gx * -fz + gz * fx };
 }

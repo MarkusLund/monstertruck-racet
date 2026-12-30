@@ -1,5 +1,7 @@
 // Terrengparametrene for månen: bølgende støvslette full av kratre, med runde fjell i horisonten (se mountain() og groundHeight() i terrain.js).
 
+import * as M from '../math.js';
+
 // Heltallshash (0..1) for krater nr. n i rute (i, j) på nivå k. salt: tall fra banens støy, så hver bane får sine egne kratre.
 function hash(i, j, k, salt) {
   let h = (Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1440662683)) + salt | 0;
@@ -29,8 +31,8 @@ function craters(x, z, salt) {
         if (t > 1.9) continue;
         // Skål med flat bunn, skarp kant og et teppe av utkastet masse utenfor. De største har en topp i midten.
         const bowl = t < 1 ? -depth * Math.min(1, (1 - t * t) * 1.5) : 0;
-        const edge = rim * (t < 1 ? Math.exp(-(((t - 1) / 0.16) ** 2)) : ((1.9 - t) / 0.9) ** 2.6);
-        const peak = k < 1 ? 0.09 * Math.exp(-((t / 0.17) ** 2)) : 0;
+        const edge = rim * (t < 1 ? M.exp(-(((t - 1) / 0.16) ** 2)) : M.pow((1.9 - t) / 0.9, 2.6));
+        const peak = k < 1 ? 0.09 * M.exp(-((t / 0.17) ** 2)) : 0;
         h += (bowl + edge + peak) * r;
       }
     }

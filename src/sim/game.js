@@ -6,6 +6,7 @@ import { placeSurfaces } from './surfaces.js';
 import { placeWrecks, WRECK_HALF_LENGTH, WRECK_HALF_WIDTH, WRECK_HEIGHT } from './wrecks.js';
 import { Truck, TURBO_TIME, SHIELD_TIME, PLANE_TIME, SPIN_TIME, IMMUNE_TIME } from './truck.js';
 import { pickItem, wheelLossTime, dropOil, dropMine, updateOils, updateMines } from './powerups.js';
+import * as M from './math.js';
 
 export const DT = 1 / 60;
 export const LAPS = 3;
@@ -168,7 +169,7 @@ export class Game {
     const locked = this.state === 'countdown';
     if (!locked) this.updateAssists();
     this.trucks.forEach((t, i) => {
-      t.dodging = this.projectiles.some((p) => p.target === t.id && !p.missed && Math.hypot(p.x - t.x, p.z - t.z) < ROCKET_NEAR);
+      t.dodging = this.projectiles.some((p) => p.target === t.id && !p.missed && M.hypot(p.x - t.x, p.z - t.z) < ROCKET_NEAR);
       t.step(inputs[i], DT, this.track, locked);
       if (t.jumped) this.emit({ type: 'jump', truck: t.id });
       if (t.boosted) this.emit({ type: 'boost', truck: t.id, tier: t.boosted });
@@ -229,7 +230,7 @@ export class Game {
       for (let k = i + 1; k < this.trucks.length; k++) {
         const a = this.trucks[i], b = this.trucks[k];
         const dx = b.x - a.x, dz = b.z - a.z;
-        const d = Math.hypot(dx, dz) || 0.001;
+        const d = M.hypot(dx, dz) || 0.001;
         if (d >= min || Math.abs(clearance(a) - clearance(b)) > 1.8 || a.rescue > 0 || b.rescue > 0 || a.plane > 0 || b.plane > 0) continue;
         const nx = dx / d, nz = dz / d;
         const push = (min - d) / 2;
@@ -251,8 +252,8 @@ export class Game {
   // `t` er truffet bakfra av `o` hvis `o` ligger bak t (n peker fra t mot o) og kjører mot t.
   rearHit(t, o, nx, nz) {
     if (t.stun > 0 || t.spin > 0 || t.immune > 0 || t.air || o.air) return;
-    const behind = Math.cos(t.theta) * nx + Math.sin(t.theta) * nz < -0.6;
-    const ramming = Math.cos(o.theta) * nx + Math.sin(o.theta) * nz < -0.6;
+    const behind = M.cos(t.theta) * nx + M.sin(t.theta) * nz < -0.6;
+    const ramming = M.cos(o.theta) * nx + M.sin(o.theta) * nz < -0.6;
     if (!behind || !ramming) return;
     t.spin = SPIN_TIME;
     t.immune = SPIN_TIME + IMMUNE_TIME;
@@ -299,12 +300,12 @@ export class Game {
       const target = this.trucks[p.target];
       if (p.missed) {
         // Forbi målet (hoppet over): flyr rett fram til den dør.
-        p.x += Math.cos(p.dir) * ROCKET_SPEED * DT;
-        p.z += Math.sin(p.dir) * ROCKET_SPEED * DT;
+        p.x += M.cos(p.dir) * ROCKET_SPEED * DT;
+        p.z += M.sin(p.dir) * ROCKET_SPEED * DT;
         return p.age < 4;
       }
       const dx = target.x - p.x, dz = target.z - p.z;
-      const d = Math.hypot(dx, dz) || 0.001;
+      const d = M.hypot(dx, dz) || 0.001;
       if (target.plane > 0 || (d < 3 && (target.y - target.floor > ROCKET_HIT_HEIGHT || target.immune > 0))) { p.missed = true; return true; }
       if (d < 3 || p.age > 4) {
         if (d < 3) this.hitByRocket(target);
@@ -313,7 +314,7 @@ export class Game {
       p.deck += (deckAt(this.track, target.s) - p.deck) * Math.min(1, (ROCKET_SPEED * DT) / d);
       p.x += (dx / d) * ROCKET_SPEED * DT;
       p.z += (dz / d) * ROCKET_SPEED * DT;
-      p.dir = Math.atan2(dz, dx);
+      p.dir = M.atan2(dz, dx);
       return true;
     });
   }
@@ -407,7 +408,7 @@ export class Game {
       const w = this.wrecks[k];
       const dx = t.x - w.x, dz = t.z - w.z;
       if (w.crushed || Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
-      const c = Math.cos(w.theta), s = Math.sin(w.theta);
+      const c = M.cos(w.theta), s = M.sin(w.theta);
       if (Math.abs(dx * c + dz * s) > WRECK_HALF_LENGTH + CRUSH_REACH || Math.abs(dz * c - dx * s) > WRECK_HALF_WIDTH + CRUSH_REACH) continue;
       if (t.y - t.floor > WRECK_HEIGHT) continue; // hopper over
       w.crushed = true;
@@ -426,7 +427,7 @@ export class Game {
     // Mynter
     for (const c of this.coins) {
       if (c.taken || Math.abs(c.x - t.x) > COIN_RADIUS || Math.abs(c.z - t.z) > COIN_RADIUS) continue;
-      if (Math.hypot(c.x - t.x, c.z - t.z) < COIN_RADIUS) {
+      if (M.hypot(c.x - t.x, c.z - t.z) < COIN_RADIUS) {
         c.taken = true;
         c.takenBy = t.id;
         t.score++;
@@ -438,7 +439,7 @@ export class Game {
     if (this.state === 'racing' && clearance(t) < 2.5) {
       for (const b of this.boxes) {
         if (b.cooldown > 0 || Math.abs(b.x - t.x) > BOX_RADIUS || Math.abs(b.z - t.z) > BOX_RADIUS) continue;
-        if (Math.hypot(b.x - t.x, b.z - t.z) < BOX_RADIUS) {
+        if (M.hypot(b.x - t.x, b.z - t.z) < BOX_RADIUS) {
           b.cooldown = BOX_COOLDOWN;
           this.giveItem(t);
         }

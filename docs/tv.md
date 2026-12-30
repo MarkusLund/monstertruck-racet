@@ -55,4 +55,5 @@ Derfor går tre eller flere ruter i 30 bilder i sekundet (`EVERY_OTHER` i `src/t
 - `JSC_useJIT=false` i miljøet slår av JIT i simulatoren, så farten blir mer lik.
 - Startargumenter: `-side "?debug"` er parameterne fra adressen på nettet, og `-js "kode"` (bare Debug) kjøres når spillet er lastet, med `window.__game` som i testene.
 - Lyden: `node ios/TV/tests/lyd/kjor.mjs` sammenligner motoren med Chrome.
+- Regnefunksjonene: `node ios/TV/tests/matte/kjor.mjs` sjekker at `SimMath.h` gir de samme tallene som `src/sim/math.js`. Er de ulike, får Apple TV andre baner enn telefonene.
 - Lerretet: `node ios/TV/tests/lerret/kjor.mjs` tegner teksturer, skilt og kart i både Chrome og `Canvas.mm` og sammenligner dem (`minne` måler minnet).
