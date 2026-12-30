@@ -38,7 +38,7 @@ function trackInfo(seed) {
 }
 
 export class Menu {
-  // act: { set(endring), ai(antall), lvl(nivå), truck(nøkkel, retning), seat(nøkkel), start(), go() }
+  // act: { set(endring), ai(antall), lvl(nivå), truck(nøkkel, retning), seat(nøkkel), start(), go(), campaign() }
   constructor(el, act) {
     this.el = el;
     this.act = act;
@@ -60,6 +60,7 @@ export class Menu {
     const { act, view } = this;
     if (d.do === 'help') return this.toggleHelp();
     if (!view) return undefined;
+    if (d.do === 'campaign') return act.campaign?.();
     if (d.do === 'deal') return this.deal();
     if (d.do === 'start') return act.start();
     if (d.do === 'go') return act.go();
@@ -126,7 +127,7 @@ export class Menu {
     after?.(el);
   }
 
-  // view: { setup, ai, maxAi, lvl, slots, out, join, start, go }
+  // view: { setup, ai, maxAi, lvl, slots, out, join, start, go, campaign }. campaign: { pad: vis kontrollerknappen }, eller null når den ikke kan spilles her
   render(view) {
     this.view = view;
     this.slots.forEach((el, i) => this.renderSlot(el, view.slots[i], i));
@@ -141,6 +142,9 @@ export class Menu {
     this.part('start', this.el.querySelector('#start'), view.start);
     this.el.querySelector('#start').disabled = !!view.waiting;
     this.el.querySelector('#go').classList.toggle('hidden', !view.go);
+    const campaign = this.el.querySelector('[data-do="campaign"]');
+    campaign.classList.toggle('hidden', !view.campaign);
+    campaign.querySelector('.pad').classList.toggle('hidden', !view.campaign?.pad);
   }
 
   renderSlot(el, s, i) {

@@ -17,6 +17,18 @@ const PARAMS = [
   { tempo: 0.88, burst: 1.2, look: 11, lookSpeed: 0.5, gain: 2, delay: 8, wobble: 2, steerErr: 0.1, rubber: 0.09, chase: 0.13, line: 0.45, alert: 0.65, hop: 0.35, trick: 0.55, start: 0.35 },
   { tempo: 1, burst: 1.5, look: 13, lookSpeed: 0.55, gain: 2.4, delay: 3, wobble: 0.6, steerErr: 0.02, rubber: 0.03, chase: 0, line: 0.75, alert: 0.92, hop: 0.8, trick: 0.9, start: 0.65 },
 ];
+// Nivå -1: ekstra rolig, bare brukt i kampanjen.
+const CALM = { ...PARAMS[0], tempo: 0.52, burst: 0.7, delay: 12, wobble: 4.5, chase: 0.05, alert: 0.2, trick: 0, start: 0 };
+const ROWS = [CALM, ...PARAMS];
+
+// Tallene for et nivå fra -1 til 2. Desimaler blander de to nærmeste radene, og hele nivåer gir raden slik den står.
+function paramsFor(level) {
+  const x = clamp(level, -1, PARAMS.length - 1) + 1;
+  const a = ROWS[Math.floor(x)], b = ROWS[Math.ceil(x)], f = x % 1;
+  const p = Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v + (b[k] - v) * f]));
+  p.delay = Math.round(p.delay); // hele steg
+  return p;
+}
 
 // Personlighet per truck: hva den er mest glad i. item/coin/wreck/ramp: hvor sterkt den trekkes mot dem, hop/trick: ganges med sjansene.
 const CHARACTERS = [
@@ -111,9 +123,11 @@ function trapSpot(track, o) {
   return n;
 }
 
-export function createAI(seed, truckId, level) {
-  const p = PARAMS[clamp(Math.round(level), 0, PARAMS.length - 1)];
-  const me = CHARACTERS[truckId % CHARACTERS.length];
+// level: -1 (ekstra rolig) til 2 (vanskelig), også desimaler. style: egne tall for en bestemt kjørestil, med de samme feltene
+// som PARAMS, og `me` med feltene i CHARACTERS (begge deler har hop og trick).
+export function createAI(seed, truckId, level, style = null) {
+  const p = { ...paramsFor(level), ...style };
+  const me = { ...CHARACTERS[truckId % CHARACTERS.length], ...style?.me };
   const rand = mulberry((seed * 7919 + truckId * 104729 + 17) | 0);
   const steerHist = new Array(p.delay + 1).fill(0);
   let wobbleLat = 0, wobbleTarget = 0, wobbleTimer = 0;

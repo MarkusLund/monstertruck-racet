@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { open } from './helpers.js';
+import { Game, mulberry } from '../src/sim/game.js';
+import { createAI } from '../src/sim/ai.js';
 
 // Kjører ett helt løp med én AI-truck i ren simulering (uten main.js-løkka) og returnerer sluttid og antall redninger.
 const runRace = (page, seed, level, maxSeconds = 400) => page.evaluate(async ([seed, level, maxSeconds]) => {
@@ -71,4 +73,41 @@ test('AI kommer seg i gang igjen etter å ha stått vendt feil vei', async ({ pa
     return t.dist;
   });
   expect(dist).toBeGreaterThan(200);
+});
+
+// Tre AI-trucker på samme nivå i én runde, uten nettleser: [løpstid, og hvor langt hver av dem kom].
+function field(seed, level, style) {
+  const game = new Game(mulberry(1), 3);
+  game.start(3, seed, { laps: 1 });
+  const ais = game.trucks.map((_, i) => createAI(seed, i, level, style));
+  while (game.state !== 'finished') {
+    game.step(ais.map((ai, i) => ai.input(game, i)));
+    game.events.length = 0;
+  }
+  return [game.time, ...game.trucks.map((t) => t.dist)].map((v) => Math.round(v * 100) / 100);
+}
+
+// Tallene er fra før AI-en fikk desimalnivåer. Endres kjøringen, fysikken eller banene med vilje, må de skrives på nytt.
+test('hele nivåer gir nøyaktig samme løp som før desimalnivåene kom', () => {
+  expect([0, 1, 2].map((level) => field(7, level))).toEqual([
+    [77.53, 2112.68, 2100.42, 2132.21], [54.25, 2101.7, 2132.07, 2104.25], [47.02, 2016.53, 2132.56, 2124.2],
+  ]);
+  expect([0, 1, 2].map((level) => field(263, level))).toEqual([
+    [61.55, 1748.19, 1699.08, 1731.42], [46.55, 1678.68, 1693.33, 1748.3], [37.37, 1723.94, 1715.71, 1748.35],
+  ]);
+});
+
+test('desimalnivåene ligger mellom de hele, og -1 er roligst', () => {
+  const time = (level) => [7, 407, 183, 263].reduce((sum, seed) => sum + field(seed, level)[0], 0);
+  const times = [-1, -0.5, 0, 0.5, 1, 1.5, 2].map(time);
+  expect([...times].sort((a, b) => b - a)).toEqual(times);
+  expect(field(7, -9)).toEqual(field(7, -1));
+  expect(field(7, 9)).toEqual(field(7, 2));
+});
+
+test('en egen kjørestil endrer løpet, og en tom stil gjør det ikke', () => {
+  const plain = field(263, 1);
+  expect(field(263, 1, {})).toEqual(plain);
+  expect(field(263, 1, { tempo: 0.5 })[0]).toBeGreaterThan(plain[0]);
+  expect(field(263, 1, { me: { hop: 3 } })).not.toEqual(plain);
 });

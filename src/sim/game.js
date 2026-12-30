@@ -114,8 +114,8 @@ export class Game {
 
   setModels(models) { this.trucks.forEach((t, i) => { t.model = models[i] ?? i; }); }
 
-  toMenu() {
-    this.newRace();
+  toMenu(seed = null) {
+    this.newRace(seed);
     this.state = 'menu';
   }
 

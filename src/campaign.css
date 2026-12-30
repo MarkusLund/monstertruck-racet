@@ -1,0 +1,172 @@
+/* Kampanjeskjermene. Samme mørke plater og gult som oppsettskjermen (fargene settes i style.css). Alt skaleres med
+   skriftstørrelsen her, så de samme målene gjelder fra liggende iPhone til stor skjerm. Plass til hakket står i app.css. */
+#campaign { position: absolute; inset: 0; z-index: 11; display: flex; overflow: auto; padding: clamp(8px, 2vh, 24px) clamp(12px, 2.4vw, 40px); font-size: clamp(14px, min(1.7vw, 2.35vh), 21px); line-height: 1.25;
+  background: linear-gradient(rgba(9, 12, 20, .86), rgba(9, 12, 20, .56) 45%, rgba(9, 12, 20, .9)); }
+#campaign.hidden { display: none; }
+#campaign .page { width: 100%; height: 100%; max-width: 62em; margin: auto; display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, .7em, 16px); }
+#campaign :is(p, ul, dl, dd, blockquote) { margin: 0; padding: 0; list-style: none; }
+#campaign h1 { margin: 0; flex: 1; font-size: 2em; line-height: 1.05; text-shadow: 0 3px 0 #a86f00; }
+#campaign button { min-width: 44px; min-height: 44px; padding: 0 1em; border: 0; border-radius: 8px; background: #2a3350; color: #fff; font: inherit; font-weight: 800; cursor: pointer;
+  touch-action: manipulation; transition: transform .12s, background .12s; }
+#campaign button:hover:not(:disabled) { background: #3a4670; }
+#campaign button:active:not(:disabled) { transform: translateY(2px) scale(.97); }
+#campaign button:focus-visible { outline: none; }
+#campaign:not(.pointer) .at { outline: 3px solid #fff; outline-offset: 3px; }
+#campaign kbd { min-width: 22px; margin-left: 4px; padding: 1px 6px; font-size: 11.5px; text-align: center; background: rgba(255, 255, 255, .16); color: #fff; box-shadow: none; }
+#campaign .main { position: relative; overflow: hidden; min-height: 52px; padding: .3em 1.1em .3em calc(1.1em + 40px); border-radius: 6px; background: var(--sun); color: #10131a; font-size: 1.5em; font-weight: 900; font-style: italic; white-space: nowrap; }
+#campaign .main:hover:not(:disabled) { background: #ffe45c; }
+#campaign .main kbd { background: #10131a; font-style: normal; vertical-align: middle; }
+#campaign .main:not(.at) kbd { visibility: hidden; } /* Enter gjelder knappen markøren står på */
+
+#campaign .star { width: 1.3em; height: 1.3em; flex: none; fill: rgba(255, 255, 255, .1); stroke: rgba(255, 255, 255, .3); stroke-width: 1.6; stroke-linejoin: round; }
+#campaign .star.on { fill: var(--sun); stroke: #a86f00; }
+#campaign .stars { display: inline-flex; }
+#campaign .map { position: relative; display: block; border-radius: 6px; background: radial-gradient(var(--in), var(--out)); }
+#campaign .map canvas, #campaign .rig canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#campaign .rig { position: relative; }
+#campaign .rig canvas { filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .45)); }
+#campaign .badge { display: inline-flex; align-items: center; gap: 5px; padding: .15em .7em; border-radius: 999px; background: #39425f; font-size: .8em; font-weight: 900; white-space: nowrap; }
+#campaign .badge.t-coins { background: #6b4a06; color: #ffe066; }
+#campaign .badge.t-boss { background: var(--c0); color: #10131a; }
+
+#campaign .head { display: flex; align-items: center; gap: 1em; min-height: 44px; }
+#campaign .back { font-size: max(14px, .85em); white-space: nowrap; background: var(--plate); }
+#campaign .sum { display: flex; gap: 1.2em; font-size: 1.05em; font-weight: 700; white-space: nowrap; }
+#campaign .sum span { display: flex; align-items: center; } #campaign .sum b { font-size: 1.35em; font-weight: 900; color: var(--sun); }
+#campaign .sum .star, #campaign .sum .coin-icon { margin-right: .35em; }
+#campaign .sum .coin-icon + b { margin-right: .3em; }
+#campaign .note { align-self: center; padding: .25em 1em; border-radius: 999px; background: #6b4a06; font-size: max(12.5px, .8em); font-weight: 700; }
+#campaign .note:empty { display: none; }
+
+/* ---------- Kapitlet: fire kort langs en vei som ender hos bossen ---------- */
+#campaign .cards { position: relative; z-index: 0; flex: 0 1 30em; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr); gap: 1.4em; padding: 6px 0; }
+#campaign .cards::before, #campaign .cards::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 40%; height: 2.6em; background: repeating-linear-gradient(90deg, var(--sun) 0 1.4em, transparent 1.4em 2.6em) 50% 50% / 100% 3px no-repeat; }
+/* Asfalten går helt ut til kantene uten at skjermen kan rulles. */
+#campaign .cards::before { border-image: linear-gradient(#c9ced8 3px, #262b38 3px calc(100% - 3px), #c9ced8 calc(100% - 3px)) 0 fill / 0 / 0 100vw; }
+#campaign .card { container-type: inline-size; position: relative; align-self: center; height: 88%; min-height: 0; padding: 6px; display: flex; flex-direction: column; align-items: stretch; gap: .35em; text-align: left; border-radius: 12px; background: #1a2033;
+  animation: card-in .35s ease-out calc(var(--n) * 70ms) backwards; }
+#campaign .card.t-boss { height: 100%; background: linear-gradient(160deg, #24406e, #1a2033 60%); }
+#campaign .card.next { box-shadow: 0 0 0 4px var(--sun), 0 0 34px rgba(255, 212, 0, .45); }
+#campaign .card .pic { position: relative; flex: 1; min-height: 0; display: block; }
+#campaign .card :is(.map, .rig) { position: absolute; inset: 0; }
+#campaign .card.t-boss .rig { inset: -8% -6px -4%; }
+#campaign .card .no { position: absolute; left: -2px; top: -2px; display: grid; place-items: center; width: 1.9em; height: 1.9em; border-radius: 10px 4px 10px 4px; background: #10131a; font-weight: 900; }
+#campaign .card.next .no { background: var(--sun); color: #10131a; }
+#campaign .card .go { position: absolute; right: -6px; top: -14px; padding: .1em .6em; border-radius: 6px; background: var(--sun); color: #10131a; font-size: 1.25em; font-weight: 900; font-style: italic; transform: rotate(6deg); animation: nudge 1.1s ease-in-out infinite; }
+#campaign .card .text { display: flex; flex-direction: column; align-items: flex-start; gap: .2em; padding: 0 .15em; }
+#campaign .card .text b { max-width: 100%; font-size: clamp(11px, 8.4cqi, 1.15em); line-height: 1.15; font-weight: 900; font-style: italic; hyphens: auto; overflow-wrap: anywhere; }
+#campaign .card.t-boss .text b { font-size: clamp(16px, 9.6cqi, 2em); color: var(--sun); }
+#campaign .card .star { width: 1.7em; height: 1.7em; }
+#campaign .card.t-boss .star { width: 2em; height: 2em; }
+#campaign .card.locked { cursor: default; background: #171b29; }
+#campaign .card.t-boss.locked { background: linear-gradient(160deg, #2c3f66, #171b29 70%); }
+#campaign .card.locked .map { filter: saturate(.3) brightness(.55); }
+#campaign .card.locked .rig canvas { filter: brightness(0) opacity(.75); } /* en skygge, så man blir nysgjerrig */
+#campaign .card.locked :is(.text, .stars) { opacity: .6; }
+#campaign .lock { position: absolute; left: 50%; top: 50%; width: 3em; height: 3em; margin: -1.5em; fill: #e9edf6; stroke: #10131a; stroke-width: 1.2; }
+#campaign .lock path { fill: none; stroke: #e9edf6; stroke-width: 3; }
+@keyframes card-in { from { opacity: 0; transform: translateY(16px); } }
+@keyframes nudge { 50% { transform: rotate(-3deg) scale(1.12); } }
+
+/* ---------- Løpskortet ---------- */
+#campaign .event { display: grid; grid-template: "head head" auto "hero goals" minmax(0, 1fr) "hero level" auto "hero truck" auto "hero actions" auto / minmax(0, 1.12fr) minmax(0, 1fr); align-content: center; max-width: 56em; max-height: 35em; }
+#campaign .event .head { grid-area: head; }
+#campaign .event .hero { grid-area: hero; position: relative; min-height: 0; border-radius: 12px; overflow: hidden; background: #1a2033; }
+#campaign .hero > .map { position: absolute; inset: 0; border-radius: 0; }
+#campaign .laps, #campaign .best { position: absolute; left: .7em; bottom: .7em; padding: .2em .8em; border-radius: 999px; background: rgba(16, 19, 26, .8); font-weight: 800; }
+#campaign .best { left: auto; right: .7em; } #campaign .best b { color: var(--sun); }
+#campaign .goals { display: flex; gap: .8em; align-items: center; padding: .5em .9em; border-radius: 10px; background: var(--plate); }
+#campaign .goals > div:last-child { flex: 1; }
+#campaign .goals ul { display: flex; flex-direction: column; }
+#campaign .goals li { display: grid; grid-template-columns: 4.2em 1fr 1.5em; align-items: center; gap: .5em; padding: .28em 0; font-weight: 800; }
+#campaign .goals li + li { border-top: 1px solid var(--line); }
+#campaign .goals .star { fill: rgba(255, 212, 0, .28); stroke: #a98f1a; }
+#campaign .goals .done .star { fill: var(--sun); stroke: #a86f00; }
+#campaign .goals .done b { color: var(--sun); }
+#campaign .tick { width: 1.5em; height: 1.5em; fill: none; stroke: #6df08a; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#campaign .softer { padding-top: .3em; font-size: max(12.5px, .85em); font-weight: 700; color: #9fe3b0; }
+#campaign .mini { position: relative; flex: none; width: 5.4em; }
+#campaign .mini .map { aspect-ratio: 1; }
+#campaign :is(.mini, .pic) .laps { left: 3px; bottom: 3px; padding: .1em .6em; font-size: max(11px, .75em); }
+#campaign .level { grid-area: level; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+#campaign .level button { padding: 0 4px; background: #39425f; }
+#campaign .level .on, #campaign .level .on:hover { background: var(--sun); color: #10131a; }
+#campaign .truck { grid-area: truck; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; height: clamp(54px, 4.6em, 96px); padding: 0 5px; border-radius: 10px; overflow: hidden; background: var(--plate); }
+#campaign .truck .rig { height: 100%; margin: 0 .3em; background: linear-gradient(105deg, transparent 10%, color-mix(in srgb, var(--c) 72%, #10131a) 10.5% 86%, transparent 86.5%); }
+#campaign .truck canvas { animation: hop .3s ease-out; }
+#campaign .truck b { font-size: 1.25em; font-weight: 900; font-style: italic; text-align: center; }
+#campaign .truck button { min-width: max(44px, 1.4em); min-height: max(44px, 1.4em); padding: 0; font-size: 1.7em; line-height: 1; }
+#campaign .event .actions { grid-area: actions; display: grid; }
+#campaign .event .main { font-size: 1.8em; }
+@keyframes hop { from { transform: translateY(-14%) rotate(-4deg); } 60% { transform: translateY(3%); } }
+
+/* Bossen: snakkeboble, trucken stort, og hva han gjør og hva man gjør med det. */
+#campaign blockquote { position: relative; z-index: 1; padding: .5em .9em; border-radius: 12px; background: #eef0f5; color: #10131a; font-weight: 800; }
+#campaign blockquote::after { content: ""; position: absolute; border: .7em solid transparent; border-top-color: #eef0f5; border-left-color: #eef0f5; left: 30%; top: calc(100% - 2px); }
+#campaign .event.versus .hero { display: flex; flex-direction: column; padding: .8em; background: linear-gradient(105deg, #24406e 62%, #1b3055 62.4%); }
+#campaign .event.versus .hero .rig { flex: 1; min-height: 0; margin: -1% -6% -3%; }
+#campaign .event.versus .hero .rig canvas { animation: rumble .5s ease-in-out infinite alternate; }
+#campaign dl { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: .6em; }
+#campaign dl div { padding: .4em .7em .5em; border-radius: 8px; background: rgba(9, 12, 20, .72); font-weight: 700; font-size: max(12.5px, .9em); }
+#campaign dt { font-weight: 900; font-style: italic; color: var(--c0); } #campaign dl div + div dt { color: #6df08a; }
+@keyframes rumble { to { transform: translateY(-1.5%) rotate(.4deg); } }
+
+/* ---------- Resultatet ---------- */
+#campaign .result { display: grid; grid-template: "head head" auto "hero goals" minmax(0, 1.2fr) "hero points" minmax(0, 1fr) "actions actions" auto / minmax(0, 1.15fr) minmax(0, 1fr); align-content: center; max-width: 52em; max-height: 36em; }
+#campaign .result .head { grid-area: head; text-align: center; } #campaign .result h1 { font-size: 2.3em; }
+#campaign .result .hero { grid-area: hero; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4em; min-height: 0; padding: .6em; border-radius: 12px; background: radial-gradient(circle at 50% 40%, #2b3a63, #1a2033 70%); }
+#campaign .big { display: flex; align-items: flex-end; justify-content: center; }
+#campaign .big span { position: relative; width: 6.6em; height: 6.6em; } #campaign .big span:nth-child(2) { width: 8.4em; height: 8.4em; margin: 0 -.5em 1em; }
+#campaign .versus .big { font-size: .62em; }
+#campaign .big .star { position: absolute; inset: 0; width: 100%; height: 100%; stroke-width: 1.2; }
+#campaign .big .star.on { opacity: 0; }
+#campaign .big .got .star.on { opacity: 1; filter: drop-shadow(0 4px 0 #a86f00); }
+#campaign .big .had .star.on { opacity: .35; } /* tatt en annen gang */
+#campaign .big .new .star.on { animation: star-in .45s cubic-bezier(.2, 1.6, .4, 1) calc(var(--n) * .18s + .1s) backwards; }
+#campaign .big .new::after { content: ""; position: absolute; inset: 8%; border-radius: 50%; border: 4px solid var(--sun); opacity: 0; animation: ring .5s ease-out calc(var(--n) * .18s + .3s); }
+@keyframes star-in { from { opacity: 0; transform: scale(.1) rotate(-140deg); } }
+@keyframes ring { from { opacity: 1; transform: scale(.6); } to { opacity: 0; transform: scale(1.5); } }
+#campaign .speaker { flex: 1; min-height: 0; align-self: stretch; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: center; }
+#campaign .speaker .rig { height: 100%; margin: 0; }
+#campaign .speaker blockquote::after { border-color: transparent #eef0f5 transparent transparent; left: auto; right: calc(100% - 2px); top: calc(50% - .7em); }
+#campaign .result .goals { grid-area: goals; }
+#campaign .points { grid-area: points; display: flex; flex-direction: column; justify-content: center; gap: .2em; padding: .5em .9em; border-radius: 10px; background: var(--plate); font-weight: 700; font-variant-numeric: tabular-nums; }
+#campaign .points ul { display: flex; flex-wrap: wrap; gap: 0 1.2em; font-size: max(12.5px, .9em); }
+#campaign .points p { display: flex; align-items: center; gap: .4em; }
+#campaign .points strong { font-size: 1.9em; line-height: 1.1; font-weight: 900; font-style: italic; color: var(--sun); }
+#campaign .points .total { font-size: max(12.5px, .9em); opacity: .8; }
+#campaign .result .actions { grid-area: actions; display: flex; justify-content: center; align-items: stretch; gap: .8em; }
+#campaign .confetti { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+#campaign .confetti:empty { display: none; }
+#campaign .confetti i { position: absolute; left: calc(var(--x) * 1%); top: -20px; width: 10px; height: 16px; border-radius: 2px; background: var(--c); opacity: 0; animation: fall 1.7s ease-in calc(var(--n) * .09s) both; }
+@keyframes fall { from { opacity: 1; transform: rotate(calc(var(--r) * 1deg)); } 80% { opacity: 1; } to { opacity: 0; transform: translateY(105vh) rotate(calc(var(--r) * 1deg + 540deg)); } }
+
+#campaign .blocked { align-items: center; text-align: center; gap: 1.2em; }
+#campaign .message { max-width: 32em; font-size: 1.2em; font-weight: 700; }
+
+/* ---------- Stående iPad: kortene to og to, og løpet over valgene ---------- */
+@media (max-aspect-ratio: 1/1) {
+  #campaign { font-size: clamp(13px, 2.3vw, 24px); }
+  #campaign .cards { flex-basis: 44em; grid-template: minmax(0, 1fr) minmax(0, 1.25fr) / repeat(6, minmax(0, 1fr)); }
+  #campaign .cards::before, #campaign .cards::after { top: 20%; }
+  #campaign .card { grid-column: span 3; height: 100%; }
+  #campaign .card:nth-child(3) { grid-column: span 2; } #campaign .card.t-boss { grid-column: span 4; }
+  #campaign .event { grid-template: "head" auto "hero" minmax(0, 26em) "goals" auto "level" auto "truck" auto "actions" auto / minmax(0, 1fr); max-height: none; }
+  #campaign .result { grid-template: "head" auto "hero" minmax(0, 20em) "goals" auto "points" auto "actions" auto / minmax(0, 1fr); max-height: none; }
+}
+
+/* iPad og større: det er plass til å gjøre målene og stjernene store. */
+@media (min-height: 700px) {
+  #campaign .goals { font-size: 1.2em; } #campaign .goals li { padding: .55em 0; }
+  #campaign .mini { width: 6.4em; }
+  #campaign .big { font-size: 1.15em; } #campaign .versus .big { font-size: .95em; }
+  #campaign .points { font-size: 1.15em; }
+}
+
+/* Liggende telefon: tettere mellom kortene, så de lengste banenavnene får plass. */
+@media (max-height: 500px) { #campaign .cards { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr); gap: .9em; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #campaign *, #campaign *::after { animation: none !important; transition: none !important; }
+  #campaign .confetti { display: none; }
+}

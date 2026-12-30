@@ -54,7 +54,7 @@ export function createAppScreen() {
     const { input, role } = game, pads = input.pads.filter(Boolean);
     document.body.classList.toggle('pads', pads.length > 0);
     const held = pads.some((p) => p.buttons[L2]?.pressed);
-    if (held && !l2 && role === 'host' && !$('menu').classList.contains('hidden')) near.toggle(true, true);
+    if (held && !l2 && role === 'host' && !$('menu').classList.contains('hidden') && $('campaign').classList.contains('hidden')) near.toggle(true, true);
     l2 = held;
     requestAnimationFrame(watchPads);
   }

@@ -77,7 +77,8 @@ Både `createHost` og `createClient` kalles alltid, uansett rolle: `state()` og 
 | `handlers` | `{ message }` | `{ open, close, message }` |
 | `act` | dagens vertsvariant | dagens klientvariant |
 | `menuView()` | `hostView`, eller `null` utenfor menyen | `clientView`, eller `null` utenfor lobbyen |
-| `setup` (getter) | `state.setup` | `state.setup` i lobbyen, ellers `null` |
+| `setup` (getter) | `state.setup`, eller banen i kampanjen når den er åpen | `state.setup` i lobbyen, ellers `null` |
+| `campaign` (getter) | kampanjeløpet som kjøres, ellers `null` | `{ boss }` når verten kjører et kampanjeløp, ellers `null` |
 | `bots()` | `countAi(state.slots)` | `state.ai` |
 | `views()` | alle truckene. Med `platform.ownViews`: se under | dagens `currentViews` for klienten |
 | `listeners()`, `throttles()` | de lokale plassene, gass for alle | egen truck |
@@ -99,6 +100,8 @@ Felles kode spør aldri «er dette appen?». Den kaller disse, og alt etter stre
 | `hostJoin({ peers })` → `{ menu, bar }` (HTML og ren tekst) | dagens tekster («Andre blir med ved å åpne …», `bar` = «Bli med: …») | knappen «Spill sammen», `bar: ''` |
 | `clientJoin({ cloud, room })` → HTML | lenken når `cloud`, ellers `''` | knappen «Forlat spillet» |
 | — | — | — |
+| `solo` | `true` med `?kampanje`: vert uten nett, og kampanjen åpnes med en gang | mangler |
+| `loadCampaign()`, `leaveCampaign()` | laster siden med og uten `?kampanje`. Den første er for klienter, den andre er `null` uten `solo` | mangler: klienter har ikke knappen |
 | `touch` → `input.touch` | mangler | `TouchControls` |
 | `ownViews` | mangler | `true` |
 | `gfx` | mangler (= dagens grafikk) | fra `gfx.js` |

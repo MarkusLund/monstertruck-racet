@@ -70,6 +70,9 @@ function hatDir(pad) {
   return { x, y };
 }
 
+// R2 åpner kampanjen fra menyen. En Joy-Con på siden har R2 på knappen til høyre, som er lett å ta for «OK», så der gjør den ikke det.
+export const opensCampaign = (pad) => !!pad && !isRawPad(pad) && !/joy-?con/i.test(pad.id || '');
+
 const CONFIRM_KEYS = new Set(['Enter', 'NumpadEnter', 'Space']);
 
 export class Input {
@@ -90,7 +93,8 @@ export class Input {
 
     target.addEventListener('keydown', (e) => {
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
-      if (!e.repeat) this.pressedQueue.add(e.code);
+      const copy = e.code === 'KeyC' && (e.metaKey || e.ctrlKey); // adressen i menyen kopieres: det er ikke C for kampanjen
+      if (!e.repeat && !copy) this.pressedQueue.add(e.code);
       this.down.add(e.code);
       // macOS sender ikke keyup for taster som trykkes mens Cmd holdes inne.
       if (e.metaKey && !e.code.startsWith('Meta')) this.metaKeys.add(e.code);
@@ -271,7 +275,7 @@ export class Input {
     const has = (b) => !isRawPad(pad) && edges.has(b);
     return {
       truck: (edges.has(BTN_SQUARE) || has(BTN_R1) ? 1 : 0) - (has(BTN_L1) ? 1 : 0),
-      leave: has(BTN_CIRCLE), deal: has(BTN_TRIANGLE), help: has(BTN_SHARE),
+      leave: has(BTN_CIRCLE), deal: has(BTN_TRIANGLE), help: has(BTN_SHARE), campaign: opensCampaign(pad) && edges.has(BTN_R2),
     };
   }
 

@@ -1,5 +1,6 @@
 // Alt på skjermen utenom 3D-bildet og selve menyen: HUD-en i rutene, tilskuerpanelet, resultatene og klientens ventetekst.
 import { layoutViews } from './render/render.js';
+import { BOSSES } from './sim/campaign.js';
 import { submitTime } from './records.js';
 import { RaceCenter } from './racecenter.js';
 import { PlayerHud } from './hud.js';
@@ -13,9 +14,10 @@ const COLOR_NAMES = ['rød', 'blå', 'grønn', 'gul', 'lilla'];
 export function createScreen(ctx, side, client) {
   const { platform, role, watch, game, stats } = ctx;
 
-  // AI-trucks ligger sist, så de siste truckene er Bot 1, Bot 2 ...
+  // AI-trucks ligger sist, så de siste truckene er Bot 1, Bot 2 ... En boss er alene mot spilleren og har sitt eget navn.
   function truckName(i) {
-    const first = game.trucks.length - side.bots();
+    const first = game.trucks.length - side.bots(), boss = side.campaign?.boss;
+    if (i >= first && boss) return BOSSES[boss].name;
     return i >= first ? `Bot ${i - first + 1}` : `Spiller ${i + 1}`;
   }
 
@@ -60,7 +62,7 @@ export function createScreen(ctx, side, client) {
     setClass(centerEl, `n${views.length}${raceCenter.final ? ' final' : ''}${showCenter ? '' : ' hidden'}`);
     if (showCenter && (force || now - centerAt >= PANEL_EVERY)) {
       centerAt = now;
-      raceCenter.update(game, { badge: spec ? (watch ? 'Tilskuer' : 'Tilskuer · du er med i neste løp') : '', join: joinText, name: truckName, now: force ? Infinity : now });
+      raceCenter.update(game, { badge: spec ? (watch || side.campaign ? 'Tilskuer' : 'Tilskuer · du er med i neste løp') : '', join: joinText, name: truckName, now: force ? Infinity : now });
     }
 
     if (live || force) for (const h of huds) if (game.trucks[h.ti]) h.update(game.trucks[h.ti], game, stats, now, force);
@@ -77,16 +79,18 @@ export function createScreen(ctx, side, client) {
       game.setModels(view.slots.map((v) => v.truck)); // truckene på startstreken bak menyen er de som er valgt
     }
     else ctx.menu.toggleHelp(false);
-    $('results').classList.toggle('hidden', showState !== 'finished');
+    ctx.campaign?.render();
+    const results = showState === 'finished' && !(ctx.campaign && side.campaign); // kampanjen har sin egen resultatskjerm
+    $('results').classList.toggle('hidden', !results);
     $('client-panel').classList.toggle('hidden', role !== 'client' || showState !== 'menu' || !!view);
     setClass(introEl, showState === 'countdown' ? '' : 'hidden');
     if (showState === 'countdown') {
-      setText($('intro-name'), trackName());
-      setText($('intro-hint'), `${game.laps} ${game.laps === 1 ? 'runde' : 'runder'} · Rakettstart: trykk gassen rett før GO, og hold`);
+      setText($('intro-name'), side.campaign?.boss ? BOSSES[side.campaign.boss].name : trackName());
+      setText($('intro-hint'), `${game.laps} ${game.laps === 1 ? 'runde' : 'runder'} · ${side.campaign?.intro ?? 'Rakettstart: trykk gassen rett før GO, og hold'}`);
     }
 
     if (role === 'client') renderClientPanel();
-    if (showState === 'finished') renderResults(spec);
+    if (results) renderResults(spec);
     platform.update?.({ live: showState === 'countdown' || showState === 'racing', truck: side.firstTruck(), peers: side.state.peers?.size ?? 0, menu: !!view });
   }
 
@@ -97,13 +101,13 @@ export function createScreen(ctx, side, client) {
     $('winner-text').textContent = `${truckName(game.winner)} vant!`;
     $('winner-text').style.color = COLORS[game.winner];
     $('winner-time').textContent = `Tid: ${fmtTime(game.finishTime)}`;
-    const rec = submitTime(game.seed, game.finishTime, game.laps);
+    const rec = side.campaign ? {} : submitTime(game.seed, game.finishTime, game.laps); // kampanjeløp er ikke med i rekordene
     let recText = '';
     if (rec.newRecord) recText = 'NY REKORD!';
     else if (rec.newTrackRecord) recText = 'NY BANEREKORD!';
     setText($('record-text'), recText);
     $('record-text').classList.toggle('hidden', !recText);
-    $('best-time').textContent = `Rekord: ${fmtTime(Math.min(rec.best ?? Infinity, game.finishTime))}`;
+    $('best-time').textContent = side.campaign ? '' : `Rekord: ${fmtTime(Math.min(rec.best ?? Infinity, game.finishTime))}`;
     const fastest = stats.fastest();
     $('result-scores').innerHTML = game.order().map((t, i) => {
       const s = stats.trucks[t.id] || { tricks: 0, wrecks: 0, style: 0, best: null };
@@ -122,7 +126,8 @@ export function createScreen(ctx, side, client) {
       connecting: 'Kobler til …',
       nohost: 'Venter på at verten åpner spillet …',
       lobby: watch ? 'Tilskuerskjerm. Løpet vises her når det starter.' : 'Koblet til!',
-      spectate: watch ? 'Tilskuerskjerm. Et løp pågår, venter på bilder fra verten …' : 'Et løp pågår. Du blir med i neste løp.',
+      spectate: watch ? 'Tilskuerskjerm. Et løp pågår, venter på bilder fra verten …' : client.state.camp ? 'Verten spiller kampanjen. Venter på bilder …' : 'Et løp pågår. Du blir med i neste løp.',
+      campaign: 'Verten spiller kampanjen. Løpet vises her når det starter.',
       full: 'Løpet er fullt (maks 5 spillere). Du blir med i neste løp hvis det er plass.',
       playing: 'Venter på data fra verten …',
       version: platform.keyboard ? 'Spillet er oppdatert. Last siden på nytt for å bli med.' : 'Oppdater appen for å bli med.',

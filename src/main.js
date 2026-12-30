@@ -9,6 +9,7 @@ import { RaceStats } from './stats.js';
 import { Interpolator } from './interp.js';
 import { renderMoves } from './moves.js';
 import { Menu } from './menu.js';
+import { createCampaign } from './campaign.js';
 import { createHost } from './host.js';
 import { createClient } from './client.js';
 import { createScreen } from './screen.js';
@@ -48,7 +49,7 @@ export function start(platform, params) {
   resize();
 
   // Delene deler dette objektet. Begge rollene lages alltid (testkrokene leser begge), og `side` er den som gjelder her.
-  const ctx = { platform, params, manual, room, role, watch, base, game, input, renderer, sound, stats, net: null, menu: null, emit: raceEvents };
+  const ctx = { platform, params, manual, room, role, watch, base, game, input, renderer, sound, stats, net: null, menu: null, campaign: null, emit: raceEvents };
   const host = createHost(ctx), client = createClient(ctx), side = role === 'host' ? host : client;
 
   // Alt som skal reagere på hendelsene fra simuleringen, likt hos verten (etter hvert steg) og hos en klient (per øyeblikksbilde).
@@ -75,6 +76,7 @@ export function start(platform, params) {
   ctx.net = platform.connect(role, side.handlers, watch ? null : playerId());
   platform.watchGfx?.((gfx) => renderer.setGfx(gfx)); // appen: varme og strømsparing underveis
   ctx.menu = new Menu($('menu'), side.act);
+  if (role === 'host') ctx.campaign = createCampaign(ctx, host); // kjøres alltid på maskinen selv
   const screen = createScreen(ctx, side, client);
   ctx.soundPanel = new SoundPanel($('stage'), sound, () => platform.overlay?.open);
   platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu });
@@ -94,7 +96,7 @@ export function start(platform, params) {
     if (!sound.ctx) return;
     const pans = [], rects = layoutViews(views.length);
     views.forEach((ti, k) => { pans[ti] = views.length > 1 ? (rects[k].x + rects[k].w / 2 - 0.5) * 1.2 : 0; });
-    const menu = role !== 'host' && (client.state.status === 'lobby' || client.state.status === 'nohost');
+    const menu = role !== 'host' && ['lobby', 'nohost', 'campaign'].includes(client.state.status);
     sound.update(dt, game, { listeners: side.listeners(), pans, throttle: side.throttles(), menu });
   }
 
@@ -145,6 +147,7 @@ export function start(platform, params) {
   }
   document.querySelectorAll('.moves').forEach(renderMoves);
   requestAnimationFrame(frame);
+  if (platform.solo) ctx.campaign.show();
   screen.update();
   installHooks({ ctx, host, client, interp, screen, draw: () => renderer.draw(game, DT, clock, side.views()) });
 }

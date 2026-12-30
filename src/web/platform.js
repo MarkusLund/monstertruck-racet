@@ -6,10 +6,20 @@ import { JoyconBridge } from './joycon.js';
 export function createPlatform(params) {
   // Maskinen som kjører spillet (localhost) er verten. Alle andre (LAN-adresse eller tunnel) er fjernspillere.
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  const manual = params.has('manual'), online = !manual || params.has('room');
+  // ?kampanje: bare kampanjen, som vert uten nett. Ellers ville nettadressen vært klient, og der er det serveren som kjører løpet.
+  const solo = params.has('kampanje');
+  const manual = params.has('manual'), online = !solo && (!manual || params.has('room'));
+  const reload = (campaign) => {
+    const next = new URLSearchParams(location.search);
+    if (campaign) next.set('kampanje', '1'); else next.delete('kampanje');
+    location.search = next;
+  };
   let info = null; // adressene andre kan bli med på (/api/info)
   return {
-    role: params.get('role') || (isLocal ? 'host' : 'client'),
+    role: solo ? 'host' : params.get('role') || (isLocal ? 'host' : 'client'),
+    solo,
+    loadCampaign: () => reload(true), // for en klient
+    leaveCampaign: solo ? () => reload(false) : null,
     keyboard: true,
     // Joy-Con 2 via UDP-broen i dev-serveren (bare på verts-maskinen, der kontrollerne sitter).
     bridge: !manual && isLocal ? new JoyconBridge() : null,

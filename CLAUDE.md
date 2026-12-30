@@ -76,6 +76,14 @@ Cloudflare-lobbyen (kun `worker.js`; mangler `lobby` feltet `rdy`, er det verten
 - Rundetallet er `game.laps` (1, 3 eller 5). `LAPS` er bare standarden. Rekorder lagres per rundetall (`records.js`).
 - Valgene huskes i `localStorage` (`monstertruck.setup.v1`). `lobby` har feltene `set`, `trucks` og (Cloudflare) `fresh`: er rommet urørt, legger den første spilleren inn valgene sine. `menu` (etter målgang) tar rommet tilbake til oppsettet.
 
+### Kampanjen (enspiller)
+Etappe 1 er bygget: kapitlet Fjorden med fire løp. Planen og avvikene står i `docs/kampanje.md`. Den kjøres alltid av verten på egen maskin, aldri av workeren.
+- `sim/campaign.js` = data og rene regler (mål, stjerner, poeng, styrke), `sim/boss.js` = bossens evne (`step` rett før `game.step`), `progress.js` = lagringen (`monstertruck.kampanje.v1`), `campaignscreen.js` = visningen (`#campaign`), `campaign.js` = flyten mellom dem (`ctx.campaign`, bare hos verten).
+- `host.startPlan(plan)` starter løpet ved siden av `startRace`, og felleskoden er `begin`. `host.plan` er satt til kampanjeskjermen forlater løpet. Oppsettet (`setup`, `ai`, `lvl`, `off`) og de vanlige rekordene røres aldri. Spilleren er alltid truck 0 (`soloSeat`), og bare den ruta vises. Alle kontrollerne på maskinen styrer den (`soloInput`), og `holdSolo` holder på spilleren til kampanjen lukkes.
+- Fremgangen lagres i det steget løpet går i mål. Resultatet vises etter 1,2 s og tar imot trykk 0,4 s senere, så gass og hopp ikke trykker på det. `save` slår sammen med lagringen: les `progress.profile` på nytt etterpå, og lagre alt med id, aldri plassnummer.
+- Åpnes med `C`, `R2` (ikke Joy-Con) eller klikk. På nettadressen laster knappen siden på nytt med `?kampanje`, som gir vertsrollen uten nett.
+- Fjernspillere får `lobby` med tilstanden `campaign` mens verten står i skjermene, og feltet `camp: { boss }` når de ser på et kampanjeløp. Endringer fra dem ignoreres så lenge.
+
 ### Fem spillere (fire kontrollere + tastatur)
 `MAX_PLAYERS = 5`. Er alle fire kontroller-plassene (`input.pads`) fylt, blir tastaturet en egen spiller 5 (`KEYBOARD_SEAT`, `keyboardSeatFree` i `main.js`) og spiller 1–2 har ingen taster.
 
@@ -111,7 +119,7 @@ Alt er syntetisert med Web Audio (ingen lydfiler) og startes av første tastetry
 30 per sekund (hvert andre steg). `Game.snapshot()`/`applySnapshot()` i `game.js` serialiserer kompakt. Truck-felt som klienter trenger må stå i `TRUCK_FIELDS`. Hendelsene (`s.ev`) sendes som `[[løpenummer, hendelser], …]` og gjentas i åtte bilder (`EventLog`), og klienten tar hver bunke én gang (`EventReader`), så tapte bilder ikke gir tapte hendelser. `lerpSnapshot` (net.js) interpolerer feltene i `SMOOTH`. Klienten spiller av fra en jitterbuffer der forsinkelsen tilpasses p95 av gapene mellom bildene (`updateSnapDelay` i main.js).
 
 ### URL-parametre (main.js)
-`?manual=1` (ingen sanntidsløkke, testene styrer tiden), `?room=navn`, `?role=host|client`, `?watch` (ren tilskuerskjerm), `?restart` (nullstiller rommet på Cloudflare), `?debug` (fps/nettverks-overlay). Uten `manual` (eller med `room`) kobler siden til `/ws`.
+`?manual=1` (ingen sanntidsløkke, testene styrer tiden), `?room=navn`, `?role=host|client`, `?watch` (ren tilskuerskjerm), `?restart` (nullstiller rommet på Cloudflare), `?kampanje` (bare kampanjen, som vert uten nett), `?debug` (fps/nettverks-overlay). Uten `manual` (eller med `room`) kobler siden til `/ws`.
 
 ## Tester
 

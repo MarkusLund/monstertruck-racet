@@ -3,6 +3,7 @@ import { MAX_PLAYERS } from './sim/game.js';
 import { SOLO_KEYS } from './input.js';
 import { EventReader } from './sim/evlog.js';
 import { LEVELS } from './sim/ai.js';
+import { BOSSES } from './sim/campaign.js';
 import { newSetup, mergeSetup, isTruck } from './sim/setup.js';
 import { SIM_VERSION } from './sim/version.js';
 import { lerpSnapshot } from './net.js';
@@ -23,7 +24,7 @@ export function createClient(ctx) {
     history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
   }
 
-  const client = { status: 'connecting', id: null, slot: null, prev: null, cur: null, curTime: 0, sentAt: 0, sent: '', k: 0, jn: 0, jp: false, buf: [], rq: 0, gaps: [], dry: 0, ai: 0, lvl: 1, rdy: null, setup: null, trucks: [], n: 0, cloud: false, picked: false, events: new EventReader() };
+  const client = { status: 'connecting', id: null, slot: null, prev: null, cur: null, curTime: 0, sentAt: 0, sent: '', k: 0, jn: 0, jp: false, buf: [], rq: 0, gaps: [], dry: 0, ai: 0, lvl: 1, rdy: null, setup: null, trucks: [], n: 0, cloud: false, picked: false, camp: null, events: new EventReader() };
 
   function clientMessage(m) {
     if (client.status === 'version') return;
@@ -52,8 +53,10 @@ export function createClient(ctx) {
       client.rdy = Array.isArray(m.rdy) ? m.rdy : null; // bare Cloudflare-serveren sender klar-status; relayen gjør ikke det
       if (client.rdy) client.cloud = true;
       if (m.state === 'menu') lobbySetup(m);
-      client.status = m.state === 'menu' ? 'lobby' : 'spectate';
-      if (m.state === 'menu') {
+      // camp: vi ser på et kampanjeløp. I tilstanden 'campaign' står verten i kampanjeskjermene.
+      client.camp = m.camp ? { boss: Object.hasOwn(BOSSES, m.camp.boss) ? m.camp.boss : null } : null;
+      client.status = m.state === 'menu' ? 'lobby' : m.state === 'campaign' ? 'campaign' : 'spectate';
+      if (m.state === 'menu' || m.state === 'campaign') {
         client.cur = client.prev = null;
         client.buf = [];
         if (game.state !== 'menu') game.toMenu();
@@ -103,6 +106,7 @@ export function createClient(ctx) {
     seat() {},
     start: () => ctx.net?.send({ t: 'ready' }),
     go: () => ctx.net?.send({ t: 'go' }),
+    campaign: platform.loadCampaign,
   };
   function sendAi() { ctx.net?.send({ t: 'ai', n: client.ai, lvl: client.lvl }); save({ ai: client.ai, lvl: client.lvl }); }
 
@@ -130,7 +134,7 @@ export function createClient(ctx) {
         : { kind: 'peer', me: i === slot, key: `p${i}`, name: i === slot ? `Spiller ${i + 1} (deg)` : `Spiller ${i + 1}`, device: i !== slot ? '' : keysText(SOLO_KEYS, pad?.name, platform.keyboard), truck, keys: i !== slot ? null : pad ? ['', '□'] : SOLO_KEYS.turn, ready: rdy ? !!rdy[i] : undefined })),
       join: platform.clientJoin({ cloud: !!rdy, room }),
       start: !rdy ? 'Verten starter løpet' : humans <= 1 ? 'START <kbd>Enter</kbd> <kbd>✕</kbd>' : mine ? 'Vent litt likevel <kbd>Enter</kbd>' : 'Jeg er klar <kbd>Enter</kbd> <kbd>✕</kbd>',
-      waiting: !rdy, go: !!rdy && humans > 1,
+      waiting: !rdy, go: !!rdy && humans > 1, campaign: act.campaign ? { pad: false } : null,
     };
   }
 
@@ -201,6 +205,7 @@ export function createClient(ctx) {
     },
     menuView: () => (inLobby() ? clientView() : null),
     get setup() { return inLobby() ? client.setup : null; },
+    get campaign() { return client.camp; },
     bots: () => client.ai,
     views: () => (spectating() ? game.trucks.map((_, i) => i) : [clamp(client.slot ?? 0, 0, game.trucks.length - 1)]),
     listeners: () => (client.slot !== null && client.status === 'playing' && !spectating() ? [client.slot] : []),

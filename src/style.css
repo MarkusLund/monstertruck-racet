@@ -118,7 +118,8 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
 .rocket-warn.show { display: block; animation: blink .25s ease-in-out infinite; }
 .pop, .banner { display: flex; flex-direction: column; align-items: center; opacity: 0; font-style: italic; }
 .pop b { font-size: min(calc(50px * var(--k)), 11cqw); font-weight: 900; } .pop small { font-size: calc(24px * var(--k)); font-weight: 900; color: #fff; }
-.pop.trick { color: #ff7ad9; } .pop.good { color: #5dff7a; } .pop.crush { color: #ff9a2e; } .pop.bad { color: #ff5a4a; }
+.pop.trick { color: #ff7ad9; } .pop.good { color: #5dff7a; } .pop.crush { color: #ff9a2e; } .pop.bad, .pop.boss { color: #ff5a4a; }
+.pop.boss b { font-size: min(calc(50px * var(--k)), 6.2cqw); } /* en hel setning: plass mellom plasseringen og kortet også på en liten skjerm */
 .banner b { font-size: calc(42px * var(--k)); font-weight: 900; } .banner small { font-size: calc(21px * var(--k)); font-weight: 800; color: #fff; }
 .banner.lap { color: #fff; }
 .banner.last { color: #ffd400; } .banner.last b { font-size: min(calc(68px * var(--k)), 10.5cqw); }
@@ -225,8 +226,8 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
 
 /* Oppsettskjermen: spillerne med truckene sine til venstre, banen og innstillingene til høyre, og start nederst.
    Startstreken på den valgte banen ligger bak og synes mellom flatene. */
-.setup { --line: rgba(255, 255, 255, .14); --plate: rgba(15, 19, 30, .9); --sun: #ffd400;
-  position: absolute; inset: 0; z-index: 10; overflow: auto; display: grid; gap: clamp(8px, 1.6vh, 18px) 24px; padding: clamp(10px, 2vh, 24px) clamp(14px, 2.4vw, 40px);
+.setup, #campaign { --line: rgba(255, 255, 255, .14); --plate: rgba(15, 19, 30, .9); --sun: #ffd400; }
+.setup { position: absolute; inset: 0; z-index: 10; overflow: auto; display: grid; gap: clamp(8px, 1.6vh, 18px) 24px; padding: clamp(10px, 2vh, 24px) clamp(14px, 2.4vw, 40px);
   grid-template: "top top" auto "who race" 1fr "bottom bottom" auto / minmax(340px, 34%) minmax(0, 1fr);
   background: linear-gradient(rgba(9, 12, 20, .82), rgba(9, 12, 20, .5) 45%, rgba(9, 12, 20, .88)); }
 .setup.hidden, .setup .hidden { display: none; }
@@ -240,6 +241,7 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
 .tools { display: flex; gap: 8px; }
 .tools button, #go { padding: 8px 14px; border-radius: 8px; background: var(--plate); font-size: 14px; font-weight: 700; white-space: nowrap; }
 .tools button:hover, #go:hover { background: #2a3350; }
+.setup .tools [data-do="campaign"] { color: var(--sun); box-shadow: inset 0 0 0 2px var(--sun); font-weight: 900; font-style: italic; }
 
 /* Spillerne: en skrå plate i spillerfargen bak hver truck, så farge og truck hører synlig sammen. */
 .who { grid-area: who; display: flex; flex-direction: column; gap: 8px; }
@@ -299,7 +301,7 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
 .bottom { grid-area: bottom; display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
 #join { flex: 1; font-size: 14px; line-height: 1.5; } #join b { color: var(--sun); font-size: 16px; user-select: all; -webkit-user-select: all; }
 .setup #start { position: relative; padding: clamp(8px, 1.5vh, 15px) 34px clamp(8px, 1.5vh, 15px) 76px; border-radius: 6px; overflow: hidden; background: var(--sun); color: #10131a; font-size: clamp(22px, 3.6vh, 32px); font-weight: 900; font-style: italic; white-space: nowrap; }
-#start::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 48px; background: repeating-conic-gradient(#10131a 0 25%, #fff 0 50%) 0 0 / 24px 24px; }
+#start::before, #campaign .main::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 48px; background: repeating-conic-gradient(#10131a 0 25%, #fff 0 50%) 0 0 / 24px 24px; }
 .setup #start kbd { margin-left: 6px; font-size: 14px; font-style: normal; background: #10131a; }
 .setup #start:hover:not(:disabled) { background: #ffe45c; }
 .setup #start:disabled { background: #39425f; color: #fff; font-size: 20px; }
@@ -318,3 +320,5 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
   .setup .top, .bottom { flex-wrap: wrap; } .tracks { grid-template-columns: repeat(3, minmax(0, 1fr)); } #lobby { flex: none; } .track > i { min-height: 110px; } .keys { display: block; overflow-x: auto; }
   .bottom { position: sticky; bottom: 0; }
 }
+/* Smale vinduer: overskriften og knappene øverst på én linje. */
+@media (max-width: 760px) { .setup h1 { font-size: clamp(20px, 3.3vw, 26px); } .setup .top { gap: 10px 16px; } .setup .tools button { padding: 8px 9px; font-size: 12.5px; } }

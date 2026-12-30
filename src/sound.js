@@ -414,6 +414,7 @@ export class Sound {
     else if (e.type === 'startboost') { this.boosted(e.truck); this.startBoost(w); }
     else if (e.type === 'boost') { this.boosted(e.truck); this.boost(w, e.tier || 1); }
     else if (e.type === 'rescue') this.rescue(e.why, w);
+    else if (e.type === 'boss') { if (w.own) this.bossWarning(w); }
     else if (e.type === 'lap') { if (w.own) this.lap(e.last ?? e.lap === LAPS - 1); }
     // 'finish' får fanfaren fra musikken når løpet går over i 'finished'.
   }
@@ -649,6 +650,17 @@ export class Sound {
       this.tone(330, 0.7, { vol: 0.05, slide: 660, attack: 0.12, at: 0.15, dest: d });
       this.tone(495, 0.7, { vol: 0.025, slide: 990, attack: 0.12, at: 0.2, dest: d });
     }
+  }
+
+  // Bossen er i ferd med å bruke evnen sin: tre raske støt i et horn, det siste lengst og høyest. Motorene viker så det høres.
+  bossWarning(w) {
+    this.vary(0);
+    const d = this.dest(w, 0.2);
+    for (const [at, dur, f] of [[0, 0.12, 466], [0.16, 0.12, 466], [0.32, 0.38, 622]]) {
+      this.tone(f, dur, { type: 'square', vol: 0.14, attack: 0.01, at, dest: d });
+      this.tone(f * 1.5, dur, { type: 'triangle', vol: 0.18, attack: 0.01, at, dest: d });
+    }
+    this.duck(0.35, 0.6);
   }
 
   // Ny runde: et klokkespill. Inn på siste runde: en kort fanfare (musikken trappes opp samtidig).

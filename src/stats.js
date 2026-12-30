@@ -107,6 +107,7 @@ export class RaceStats {
       case 'startboost':
         s.style += START_POINTS;
         return pop('RAKETTSTART!', START_POINTS, 'good');
+      case 'boss': return typeof e.text === 'string' && e.text ? pop(e.text, 0, 'boss') : null; // varselet før bossen bruker evnen sin
       case 'lap': {
         const { lap, record } = this.finishLap(s, time);
         const sub = lap === null ? '' : `${fmtTime(lap)}${record ? ' · din beste runde' : ''}`;

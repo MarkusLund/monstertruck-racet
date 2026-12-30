@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Monstertruck-racet</title>
   <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="/src/campaign.css" />
 </head>
 <body>
   <div id="app">
@@ -20,6 +21,7 @@
         <header class="top">
           <h1>MONSTERTRUCK<span>-RACET</span></h1>
           <div class="tools">
+            <button data-do="campaign">Kampanje <kbd>C</kbd> <kbd class="pad hidden">R2</kbd></button>
             <button data-do="help">Slik spiller du <kbd>H</kbd></button>
             <button data-sound="toggle">Lyd <kbd>L</kbd></button>
           </div>
@@ -94,6 +96,7 @@
         </div>
       </div>
 
+      <div id="campaign" class="hidden"></div>
     </main>
   </div>
   <script type="module" src="/src/web/main.js"></script>
