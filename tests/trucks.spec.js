@@ -7,14 +7,15 @@ import { bodyGeometry } from '../src/render/truckgeo.js';
 import { open, startRace } from './helpers.js';
 
 const MODELS = TRUCKS.map((_, i) => i), FREE = MODELS.slice(0, FREE_TRUCKS);
-const MAKRELLEN = TRUCKS.findIndex((t) => t.id === 'makrellen');
+const BOSS_TRUCKS = MODELS.slice(FREE_TRUCKS), MAKRELLEN = TRUCKS.findIndex((t) => t.id === 'makrellen');
 
 test.describe('Modellista', () => {
   test('ti frie modeller og bosstruckene, med unike id-er og navn, og korte beskrivelser', () => {
     expect(FREE_TRUCKS).toBe(10);
     expect(new Set(TRUCKS.map((t) => t.id)).size).toBe(TRUCKS.length);
     expect(new Set(TRUCKS.map((t) => t.name)).size).toBe(TRUCKS.length);
-    expect(TRUCKS.map((t) => t.id)).toEqual(['glod', 'storm', 'troll', 'torden', 'rabalder', 'glefs', 'berserk', 'sirene', 'toffe', 'trehorn', 'makrellen']); // nye legges til bakerst
+    expect(TRUCKS.map((t) => t.id)).toEqual(['glod', 'storm', 'troll', 'torden', 'rabalder', 'glefs', 'berserk', 'sirene', 'toffe', 'trehorn', 'makrellen',
+      'geviret', 'klypa', 'brodden', 'fresen', 'trommelen', 'ildtunga', 'tallerkenen']); // nye legges til bakerst
     for (const { id, name, blurb } of TRUCKS) {
       expect(id).toMatch(/^[a-z]+$/);
       expect(name.length).toBeGreaterThan(0);
@@ -23,9 +24,14 @@ test.describe('Modellista', () => {
     }
   });
 
-  test('bare bosstruckene hører til en boss', () => {
+  test('bare bosstruckene hører til en boss, og hver boss kjører sin egen', () => {
     for (const m of FREE) expect(TRUCKS[m].boss, TRUCKS[m].name).toBeUndefined();
-    for (const { name, boss } of TRUCKS.slice(FREE_TRUCKS)) expect(Object.keys(BOSSES), name).toContain(boss);
+    for (const m of BOSS_TRUCKS) {
+      const { name, boss } = TRUCKS[m];
+      expect(Object.keys(BOSSES), name).toContain(boss);
+      expect(BOSSES[boss].truck, name).toBe(m);
+    }
+    expect(new Set(BOSS_TRUCKS.map((m) => TRUCKS[m].boss)).size).toBe(BOSS_TRUCKS.length);
   });
 
   test('ugyldige verdier faller tilbake til plassens egen modell', () => {
@@ -37,20 +43,23 @@ test.describe('Modellista', () => {
 test.describe('Frie og låste trucker', () => {
   test('tildelingen deler aldri ut en bosstruck av seg selv', () => {
     // Alle mulige ønsker fra tre plasser, og to boter i tillegg
-    const wishes = [null, ...MODELS];
+    const wishes = [null, ...MODELS], bad = [];
     for (const a of wishes) for (const b of wishes) for (const c of wishes) {
-      const wants = [a, b, c, null, null], out = assignTrucks(wants), seen = `${wants} → ${out}`;
-      expect(new Set(out).size, seen).toBe(5);
-      out.forEach((m, i) => { if (m !== wants[i]) expect(FREE, seen).toContain(m); });
+      const wants = [a, b, c, null, null], out = assignTrucks(wants);
+      if (new Set(out).size !== 5 || out.some((m, i) => m !== wants[i] && !FREE.includes(m))) bad.push(`${wants} → ${out}`);
     }
+    expect(bad).toEqual([]);
     expect(assignTrucks(Array(FREE_TRUCKS).fill(null))).toEqual(FREE);
   });
 
-  test('et ønske om Makrellen godtas, men bare for én', () => {
-    expect(isTruck(MAKRELLEN)).toBe(true);
+  test('et ønske om en bosstruck godtas, men bare for én', () => {
     expect(isTruck(TRUCKS.length)).toBe(false);
-    expect(assignTrucks([null, MAKRELLEN, null])).toEqual([0, MAKRELLEN, 2]);
-    expect(assignTrucks([MAKRELLEN, MAKRELLEN, null])).toEqual([MAKRELLEN, 1, 2]);
+    for (const m of BOSS_TRUCKS) {
+      expect(isTruck(m)).toBe(true);
+      expect(assignTrucks([null, m, null])).toEqual([0, m, 2]);
+      expect(assignTrucks([m, m, null])).toEqual([m, 1, 2]);
+    }
+    expect(assignTrucks(BOSS_TRUCKS.slice(0, 5)), 'fem ulike bosstrucker sammen').toEqual(BOSS_TRUCKS.slice(0, 5));
   });
 
   test('de ti frie fordeles og blas i som før', () => {
@@ -74,9 +83,14 @@ test.describe('Frie og låste trucker', () => {
     expect(nextTruck(6, 1, [], [6, 2, 8])).toBe(2);
     expect(nextTruck(6, -1, [], [6, 2, 8])).toBe(8);
     // Den som står på en truck utenfor lista, havner i en av endene.
-    expect(nextTruck(MAKRELLEN, 1, [])).toBe(0);
-    expect(nextTruck(MAKRELLEN, -1, [])).toBe(9);
-    expect(nextTruck(MAKRELLEN, 1, [0])).toBe(1);
+    for (const m of BOSS_TRUCKS) {
+      expect(nextTruck(m, 1, [])).toBe(0);
+      expect(nextTruck(m, -1, [])).toBe(9);
+      expect(nextTruck(m, 1, [0])).toBe(1);
+    }
+    // Med alle bosstruckene vunnet blar man gjennom hele lista, og en som er hoppet over, er fortsatt låst.
+    for (const m of MODELS) expect(nextTruck(m, 1, [], MODELS)).toBe((m + 1) % TRUCKS.length);
+    for (const m of BOSS_TRUCKS) expect(nextTruck(m - 1, 1, [], MODELS.filter((k) => k !== m)), TRUCKS[m].name).toBe((m + 1) % TRUCKS.length);
   });
 });
 
@@ -97,6 +111,15 @@ test('ingen modell sperrer utsikten framover fra spillkameraet', () => {
     const mesh = new THREE.Mesh(bodyGeometry(m, colors), mat);
     expect(share(mesh, 11.5, 8.6), `${TRUCKS[m].name} i ro`).toBeLessThan(0.02);
     expect(share(mesh, 14, 6.3), `${TRUCKS[m].name} i full fart`).toBeLessThan(0.12);
+  }
+});
+
+// Alle maskinene skal bygge den samme trucken, også når Math.random er i bruk ellers.
+test('geometrien til en modell er lik hver gang', () => {
+  const colors = { body: 0xe8412c, dark: 0xa82513, accent: 0xffc21a };
+  for (const m of MODELS) {
+    const [a, b] = [bodyGeometry(m, colors), bodyGeometry(m, colors)];
+    for (const name of ['position', 'normal', 'uv', 'color']) expect(a.attributes[name].array, `${TRUCKS[m].name} ${name}`).toEqual(b.attributes[name].array);
   }
 });
 

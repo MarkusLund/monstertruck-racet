@@ -71,7 +71,7 @@ test.describe('Dataene', () => {
       expect(new Set(list.map((x) => x.id)).size).toBe(list.length);
       for (const x of list) expect(x.name.length, x.id).toBeGreaterThan(2);
     }
-    expect([COLORS.length, SKINS.length, FLAMES.length]).toEqual([13, 7, 5]);
+    expect([COLORS.length, SKINS.length, FLAMES.length]).toEqual([13, 14, 5]);
     for (const c of COLORS) expect(c.ui).toMatch(/^#[0-9a-f]{6}$/);
     for (const f of FLAMES) expect(f.colors.length).toBe(3);
   });
@@ -244,7 +244,7 @@ test.describe('På skjermen', () => {
     test.setTimeout(180_000);
     const r = await page.evaluate(async () => {
       const { COLORS, SKINS, FLAMES } = await import('/src/sim/looks.js');
-      const { game, renderer } = window.__game, look = (k) => ({ color: COLORS[(k * 5 + 5) % 13].id, skin: SKINS[k % 7].id, flame: FLAMES[k % 5].id });
+      const { game, renderer } = window.__game, look = (k) => ({ color: COLORS[(k * 5 + 5) % 13].id, skin: SKINS[k % 14].id, flame: FLAMES[k % 5].id });
       game.start(5, 7);
       game.state = 'racing';
       const draw = (looks) => {

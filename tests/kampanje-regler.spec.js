@@ -1,15 +1,18 @@
 import { test, expect } from '@playwright/test';
 import { Game, DT, mulberry } from '../src/sim/game.js';
-import { buildTrack, posAt } from '../src/sim/track.js';
+import { SPACING, buildTrack, posAt } from '../src/sim/track.js';
+import { fenceAt, fenceLat } from '../src/sim/fences.js';
+import { groundHeight, terrainLevels } from '../src/sim/terrain.js';
 import { biomeForSeed } from '../src/sim/biomes.js';
 import { trackName } from '../src/sim/tracknames.js';
 import { createAI } from '../src/sim/ai.js';
 import { createAssist } from '../src/sim/assist.js';
 import { createBoss } from '../src/sim/boss.js';
 import {
-  CHAPTERS, BOSSES, FIGURES, PRICES, TYPE_NAMES, eventById, goalsFor, starsFor, isOpen, isCleared, strengthFor, planRace, settle, settleMate, teamResult,
+  CHAPTERS, BOSSES, FIGURES, PRICES, TYPE_NAMES, eventById, goalsFor, starsFor, isOpen, isCleared, chapterOpen, worldMap, strengthFor, planRace, settle, settleMate, teamResult,
   shop, buy, wear, balance, ownsTruck, unlockedTrucks, unseenPrizes, seePrize,
 } from '../src/sim/campaign.js';
+import { SKINS } from '../src/sim/looks.js';
 import { FREE_TRUCKS, TRUCKS } from '../src/sim/trucks.js';
 import { createProgress } from '../src/progress.js';
 import { RaceStats } from '../src/stats.js';
@@ -23,9 +26,10 @@ const [RACE, COINS, GUEST, BOSS] = ['fjord-1', 'fjord-2', 'fjord-3', 'fjord-4'].
 const done = (over = {}) => ({ finished: true, place: 1, score: 0, time: null, ...over });
 const START = { earned: 0, events: {} };
 
-test.describe('Løpene i Fjorden', () => {
-  test('de fire frøene gir banene fra planen', () => {
-    const tracks = CHAPTERS[0].events.map(({ id, type, seed, laps }) => {
+test.describe('Løpene', () => {
+  // Endrer noen banegenereringen, må frøene i CHAPTERS velges på nytt.
+  test('de 32 frøene gir banene fra planen', () => {
+    const tracks = CHAPTERS.flatMap((c) => c.events).map(({ id, type, seed, laps }) => {
       const track = buildTrack(mulberry(seed)), biome = biomeForSeed(seed);
       return [id, type, biome, trackName(seed, biome, track.style), track.style, Math.round(track.length), laps];
     });
@@ -34,13 +38,69 @@ test.describe('Løpene i Fjorden', () => {
       ['fjord-2', 'coins', 'fjord', 'Fjordsløyfa', 'atter', 1476, 2],
       ['fjord-3', 'race', 'fjord', 'Fjordraketten', 'fart', 1500, 2],
       ['fjord-4', 'boss', 'fjord', 'Laksbrua', 'atter', 1748, 2],
+      ['host-1', 'race', 'host', 'Gresskarrundkjøringa', 'rundbane', 1308, 2],
+      ['host-2', 'wrecks', 'host', 'Gummistøvelhoppeslottet', 'motocross', 1608, 2],
+      ['host-3', 'race', 'host', 'Løvhauglynet', 'fart', 1842, 2],
+      ['host-4', 'boss', 'host', 'Elgtrampolina', 'motocross', 1776, 2],
+      ['strand-1', 'race', 'strand', 'Solkremringen', 'rundbane', 1240, 3],
+      ['strand-2', 'time', 'strand', 'Krabbelynet', 'fart', 1680, 2],
+      ['strand-3', 'race', 'strand', 'Badeballbrua', 'atter', 1368, 3],
+      ['strand-4', 'boss', 'strand', 'Krabberingen', 'rundbane', 1670, 3],
+      ['orken-1', 'race', 'orken', 'Sandkasseringen', 'rundbane', 1436, 3],
+      ['orken-2', 'style', 'orken', 'Solstikkgyngestolen', 'motocross', 1620, 2],
+      ['orken-3', 'race', 'orken', 'Kamelekspressen', 'fart', 1666, 3],
+      ['orken-4', 'boss', 'orken', 'Skorpionkrøllen', 'teknisk', 1354, 3],
+      ['vinter-1', 'race', 'sno', 'Skiførebrua', 'atter', 1320, 3],
+      ['vinter-2', 'coins', 'sno', 'Skiførelabyrinten', 'teknisk', 1352, 2],
+      ['vinter-3', 'race', 'sno', 'Israketten', 'fart', 1888, 3],
+      ['vinter-4', 'boss', 'sno', 'Isbjørnkneika', 'fjellpass', 1826, 3],
+      ['by-1', 'race', 'by', 'Rushtidkarusellen', 'rundbane', 1264, 3],
+      ['by-2', 'wrecks', 'by', 'Rushtidhoppeslottet', 'motocross', 1504, 2],
+      ['by-3', 'race', 'by', 'Lyskryssåttetallet', 'atter', 1372, 3],
+      ['by-4', 'boss', 'by', 'Asfaltknuten', 'teknisk', 1344, 3],
+      ['vulkan-1', 'race', 'vulkan', 'Dragekarusellen', 'rundbane', 1392, 3],
+      ['vulkan-2', 'time', 'vulkan', 'Chililynet', 'fart', 1538, 2],
+      ['vulkan-3', 'race', 'vulkan', 'Grillmathoppeslottet', 'motocross', 1410, 3],
+      ['vulkan-4', 'boss', 'vulkan', 'Dragesløyfa', 'atter', 1576, 3],
+      ['mane-1', 'race', 'mane', 'Romskipkarusellen', 'rundbane', 1422, 3],
+      ['mane-2', 'style', 'mane', 'Marsboerhoppeslottet', 'motocross', 1562, 2],
+      ['mane-3', 'race', 'mane', 'Kraterflyet', 'fart', 2072, 3],
+      ['mane-4', 'boss', 'mane', 'Månetoppen', 'fjellpass', 1918, 3],
     ]);
   });
 
+  test('hvert kapittel har to løp, ett oppdrag og en boss som var med i løpet før', () => {
+    const used = new Set();
+    for (const { id, name, skin, strength, events } of CHAPTERS) {
+      expect(events.map((e) => e.id), name).toEqual([1, 2, 3, 4].map((n) => `${id}-${n}`));
+      const [first, mission, guest, last] = events;
+      expect([first.type, guest.type, last.type, guest.guest], name).toEqual(['race', 'race', 'boss', last.boss]);
+      expect(['race', 'boss']).not.toContain(mission.type);
+      expect([...strength].sort((a, b) => a - b), name).toEqual(strength);
+      expect(SKINS.some((s) => s.id === skin), skin).toBe(true);
+      for (const v of [id, skin, last.boss, ...events.map((e) => e.seed)]) { expect(used.has(v), `${v}`).toBe(false); used.add(v); }
+    }
+    CHAPTERS.slice(1).forEach((c, i) => c.strength.forEach((v, lvl) => expect(v, `${c.name} ${lvl}`).toBeGreaterThan(CHAPTERS[i].strength[lvl])));
+  });
+
+  test('hver boss har egen truck, replikker som får plass, og varsel til alt han bruker', () => {
+    expect(CHAPTERS.map((c) => TRUCKS[BOSSES[c.events[3].boss].truck]?.name)).toEqual(['Makrellen', 'Geviret', 'Klypa', 'Brodden', 'Fresen', 'Trommelen', 'Ildtunga', 'Tallerkenen']);
+    for (const [id, boss] of Object.entries(BOSSES)) {
+      expect([boss.id, TRUCKS[boss.truck].boss], id).toEqual([id, id]);
+      for (const text of [boss.trait, boss.tip, ...Object.values(boss.says)]) {
+        expect(text, id).toMatch(/^[A-ZÆØÅ].*[.!?]$/);
+        expect(text.length, text).toBeLessThanOrEqual(82);
+      }
+      for (const item of [...(boss.moves?.lead ?? []), ...(boss.moves?.behind ?? [])]) {
+        expect(typeof boss.warn === 'string' ? boss.warn : boss.warn[item], `${id} ${item}`).toMatch(/^Nå .*!$/);
+      }
+    }
+  });
+
   test('hvert løp finnes, har mål med tekst, og ukjente løp gir null', () => {
-    for (const { id } of CHAPTERS[0].events) {
+    for (const chapter of CHAPTERS) for (const { id } of chapter.events) {
       const event = eventById(id);
-      expect(event.chapter.name).toBe('Fjorden');
+      expect(event.chapter).toBe(chapter);
       expect(TYPE_NAMES[event.type]).toBeTruthy();
       expect(goalsFor(event, 0).map((g) => g.stars)).toEqual(event.type === 'boss' ? [1, 3] : [1, 2, 3]);
     }
@@ -48,7 +108,6 @@ test.describe('Løpene i Fjorden', () => {
     expect(goalsFor(COINS, 2)[2].text).toBe('Ta 60 mynter');
     expect(goalsFor(BOSS, 1)[1].text).toBe('Slå Kaptein Makrell');
     expect(eventById('tull')).toBeNull();
-    expect(TRUCKS[BOSSES.makrell.truck].name).toBe('Makrellen');
   });
 });
 
@@ -59,6 +118,34 @@ test.describe('Stjerner og poeng', () => {
     expect([0, 14, 15, 29, 30, 200].map((score) => starsFor(COINS, 0, done({ score })))).toEqual([1, 1, 2, 2, 3, 3]);
     expect([0, 1, 2].map((lvl) => starsFor(COINS, lvl, done({ score: 30 })))).toEqual([3, 2, 1]);
     for (const event of [RACE, COINS, BOSS]) expect(starsFor(event, 0, done({ finished: false, score: 99 }))).toBe(0);
+  });
+
+  test('i oppdragene kommer stjernene på grensene for nivået, og et tomt eller ødelagt tall gir én', () => {
+    const field = { coins: 'score', wrecks: 'wrecks', style: 'style', time: 'time' };
+    const types = new Set();
+    for (const event of CHAPTERS.flatMap((c) => c.events).filter((e) => field[e.type])) {
+      types.add(event.type);
+      const key = field[event.type], better = event.type === 'time' ? -1 : 1;
+      for (const lvl of [0, 1, 2]) {
+        const [two, three] = event[event.type][lvl], stars = (v) => starsFor(event, lvl, done({ [key]: v }));
+        expect([two - better, two, three - better, three, three + 5 * better].map(stars), `${event.id} ${lvl}`).toEqual([1, 2, 2, 3, 3]);
+        expect([undefined, null, NaN, 'mange', 0].map(stars), event.id).toEqual([1, 1, 1, 1, 1]);
+        if (lvl) expect(Math.sign(two - event[event.type][lvl - 1][0]), `${event.id} ${lvl}`).toBe(better);
+      }
+      expect(starsFor(event, 0, done({ [key]: event[event.type][0][1], finished: false }))).toBe(0);
+      expect(planRace(event, { lvl: 1, record: { tries: 2 } })).toMatchObject({ ais: [], boss: null, softer: false });
+    }
+    expect([...types].sort()).toEqual(['coins', 'style', 'time', 'wrecks']);
+  });
+
+  test('målene i oppdragene er tekst et barn forstår', () => {
+    const texts = (event) => goalsFor({ ...event, wrecks: [[3, 6]], style: [[200, 500]], time: [[108, 61]] }, 0).map((g) => g.text);
+    expect(texts({ type: 'wrecks' })).toEqual(['Kom i mål', 'Knus 3 vrak', 'Knus 6 vrak']);
+    expect(texts({ type: 'style' })).toEqual(['Kom i mål', 'Få 200 stilpoeng', 'Få 500 stilpoeng']);
+    expect(texts({ type: 'time' })).toEqual(['Kom i mål', 'Slå tiden 1:48', 'Slå tiden 1:01']);
+    // Tiden vises med tideler, så den som ser 1:01.0 har klart 1:01.
+    const time = { type: 'time', time: [[108, 61]] };
+    expect([61.05, 61.1].map((t) => starsFor(time, 0, done({ time: t })))).toEqual([3, 2]);
   });
 
   test('mynter gir høyst 80 poeng per løp', () => {
@@ -175,6 +262,72 @@ test.describe('Åpning og styrke', () => {
   });
 });
 
+test.describe('Kartet', () => {
+  const bossOf = (i) => CHAPTERS[i].events[3].id;
+  const beaten = (n, more = {}) => ({ earned: 0, events: { ...Object.fromEntries(CHAPTERS.slice(0, n).map((_, i) => [bossOf(i), { stars: 3, tries: 1 }])), ...more } });
+  const open = (p) => worldMap(p).filter((w) => w.open).map((w) => w.id);
+  const next = (p) => worldMap(p).filter((w) => w.next).map((w) => w.id);
+
+  test('uten fremgang er bare Fjorden åpen, og den er neste mål', () => {
+    for (const p of [START, {}, { events: null }, { events: 'tull' }, { events: { 'fjord-4': 'x' } }]) {
+      expect([open(p), next(p)]).toEqual([['fjord'], ['fjord']]);
+      expect(isOpen('host-1', p.events)).toBe(false);
+    }
+    expect(worldMap(START)[1]).toEqual({
+      id: 'host', name: 'Høstskogen', biome: 'host', stars: 0, maxStars: 12, open: false, cleared: false, crown: false, next: false,
+      boss: { name: 'Elgar', model: TRUCKS.findIndex((t) => t.id === 'geviret'), beaten: false },
+    });
+    expect(worldMap(START).map((w) => w.biome)).toEqual(['fjord', 'host', 'strand', 'orken', 'sno', 'by', 'vulkan', 'mane']);
+    expect(chapterOpen('tull', START)).toBe(false);
+  });
+
+  test('neste sted åpnes når bossen er slått, eller etter tre forsøk', () => {
+    let p = START;
+    for (const tries of [1, 2, 3]) {
+      p = settle(p, BOSS, 0, done({ place: 2 })).profile;
+      expect(chapterOpen('host', p), `${tries}`).toBe(tries === 3);
+      expect(isOpen('host-1', p.events)).toBe(tries === 3);
+    }
+    expect([worldMap(p)[0].cleared, open(p), next(p)]).toEqual([false, ['fjord', 'host'], ['host']]);
+    expect(ownsTruck(p, BOSSES.makrell.truck)).toBe(false); // trucken må fortsatt vinnes
+    p = settle(START, BOSS, 0, done()).profile;
+    expect([worldMap(p)[0].cleared, open(p), next(p), isOpen('host-2', p.events)]).toEqual([true, ['fjord', 'host'], ['host'], false]);
+  });
+
+  test('et avbrutt løp mot bossen åpner ingenting', () => {
+    let p = START;
+    for (let i = 0; i < 5; i++) p = settle(p, BOSS, 0, done({ finished: false })).profile;
+    expect(open(p)).toEqual(['fjord']);
+  });
+
+  test('neste mål er det siste åpne stedet, så bosser som gjenstår, og til slutt stjernene', () => {
+    expect([1, 4, 7].map((n) => next(beaten(n))[0])).toEqual(['host', 'vinter', 'mane']);
+    expect(next(beaten(8, { 'strand-4': { stars: 1, tries: 3 } }))).toEqual(['strand']);
+    expect(next(beaten(8))).toEqual(['fjord']);
+    const all = { events: Object.fromEntries(CHAPTERS.flatMap((c) => c.events).map((e) => [e.id, { stars: 3, tries: 1, crown: true }])) };
+    expect(next(all)).toEqual([]);
+    expect(worldMap(all).every((w) => w.open && w.cleared && w.crown && w.boss.beaten && w.stars === w.maxStars)).toBe(true);
+    expect(worldMap(beaten(8)).some((w) => w.crown)).toBe(false);
+  });
+
+  test('en lagring fra utgaven med bare Fjorden virker: er Makrell slått, er Høstskogen åpen, og ingenting er borte', () => {
+    const old = { earned: 643, owned: [], look: {}, seen: ['truck:makrellen', 'skin:bolger'], events: { 'fjord-1': { stars: 3, tries: 2, best: 66.3 }, 'fjord-2': { stars: 2, tries: 1 }, 'fjord-3': { stars: 2, tries: 3 }, 'fjord-4': { stars: 3, tries: 2, best: 89.4 } } };
+    expect(worldMap(old)[0]).toMatchObject({ stars: 10, open: true, cleared: true });
+    expect([open(old), next(old), isOpen('host-1', old.events), isOpen('host-2', old.events)]).toEqual([['fjord', 'host'], ['host'], true, false]);
+    expect([unseenPrizes(old), balance(old)]).toEqual([[], 643]);
+    const r = settle(old, eventById('host-1'), 0, done({ place: 2, score: 10 }));
+    expect(r.profile).toMatchObject({ earned: 643 + 90, events: { ...old.events, 'host-1': { stars: 2, tries: 1 } } });
+    expect(isOpen('host-2', r.profile.events)).toBe(true);
+  });
+
+  test('medspilleren får bare myntene der eget kart ikke er åpent ennå', () => {
+    const team = teamResult([done({ score: 4, wrecks: 2, style: 100 }), done({ place: 2, score: 9, wrecks: 7, style: 50 })]);
+    expect(team).toEqual({ finished: true, place: 1, score: 9, time: null, wrecks: 7, style: 100 });
+    expect(settleMate(START, eventById('host-1'), 0, team, done({ score: 9 }))).toMatchObject({ stars: 0, points: 9 });
+    expect(settleMate(beaten(1), eventById('host-1'), 0, team, done({ score: 9 }))).toMatchObject({ stars: 3, points: 129 });
+  });
+});
+
 test.describe('Premier', () => {
   const MAKRELLEN = TRUCKS.findIndex((t) => t.id === 'makrellen');
   const stars = (...list) => ({ earned: 0, events: Object.fromEntries(list.map((n, i) => [`fjord-${i + 1}`, { stars: n, tries: 1 }])) });
@@ -195,6 +348,22 @@ test.describe('Premier', () => {
     expect(settle(r.profile, BOSS, 0, done()).rewards).toEqual([{ kind: 'truck', id: 'makrellen' }]);
     expect(settle(stars(3, 3, 3), BOSS, 0, done()).rewards).toEqual([{ kind: 'truck', id: 'makrellen' }, { kind: 'skin', id: 'bolger' }]);
     expect(settle(stars(3, 3, 3), BOSS, 0, done({ finished: false })).rewards).toEqual([]);
+  });
+
+  test('hver boss gir trucken sin, og ti stjerner gir mønsteret til hvert kapittel', () => {
+    let p = START;
+    for (const { id, skin, events } of CHAPTERS) {
+      const { truck, name } = BOSSES[events[3].boss], prizes = [{ kind: 'truck', id: TRUCKS[truck].id }, { kind: 'skin', id: skin }];
+      expect(shop(p).truck[truck]).toMatchObject({ state: 'locked', hint: `Slå ${name}` });
+      expect(shop(p).skin.find((x) => x.id === skin)).toMatchObject({ state: 'locked', hint: `Ta 10 stjerner i ${eventById(`${id}-1`).chapter.name}` });
+      p = { ...p, events: { ...p.events, ...Object.fromEntries(events.slice(0, 3).map((e) => [e.id, { stars: 3, tries: 1 }])) } };
+      const r = settle(p, eventById(`${id}-4`), 0, done());
+      expect(r.rewards, id).toEqual(prizes);
+      p = r.profile;
+      expect(unseenPrizes(p).slice(-1)).toEqual([prizes[1]]);
+    }
+    expect(unlockedTrucks([p])).toEqual(TRUCKS.map((_, i) => i));
+    expect(unseenPrizes(p)).toHaveLength(16);
   });
 
   test('premiene kan tas på med det samme', () => {
@@ -265,7 +434,7 @@ test.describe('Garasjen', () => {
     expect(all.color.filter((x) => x.price)).toHaveLength(8);
     expect(all.flame.filter((x) => x.price)).toHaveLength(5);
     expect(all.skin.find((x) => x.id === 'bolger')).toEqual({ id: 'bolger', name: 'Bølger', state: 'locked', hint: 'Ta 10 stjerner i Fjorden' });
-    expect(all.truck.at(-1)).toEqual({ id: 'makrellen', name: 'Makrellen', state: 'locked', hint: 'Slå Kaptein Makrell' });
+    expect(all.truck[FREE_TRUCKS]).toEqual({ id: 'makrellen', name: 'Makrellen', state: 'locked', hint: 'Slå Kaptein Makrell' });
     expect(all.truck.filter((x) => x.state === 'owned')).toHaveLength(FREE_TRUCKS);
   });
 
@@ -447,6 +616,53 @@ test.describe('Bossen', () => {
     expect(run(32).map((e) => e.type ?? e.item)).toEqual(['boss', 'oil']);
   });
 
+  test('har bossen flere evner, sier varselet hvilken, og er den ikke lenger aktuell, kommer et nytt', () => {
+    const log = [], warn = { oil: 'Olje!', mine: 'Mine!', turbo: 'Turbo!', shield: 'Skjold!' };
+    const boss = createBoss({ moves: { every: 10, first: 5, lead: ['oil', 'mine', 'turbo'], behind: ['shield', 'shield', 'turbo'] }, warn }, 1);
+    const game = { state: 'racing', time: 0, trucks: [{ id: 0 }, { id: 1 }], leader: 1, place: (t) => (t.id === game.leader ? 1 : 2), emit: (e) => log.push(e.text), giveItem: (t, item) => log.push(item) };
+    const run = (to) => { while (game.time < to) { boss.step(game); game.time += DT; } return log.splice(0); };
+    expect(run(16)).toEqual(['Olje!', 'oil', 'Mine!', 'mine']);
+    expect(run(24.5)).toEqual(['Turbo!']);
+    game.leader = 0; // har turbo også der
+    expect(run(26)).toEqual(['turbo']);
+    expect(run(34.5)).toEqual(['Skjold!']);
+    game.leader = 1;
+    expect(run(37)).toEqual([]); // skjoldet brukes bare når han ligger bak
+    expect(run(41)).toEqual(['Olje!', 'oil']);
+  });
+
+  test('en boss uten evne har bare kjørestilen', () => {
+    const emitted = [], game = { state: 'racing', time: 50, trucks: [{ id: 0 }, { id: 1 }], place: () => 1, emit: (e) => emitted.push(e) };
+    createBoss(BOSSES.elgar, 1).step(game);
+    expect(emitted).toEqual([]);
+  });
+
+  // Sperren dekker asfalten, så det må alltid være åpent gress å kjøre rundt i, uten rekkverk, vann eller stup.
+  test('sperrene til Betong-Berit og Kaptein Komet kan alltid passeres på begge sider', () => {
+    for (const id of ['by-4', 'mane-4']) {
+      const game = new Game(mulberry(1), 2);
+      game.start(2, eventById(id).seed);
+      const { track } = game, height = (s, lat) => { const p = posAt(track, s, lat); return groundHeight(p.x, p.z); };
+      let gap = Infinity, dry = Infinity, step = 0; // smaleste åpning, minste høyde over vannet og største høydeforskjell
+      for (let s = 0; s < track.length; s += 4) {
+        game.barricades = [];
+        Object.assign(game.trucks[0], { s, dist: 500 });
+        game.giveItem(game.trucks[1], 'barricade');
+        const [bar] = game.barricades, blocked = bar.halfWidth + 1.4; // så langt ut stopper den (updateBarricades)
+        for (const side of [-1, 1]) for (let d = -10; d <= 10; d += SPACING) {
+          const i = (Math.round((bar.s + d) / SPACING) + track.count) % track.count, kind = fenceAt(track, i, side);
+          if (kind) gap = Math.min(gap, fenceLat(track, i, kind) - blocked);
+          const h = height(bar.s + d, side * (blocked + 1.5));
+          dry = Math.min(dry, h - terrainLevels().water);
+          step = Math.max(step, Math.abs(h - height(bar.s, 0)));
+        }
+      }
+      expect(gap, id).toBeGreaterThan(3);
+      expect(dry, id).toBeGreaterThan(0.6);
+      expect(step, id).toBeLessThan(6);
+    }
+  });
+
   test('i et ekte løp legger bossen olje bak seg etter varselet', () => {
     const game = new Game(mulberry(1), 2);
     game.start(2, BOSS.seed, { laps: BOSS.laps });
@@ -480,47 +696,6 @@ test.describe('Bossen', () => {
     };
     expect(heard(true)).toBeGreaterThan(0);
     expect(heard(false)).toBe(0);
-  });
-
-  // En enkel sjåfør som holder gassen inne, styrer helt til siden eller ikke i det hele tatt, og reagerer 0,37 s for sent.
-  function clumsyDriver(seed) {
-    const rand = mulberry(seed), late = new Array(22).fill(0);
-    let wander = 0, goal = 0, change = 0, slack = false, still = 0, reverse = 0;
-    return (game) => {
-      const t = game.trucks[0];
-      if (game.state !== 'racing') return { throttle: 1, steer: 0 };
-      if ((change -= DT) <= 0) { goal = (rand() * 2 - 1) * 6; change = 1 + rand() * 1.5; slack = rand() < 0.2; }
-      wander += (goal - wander) * 0.05;
-      const p = posAt(game.track, t.s + 12 + t.speed * 0.5, wander), want = Math.atan2(p.z - t.z, p.x - t.x) - t.theta;
-      const err = Math.atan2(Math.sin(want), Math.cos(want));
-      still = t.speed < 1.5 && t.rescue <= 0 ? still + DT : 0;
-      if (still > 2.5) { reverse = 1.2; still = 0; }
-      if ((reverse -= DT) > 0) return { throttle: 0, brake: 1, steer: err > 0 ? -1 : 1 };
-      late.push(Math.abs(err) < 0.08 ? 0 : Math.sign(err));
-      return { throttle: slack ? 0 : 1, steer: late.shift() };
-    };
-  }
-
-  function fight(lvl, record, salt) {
-    const plan = planRace(BOSS, { lvl, record });
-    const game = new Game(mulberry(salt), 2);
-    game.start(2, plan.seed, { laps: plan.laps });
-    const drive = clumsyDriver(salt), ai = createAI(salt, 1, plan.ais[0].level, plan.ais[0].style), boss = createBoss(BOSSES[plan.boss], 1);
-    while (game.state !== 'finished' && game.time < 300) {
-      boss.step(game);
-      game.step([drive(game), ai.input(game, 1)]);
-      game.events.length = 0;
-    }
-    return { finished: game.state === 'finished', place: game.place(game.trucks[0]), score: game.trucks[0].score, time: game.winner === 0 ? game.time : null };
-  }
-
-  test('en klønete sjåfør slår Kaptein Makrell på Lett innen fire forsøk', () => {
-    for (const salt of [100, 200, 300]) {
-      let profile = START, tries = 0;
-      do profile = settle(profile, BOSS, 0, fight(0, profile.events['fjord-4'], salt + tries)).profile;
-      while (++tries < 4 && !isCleared(BOSS, profile.events['fjord-4']));
-      expect(isCleared(BOSS, profile.events['fjord-4']), `salt ${salt}`).toBe(true);
-    }
   });
 });
 

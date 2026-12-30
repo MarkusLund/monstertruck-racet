@@ -1,9 +1,10 @@
 // Kampanjen som data og rene regler: figurer, kapitler, løp, bosser, mål, stjerner, poeng, premier, garasjen og hvor sterke
 // motstanderne er. Alt fra lagringen kan være ødelagt eller mangle, så det går gjennom cleanRecord før det brukes.
+import { biomeForSeed } from './biomes.js';
 import { COLORS, FLAMES, SKINS } from './looks.js';
 import { TRUCKS } from './trucks.js';
 
-export const TYPE_NAMES = { race: 'Løp', coins: 'Myntjakt', boss: 'Boss' };
+export const TYPE_NAMES = { race: 'Løp', coins: 'Myntjakt', wrecks: 'Vrakfest', time: 'Mot klokka', style: 'Stilshow', boss: 'Boss' };
 
 const COIN_CAP = 80; // så mange mynter gir poeng i ett løp, så det ikke lønner seg å kjøre det samme i det uendelige
 const STAR_POINTS = 40;
@@ -14,6 +15,7 @@ const MIN_STRENGTH = -1;
 const BOT_STEP = 0.1; // hver bot er litt svakere enn den foran
 const MATE = 0.2; // så mye sterkere er de når to spiller sammen
 const SKIN_STARS = 10; // så mange stjerner i et kapittel gir mønsteret til kapitlet
+const BOSS_TRIES = 3; // så mange forsøk på bossen åpner neste kapittel, også når den ikke er slått
 const FREE_COLORS = 5; // plassfargene
 const PLAIN = 'Vanlig'; // plassens farge, truckens eget mønster eller vanlige flammer
 
@@ -27,11 +29,14 @@ export const PRICES = { color: 300, skin: 450, flame: 250 };
 const GOODS = { truck: TRUCKS, color: COLORS, skin: SKINS, flame: FLAMES };
 const OWNED_AS = { color: 'farge', skin: 'monster', flame: 'flamme' }; // slik det som er kjøpt lagres: «farge:rosa»
 
+const truckOf = (boss) => TRUCKS.findIndex((t) => t.boss === boss);
+
 // Bossene bruker power-ups som finnes. moves: every sekunder mellom hver gang og first før den første, og hva de bruker når de
-// leder og når de ligger bak. style: egne tall til createAI. says.won sies når bossen vant, says.lost når den tapte.
+// leder og når de ligger bak. Uten moves er særtrekket bare kjørestilen. warn: varselet, eller ett for hver power-up.
+// style: egne tall til createAI. says.won sies når bossen vant, says.lost når den tapte.
 export const BOSSES = {
   makrell: {
-    id: 'makrell', name: 'Kaptein Makrell', truck: TRUCKS.findIndex((t) => t.id === 'makrellen'),
+    id: 'makrell', name: 'Kaptein Makrell', truck: truckOf('makrell'),
     says: {
       intro: 'Jeg fikk en gang en fisk så stor som en buss! Nesten, i hvert fall.',
       won: 'For et løp! Du er velkommen tilbake når du vil. Jeg tar med vafler.',
@@ -44,11 +49,99 @@ export const BOSSES = {
     moves: { every: 12, first: 4, lead: ['oil'], behind: [] },
     warn: 'Nå søler han tran!',
   },
+  elgar: {
+    id: 'elgar', name: 'Elgar', truck: truckOf('elgar'),
+    says: {
+      intro: 'Jeg tar livet med ro, jeg. Men sa noen «hopp»? Da er jeg i lufta!',
+      won: 'Oi, der hoppet jeg visst helt i mål! Kom tilbake når du vil. Jeg har blåbær.',
+      lost: 'Du slo meg, og jeg som hoppet så høyt! Nå må jeg ligge litt i lyngen. Bravo!',
+    },
+    trait: 'Hopper så ofte han kan, og gjør triks for å få turbo.',
+    tip: 'Hold hjulene på bakken og ta snarveiene.',
+    // hop og me.trick er høye nok til at han tar alle rampene, og me.hop er 0 fordi han ikke sladder.
+    style: { start: 1, rubber: 0.4, chase: 0.9, rally: 2.5, wait: 0.5, hop: 1, trick: 1, leap: 5, me: { hop: 0, trick: 4, ramp: 3 } },
+  },
+  klara: {
+    id: 'klara', name: 'Krabbe-Klara', truck: truckOf('klara'),
+    says: {
+      intro: 'Rett fram? Det er for folk, det! Vi krabber kjører sidelengs.',
+      won: 'Å, så gøy det var! Neste gang må du prøve litt sidelengs, du også.',
+      lost: 'Du kjørte fra meg, rett fram og alt! Begge klørne opp for deg!',
+    },
+    trait: 'Sladder gjennom alle svingene og får turbo ut av dem.',
+    tip: 'Hopp inn i svingene og sladd, du også, eller ta henne på rettstrekkene.',
+    style: { start: 1, rubber: 0.4, chase: 0.9, rally: 2.5, wait: 0.5, hop: 1, drifter: true, me: { hop: 1 } },
+  },
+  gro: {
+    id: 'gro', name: 'Grusomme Gro', truck: truckOf('gro'),
+    says: {
+      intro: 'Alle dyr er vennene mine. Men trucker? De får passe seg for minene mine!',
+      won: 'Godt kjørt, du! Kom tilbake, så får du hilse på skorpionen min. Han er snill.',
+      lost: 'Slått, og det av deg! Da er jeg visst ikke så grusom likevel. Bravo!',
+    },
+    trait: 'Legger miner bak seg når hun leder.',
+    tip: 'Hopp over minene, eller kjør utenom dem.',
+    style: { start: 1, rubber: 0.4, chase: 0.9, rally: 3, wait: 0.5 },
+    moves: { every: 12, first: 4, lead: ['mine'], behind: [] },
+    warn: 'Nå legger hun en mine!',
+  },
+  frida: {
+    id: 'frida', name: 'Frost-Frida', truck: truckOf('frida'),
+    says: {
+      intro: 'Hei. Det er kaldt her. Fint, ikke sant?',
+      won: 'Fint kjørt. Kom tilbake. Jeg har kakao.',
+      lost: 'Du vant. Jeg smiler nå. Inni meg.',
+    },
+    trait: 'Får skjold igjen og igjen, så ingenting biter på henne.',
+    tip: 'Sving mykt på isen. Skjoldet gjør henne ikke raskere.',
+    style: { start: 1, rubber: 0.4, chase: 0.9, rally: 2, wait: 0.5 },
+    moves: { every: 16, first: 5, lead: ['shield'], behind: ['shield'] },
+    warn: 'Nå får hun skjold!',
+  },
+  berit: {
+    id: 'berit', name: 'Betong-Berit', truck: truckOf('berit'),
+    says: {
+      intro: 'Pass opp, her er det veiarbeid! Det er det bestandig når jeg kommer.',
+      won: 'Ferdig i tide, for én gangs skyld! Kom tilbake. Veien er åpen for deg.',
+      lost: 'Du fant veien rundt alle sperrene mine! Du fortjener din egen hjelm.',
+    },
+    trait: 'Sperrer veien når hun ligger bak.',
+    tip: 'Kjør rundt sperren på siden, eller hopp over den.',
+    style: { start: 1, rubber: 0.4, chase: 0.9, rally: 2, wait: 0.5 },
+    moves: { every: 18, first: 5, lead: [], behind: ['barricade'] },
+    warn: 'Nå sperrer hun veien!',
+  },
+  dag: {
+    id: 'dag', name: 'Drage-Dag', truck: truckOf('dag'),
+    says: {
+      intro: 'Jeg blir så fort varm i hodet! Og i eksosen. Er du klar? Jeg er klar!',
+      won: 'Puh, jeg kokte nesten over! Bra kjørt. Sett deg ned, så griller vi pølser.',
+      lost: 'Grr! Nei, vent, det var jo kjempegøy! Du har slått en ekte drage.',
+    },
+    trait: 'Spruter ild og får turbo, om og om igjen.',
+    tip: 'Kjør tett bak ham, så drar han deg med i fart.',
+    style: { start: 1, rubber: 0.4, chase: 0.9, rally: 2, wait: 0.5 },
+    moves: { every: 12, first: 4, lead: ['turbo'], behind: ['turbo'] },
+    warn: 'Nå tenner han turboen!',
+  },
+  komet: {
+    id: 'komet', name: 'Kaptein Komet', truck: truckOf('komet'),
+    says: {
+      intro: 'Hilsen fra stjernene! Jeg har sett alle løpene dine og øvd på alt de andre kan.',
+      won: 'For et løp! Her på månen er det alltid lov å prøve en gang til.',
+      lost: 'Du er den raskeste i hele verdensrommet! Jeg har fløyet rundt og sjekket.',
+    },
+    trait: 'Kan litt av alt de andre bossene kan.',
+    tip: 'Bruk alt du har lært, og husk at du hopper høyt her.',
+    style: { start: 1, rubber: 0.4, chase: 0.9, rally: 2, wait: 0.5 },
+    moves: { every: 11, first: 4, lead: ['oil', 'mine', 'turbo'], behind: ['shield', 'turbo', 'barricade'] },
+    warn: { oil: 'Nå søler han olje!', mine: 'Nå legger han en mine!', turbo: 'Nå tenner han turboen!', shield: 'Nå får han skjold!', barricade: 'Nå sperrer han veien!' },
+  },
 };
 
 // Alt lagres med id-ene, aldri med plassen i lista. strength: styrken til den sterkeste motstanderen på Lett, Middels og Vanskelig.
-// guest: bossen som kjører med som vanlig bot. coins: myntene som gir ★★ og ★★★ på hvert nivå. skin: mønsteret man vinner med
-// nok stjerner i kapitlet.
+// guest: bossen som kjører med som vanlig bot. coins, wrecks, style og time: det som gir ★★ og ★★★ på hvert nivå i oppdraget av
+// samme type (time i sekunder). skin: mønsteret man vinner med nok stjerner i kapitlet.
 export const CHAPTERS = [
   { id: 'fjord', name: 'Fjorden', skin: 'bolger', strength: [-0.8, 0, 1.2], events: [
     { id: 'fjord-1', type: 'race', seed: 407, laps: 2 },
@@ -56,12 +149,65 @@ export const CHAPTERS = [
     { id: 'fjord-3', type: 'race', seed: 183, laps: 2, guest: 'makrell' },
     { id: 'fjord-4', type: 'boss', seed: 263, laps: 2, boss: 'makrell' },
   ] },
+  { id: 'host', name: 'Høstskogen', skin: 'lovfall', strength: [-0.7, 0.15, 1.3], events: [
+    { id: 'host-1', type: 'race', seed: 4, laps: 2 },
+    { id: 'host-2', type: 'wrecks', seed: 188, laps: 2, wrecks: [[3, 6], [5, 9], [7, 12]] },
+    { id: 'host-3', type: 'race', seed: 452, laps: 2, guest: 'elgar' },
+    { id: 'host-4', type: 'boss', seed: 204, laps: 2, boss: 'elgar' },
+  ] },
+  { id: 'strand', name: 'Stranda', skin: 'palmer', strength: [-0.6, 0.3, 1.4], events: [
+    { id: 'strand-1', type: 'race', seed: 354, laps: 3 },
+    { id: 'strand-2', type: 'time', seed: 146, laps: 2, time: [[108, 91], [87, 77], [77, 72]] },
+    { id: 'strand-3', type: 'race', seed: 58, laps: 3, guest: 'klara' },
+    { id: 'strand-4', type: 'boss', seed: 210, laps: 3, boss: 'klara' },
+  ] },
+  { id: 'orken', name: 'Ørkenen', skin: 'sanddyner', strength: [-0.5, 0.45, 1.5], events: [
+    { id: 'orken-1', type: 'race', seed: 232, laps: 3 },
+    { id: 'orken-2', type: 'style', seed: 376, laps: 2, style: [[300, 700], [600, 1400], [1200, 2600]] },
+    { id: 'orken-3', type: 'race', seed: 8, laps: 3, guest: 'gro' },
+    { id: 'orken-4', type: 'boss', seed: 216, laps: 3, boss: 'gro' },
+  ] },
+  { id: 'vinter', name: 'Vinterfjellet', skin: 'snokrystaller', strength: [-0.4, 0.6, 1.6], events: [
+    { id: 'vinter-1', type: 'race', seed: 33, laps: 3 },
+    { id: 'vinter-2', type: 'coins', seed: 161, laps: 2, coins: [[20, 35], [30, 50], [40, 65]] },
+    { id: 'vinter-3', type: 'race', seed: 65, laps: 3, guest: 'frida' },
+    { id: 'vinter-4', type: 'boss', seed: 185, laps: 3, boss: 'frida' },
+  ] },
+  { id: 'by', name: 'Byen', skin: 'neon', strength: [-0.3, 0.75, 1.7], events: [
+    { id: 'by-1', type: 'race', seed: 470, laps: 3 },
+    { id: 'by-2', type: 'wrecks', seed: 62, laps: 2, wrecks: [[3, 6], [5, 9], [7, 12]] },
+    { id: 'by-3', type: 'race', seed: 190, laps: 3, guest: 'berit' },
+    { id: 'by-4', type: 'boss', seed: 350, laps: 3, boss: 'berit' },
+  ] },
+  { id: 'vulkan', name: 'Vulkanen', skin: 'lavasprekker', strength: [-0.2, 0.9, 1.85], events: [
+    { id: 'vulkan-1', type: 'race', seed: 323, laps: 3 },
+    { id: 'vulkan-2', type: 'time', seed: 51, laps: 2, time: [[98, 83], [80, 71], [71, 67]] },
+    { id: 'vulkan-3', type: 'race', seed: 3, laps: 3, guest: 'dag' },
+    { id: 'vulkan-4', type: 'boss', seed: 155, laps: 3, boss: 'dag' },
+  ] },
+  { id: 'mane', name: 'Månen', skin: 'stjernehimmel', strength: [-0.1, 1, 2], events: [
+    { id: 'mane-1', type: 'race', seed: 109, laps: 3 },
+    { id: 'mane-2', type: 'style', seed: 221, laps: 2, style: [[300, 700], [700, 1800], [1500, 3500]] },
+    { id: 'mane-3', type: 'race', seed: 101, laps: 3, guest: 'komet' },
+    { id: 'mane-4', type: 'boss', seed: 125, laps: 3, boss: 'komet' },
+  ] },
 ];
 
 const isObject = (v) => !!v && typeof v === 'object';
 const count = (v, max = Infinity) => (Number.isInteger(v) && v > 0 ? Math.min(v, max) : 0);
 const chapterOf = (id) => CHAPTERS.find((c) => c.events.some((e) => e.id === id));
 const isTime = (v) => Number.isFinite(v) && v > 0;
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+// Oppdragene kjøres uten motstandere. text: målet, og reached: om resultatet når tallet n.
+const MISSIONS = {
+  coins: { text: (n) => `Ta ${n} mynter`, reached: ({ score }, n) => count(score) >= n },
+  wrecks: { text: (n) => `Knus ${n} vrak`, reached: ({ wrecks }, n) => count(wrecks) >= n },
+  style: { text: (n) => `Få ${n} stilpoeng`, reached: ({ style }, n) => count(style) >= n },
+  time: { text: (n) => `Slå tiden ${clock(n)}`, reached: ({ time }, n) => isTime(time) && time < n + 0.1 }, // tiden vises med tideler, så 1:31.0 er også nok
+};
+// Tallene som gir ★★ og ★★★ i et oppdrag.
+const limitsOf = (event, lvl) => event[event.type][cleanLevel(lvl)];
 
 export const cleanLevel = (lvl) => count(lvl, HARD);
 
@@ -80,29 +226,38 @@ export function eventById(id) {
 export function goalsFor(event, lvl) {
   const first = { stars: 1, text: 'Kom i mål' };
   if (event.type === 'boss') return [first, { stars: 3, text: `Slå ${BOSSES[event.boss].name}` }];
-  if (event.type === 'coins') return [first, ...event.coins[cleanLevel(lvl)].map((n, i) => ({ stars: i + 2, text: `Ta ${n} mynter` }))];
+  if (MISSIONS[event.type]) return [first, ...limitsOf(event, lvl).map((n, i) => ({ stars: i + 2, text: MISSIONS[event.type].text(n) }))];
   return [first, { stars: 2, text: 'Bli nummer 2' }, { stars: 3, text: 'Bli nummer 1' }];
 }
 
-// result: { finished, place, score, time }. finished: løpet gikk til mål (det stopper når den første er framme), så også den som
-// ligger sist har fullført. En boss er slått når spilleren er foran den.
+// result: { finished, place, score, time, wrecks, style }. finished: løpet gikk til mål (det stopper når den første er framme), så også
+// den som ligger sist har fullført. En boss er slått når spilleren er foran den. time er bare satt når spilleren vant (alene vinner
+// man alltid). wrecks og style er tellerne fra RaceStats (stats.js).
 export function starsFor(event, lvl, result) {
   if (!result?.finished) return 0;
   const { place } = result;
   if (event.type === 'boss') return place === 1 ? 3 : 1;
-  if (event.type === 'coins') return 1 + event.coins[cleanLevel(lvl)].filter((n) => count(result.score) >= n).length;
+  if (MISSIONS[event.type]) return 1 + limitsOf(event, lvl).filter((n) => MISSIONS[event.type].reached(result, n)).length;
   return place === 1 ? 3 : place === 2 ? 2 : 1;
 }
 
 // Klart: ★★ eller mer, og for en boss at den er slått.
 export const isCleared = (event, record) => cleanRecord(record).stars >= (event.type === 'boss' ? 3 : 2);
 
-// Et løp åpnes når det forrige i kapitlet er fullført, uansett plassering.
+// Et kapittel åpnes når bossen i det forrige er slått, eller etter tre forsøk på den. Det første er alltid åpent.
+export function chapterOpen(id, profile) {
+  const i = CHAPTERS.findIndex((c) => c.id === id);
+  if (i < 1) return i === 0;
+  const boss = CHAPTERS[i - 1].events.at(-1), record = cleanRecord(profile.events?.[boss.id]);
+  return isCleared(boss, record) || record.tries >= BOSS_TRIES;
+}
+
+// Et løp åpnes når det forrige i kapitlet er fullført, uansett plassering, og det første sammen med kapitlet.
 export function isOpen(id, events) {
-  const list = chapterOf(id)?.events;
+  const chapter = chapterOf(id), list = chapter?.events;
   if (!list) return false;
   const i = list.findIndex((e) => e.id === id);
-  if (i === 0) return true;
+  if (i === 0) return chapterOpen(chapter.id, { events });
   const before = cleanRecord(events?.[list[i - 1].id]);
   return before.tries > 0 || before.stars > 0;
 }
@@ -120,7 +275,7 @@ export function planRace(event, { lvl, record, mate = false } = {}) {
   const { tries } = cleanRecord(record);
   const full = strengthFor(event, lvl, 0, false), level = strengthFor(event, lvl, tries, isCleared(event, record));
   const own = BOSSES[boss ?? guest], extra = mate ? MATE : 0;
-  const bots = { race: 3, coins: 0, boss: 1 }[type];
+  const bots = { race: 3, boss: 1 }[type] ?? 0;
   const ais = Array.from({ length: bots }, (_, i) => ({
     level: Math.max(MIN_STRENGTH, level + extra - BOT_STEP * i), style: null,
     ...(own && i === 0 && { model: own.truck, ...(boss && { style: own.style, boss: true }) }), // som gjest er bossen en vanlig bot
@@ -130,6 +285,20 @@ export function planRace(event, { lvl, record, mate = false } = {}) {
 
 // Stjernene i et kapittel, høyst tre per løp.
 const chapterStars = (chapter, events) => chapter.events.reduce((sum, e) => sum + cleanRecord(events?.[e.id]).stars, 0);
+
+// Kartet: ett sted per kapittel. cleared: bossen er slått, og crown: på Vanskelig. next er stedet der noe venter: det siste åpne
+// kapitlet som ikke er klart, ellers det første som mangler stjerner. Har figuren alle stjernene, er det ingen.
+export function worldMap(profile) {
+  const list = CHAPTERS.map((c) => {
+    const event = c.events.at(-1), record = cleanRecord(profile.events?.[event.id]), cleared = isCleared(event, record), { name, truck } = BOSSES[event.boss];
+    return {
+      id: c.id, name: c.name, biome: biomeForSeed(event.seed), stars: chapterStars(c, profile.events), maxStars: c.events.length * 3,
+      open: chapterOpen(c.id, profile), cleared, crown: record.crown === true, boss: { name, model: truck, beaten: cleared },
+    };
+  });
+  const next = list.findLast((w) => w.open && !w.cleared) ?? list.find((w) => w.stars < w.maxStars);
+  return list.map((w) => ({ ...w, next: w === next }));
+}
 const coinPart = (result) => ({ label: 'Mynter', n: count(result.score, COIN_CAP) });
 
 // Gjør opp et løp: ny fremgang og det resultatskjermen viser. profile røres ikke. Et løp som ble avbrutt, teller ikke.
@@ -167,8 +336,8 @@ export function settle(profile, event, lvl, result, own = result) {
 
 // To som spiller sammen, får det beste av de to resultatene. Tiden er bare med når en av dem vant.
 export function teamResult(results) {
-  const best = results.reduce((a, b) => (b.place < a.place ? b : a));
-  return { ...best, score: Math.max(...results.map((r) => count(r.score))), time: best.place === 1 ? best.time : null };
+  const best = results.reduce((a, b) => (b.place < a.place ? b : a)), most = (key) => Math.max(...results.map((r) => count(r[key])));
+  return { ...best, score: most('score'), ...('wrecks' in best && { wrecks: most('wrecks'), style: most('style') }), time: best.place === 1 ? best.time : null };
 }
 
 // Oppgjøret for figuren til medspilleren, i samme form som settle. Er løpet ikke åpent for den ennå, får den bare poeng for myntene sine.

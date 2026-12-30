@@ -1,5 +1,5 @@
 // Geometrien til truckene, bygget i kode: de fem bilene, hjul, hjuloppheng og lekeflyet. Figurene står i truckfigures.js,
-// og bosstruckene i truckbosses.js.
+// og bosstruckene i truckbosses.js, truckbosses-land.js og truckbosses-fjell.js.
 // Alle delene av et karosseri slås sammen til én geometri med ett materiale: vertex-farge, «finish» per hjørne (ruhet, metall,
 // glød) og et lakkbilde (truckpaint.js) i én tekstur.
 // Lokale akser: +x fremover, +y opp, +z til høyre. Bakken er y = 0 og hjulene står i (±WHEEL_X, WHEEL_Y, ±WHEEL_Z).
@@ -10,6 +10,8 @@ import {
 } from './truckparts.js';
 import { shark, longship, fireEngine, locomotive, dino } from './truckfigures.js';
 import { trawler } from './truckbosses.js';
+import { moose, crab, scorpion } from './truckbosses-land.js';
+import { snowblower, mixer, dragon, ufo } from './truckbosses-fjell.js';
 
 export { WHEEL_X, WHEEL_Y, WHEEL_Z } from './truckparts.js';
 export { liveryTexture } from './truckpaint.js';
@@ -196,6 +198,13 @@ const BODIES = [
   { build: locomotive, bar: false },
   { build: dino, bar: false },
   { build: trawler },
+  { build: moose, bar: false },
+  { build: crab, bar: false },
+  { build: scorpion, bar: false },
+  { build: snowblower, bar: false },
+  { build: mixer },
+  { build: dragon, bar: false },
+  { build: ufo, bar: false },
 ];
 
 export function bodyGeometry(model, colors) {
@@ -221,6 +230,13 @@ const RIMS = [
   (accent) => ({ n: 12, w: 0.07, spoke: accent, dish: [0x1b1c20, 0.35, 0.7] }),
   () => ({ n: 4, w: 0.24, spoke: bone, dish: [0x3a3128, 0.7, 0.1] }),
   () => ({ n: 8, w: 0.1, spoke: tinted(0xe0a83a, 0.25, 0.8), ring: tinted(0xf4f5f7, 0.35, 0.2), dish: [0x17324a, 0.5, 0.3] }), // ratt
+  () => ({ n: 6, w: 0.2, spoke: wood, dish: [0x4a2f18, 0.8, 0] }), // Geviret
+  () => ({ n: 5, w: 0.2, spoke: bone, dish: [0x1b1c20, 0.35, 0.7] }), // Klypa
+  (accent) => ({ n: 9, w: 0.1, spoke: accent, dish: [0x1b1c20, 0.35, 0.7] }), // Brodden
+  () => ({ n: 6, w: 0.11, spoke: tinted(0xf4f9ff, 0.4, 0.05), dish: [0x2b7fb8, 0.3, 0.3] }), // Fresen: iskrystall
+  () => ({ n: 5, w: 0.24, spoke: tinted(0xff6a1a, 0.35, 0), ring: tinted(0xf4f5f7, 0.35, 0.2), dish: [0x1b1c20, 0.35, 0.7] }), // Trommelen: trafikkjegle
+  () => ({ n: 7, w: 0.13, spoke: [0x1b1c20, 0.35, 0.7], dish: tinted(0xff4a0a, 0.5, 0, 0.8) }), // Ildtunga: glør
+  () => ({ n: 9, w: 0.08, ring: tinted(0x12c8ec, 0.3, 0, 0.9), dish: [0x1b1c20, 0.35, 0.7] }), // Tallerkenen: neon
 ];
 
 // Ett hjul med ytterside mot +z.

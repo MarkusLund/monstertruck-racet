@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { open } from './helpers.js';
 import { Game, mulberry } from '../src/sim/game.js';
 import { createAI } from '../src/sim/ai.js';
+import { BOSSES } from '../src/sim/campaign.js';
 
 // Kjører ett helt løp med én AI-truck i ren simulering (uten main.js-løkka) og returnerer sluttid og antall redninger.
 const runRace = (page, seed, level, maxSeconds = 400) => page.evaluate(async ([seed, level, maxSeconds]) => {
@@ -110,4 +111,54 @@ test('en egen kjørestil endrer løpet, og en tom stil gjør det ikke', () => {
   expect(field(263, 1, {})).toEqual(plain);
   expect(field(263, 1, { tempo: 0.5 })[0]).toBeGreaterThan(plain[0]);
   expect(field(263, 1, { me: { hop: 3 } })).not.toEqual(plain);
+});
+
+// Tallene for et løp på én runde alene, med det som skjer på veien.
+function solo(seed, level, style) {
+  const game = new Game(mulberry(1), 1), ai = createAI(seed, 0, level, style), count = {};
+  game.start(1, seed, { laps: 1 });
+  while (game.state !== 'finished' && game.time < 200) {
+    game.step([ai.input(game, 0)]);
+    for (const { type } of game.events) count[type] = (count[type] ?? 0) + 1;
+    game.events.length = 0;
+  }
+  return { finished: game.state === 'finished', time: game.time, tricks: count.trickland ?? 0, fails: count.trickfail ?? 0, boosts: count.boost ?? 0, rescues: count.rescue ?? 0 };
+}
+
+test('Elgar hopper og gjør triks hele veien, og lander dem', () => {
+  for (const level of [-1, -0.7, 0.15, 1.3]) {
+    const elgar = solo(204, level, BOSSES.elgar.style);
+    expect(elgar.finished, `${level}`).toBe(true);
+    expect(elgar.tricks, `${level}`).toBeGreaterThanOrEqual(4);
+    expect(elgar.fails, `${level}`).toBeLessThanOrEqual(1);
+    expect(elgar.rescues, `${level}`).toBeLessThanOrEqual(1);
+  }
+});
+
+test('Krabbe-Klara sladder gjennom svingene og får turbo, også når hun kjører rolig', () => {
+  for (const level of [-1, -0.6, 0.3, 1.4]) {
+    const klara = solo(210, level, BOSSES.klara.style);
+    expect(klara.finished, `${level}`).toBe(true);
+    expect(klara.boosts, `${level}`).toBeGreaterThanOrEqual(3);
+    expect(klara.rescues, `${level}`).toBeLessThanOrEqual(1);
+  }
+  expect(solo(210, -0.6).boosts).toBe(0);
+});
+
+test('en boss venter på den som er langt bak, og kjører bedre når den selv er det', () => {
+  // Den andre står enten stille ved start eller er langt foran, og vi måler hvor langt bossen kommer på 20 sekunder.
+  const reach = (style, other) => {
+    const game = new Game(mulberry(1), 2), ai = createAI(5, 1, -0.5, style);
+    game.start(2, 210);
+    game.boxes = [];
+    while (game.time < 20) {
+      game.step([{ throttle: 0, steer: 0 }, ai.input(game, 1)]);
+      if (other) game.trucks[0].dist = game.trucks[1].dist + other;
+      game.events.length = 0;
+    }
+    return game.trucks[1].dist;
+  };
+  expect(reach({ wait: 0.5 })).toBeLessThan(reach({}) * 0.9);
+  expect(reach({ rally: 2 }, 100)).toBeGreaterThan(reach({}, 100) * 1.05);
+  expect(reach({ rally: 0, wait: 0, leap: 0, drifter: false }, 100)).toBe(reach(null, 100));
 });

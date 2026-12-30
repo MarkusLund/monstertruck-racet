@@ -63,8 +63,8 @@ test.describe('Truckmodellen', () => {
   test('få tegnekall og rimelig antall trekanter for alle modellene', async ({ page }) => {
     expect(await page.evaluate(() => window.__game.renderer.trucks.length)).toBe(5);
     for (const { model, calls, tris } of await measure(page)) {
-      expect(calls, `modell ${model}`).toBeLessThan(12);
-      expect(tris, `modell ${model}`).toBeLessThan(14000);
+      expect(calls, TRUCKS[model].name).toBeLessThan(12);
+      expect(tris, TRUCKS[model].name).toBeLessThan(14000);
     }
   });
 
@@ -73,11 +73,11 @@ test.describe('Truckmodellen', () => {
     expect(r.map((q) => q.model)).toEqual(TRUCKS.map((_, i) => i));
     expect(new Set(r.map((q) => q.verts)).size).toBe(TRUCKS.length);
     for (const q of r) {
-      expect(q.finite).toBe(true);
-      expect(q.length, `modell ${q.model}`).toBeGreaterThan(5.5);
-      expect(q.length, `modell ${q.model}`).toBeLessThan(7);
-      expect(q.width, `modell ${q.model}`).toBeLessThan(4);
-      expect(q.top, `modell ${q.model}`).toBeLessThan(4.9);
+      expect(q.finite, TRUCKS[q.model].name).toBe(true);
+      expect(q.length, TRUCKS[q.model].name).toBeGreaterThan(5.5);
+      expect(q.length, TRUCKS[q.model].name).toBeLessThan(7);
+      expect(q.width, TRUCKS[q.model].name).toBeLessThan(4);
+      expect(q.top, TRUCKS[q.model].name).toBeLessThan(4.9);
       expect(q.wheels).toEqual(r[0].wheels);
     }
   });

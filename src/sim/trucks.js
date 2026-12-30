@@ -13,6 +13,13 @@ export const TRUCKS = [
   { id: 'toffe', name: 'Tøffe', blurb: 'Damplokomotiv med skorstein og plog' },
   { id: 'trehorn', name: 'Trehorn', blurb: 'Dinosaur med tre horn og nakkekrage' },
   { id: 'makrellen', name: 'Makrellen', blurb: 'Fiskeskøyte med kran og livbøyer', boss: 'makrell' },
+  { id: 'geviret', name: 'Geviret', blurb: 'Elg med diger mule og enda større gevir', boss: 'elgar' },
+  { id: 'klypa', name: 'Klypa', blurb: 'Krabbe med badeball og to svære klør', boss: 'klara' },
+  { id: 'brodden', name: 'Brodden', blurb: 'Skorpion med kaktus og diger giftbrodd', boss: 'gro' },
+  { id: 'fresen', name: 'Fresen', blurb: 'Snøfreser som spruter høyere enn hus', boss: 'frida' },
+  { id: 'trommelen', name: 'Trommelen', blurb: 'Betongbil med svær tønne på ryggen', boss: 'berit' },
+  { id: 'ildtunga', name: 'Ildtunga', blurb: 'Drage med vinger og eksos i gapet', boss: 'dag' },
+  { id: 'tallerkenen', name: 'Tallerkenen', blurb: 'UFO på hjul, helt fra månen', boss: 'komet' },
 ];
 export const FREE_TRUCKS = 10;
 

@@ -59,14 +59,15 @@ const PRIZE_SKIN = { ...PRIZE, kind: 'skin', title: 'Du vant et nytt mønster!',
 
 // Garasjen med ekte trucker, farger, mønstre og flammer. 380 poeng er nok til noe, men ikke alt.
 const POINTS = 380, PRICES = { color: 300, skin: 450, flame: 250 };
+const WON_SKINS = { bolger: 'Fjorden', lovfall: 'Høstskogen', palmer: 'Stranda', sanddyner: 'Ørkenen', snokrystaller: 'Vinterfjellet', neon: 'Byen', lavasprekker: 'Vulkanen', stjernehimmel: 'Månen' };
 const garage = (tab, over = {}) => {
   const look = { ...LOOK, flame: null, ...over.look };
   const [list, free] = { truck: [TRUCKS, 10], color: [COLORS, 5], skin: [SKINS, 0], flame: [FLAMES, 0] }[tab];
   const items = list.map(({ id, name }, i) => {
     const mine = i < free || look[tab] === id, on = tab === 'truck' ? i === 4 : look[tab] === id;
     if (tab === 'truck') return { id, name, model: i, state: on ? 'on' : mine ? 'owned' : 'locked', ...(!mine && { hint: 'Slå Kaptein Makrell' }) };
-    const state = on ? 'on' : mine ? 'owned' : id === 'bolger' ? 'locked' : PRICES[tab] <= POINTS ? 'buy' : 'poor';
-    return { id, name, state, ...(['buy', 'poor'].includes(state) && { price: PRICES[tab] }), ...(state === 'locked' && { hint: 'Ta 10 stjerner i Fjorden' }), ...(list[i].colors && { swatch: list[i].colors }) };
+    const from = WON_SKINS[id], state = on ? 'on' : mine ? 'owned' : from ? 'locked' : PRICES[tab] <= POINTS ? 'buy' : 'poor';
+    return { id, name, state, ...(['buy', 'poor'].includes(state) && { price: PRICES[tab] }), ...(state === 'locked' && { hint: `Ta 10 stjerner i ${from}` }), ...(list[i].colors && { swatch: list[i].colors }) };
   });
   if (tab !== 'truck') items.unshift({ id: null, name: 'Vanlig', state: look[tab] ? 'owned' : 'on' });
   return { screen: 'garage', from: 'chapter', tab, points: POINTS, model: 4, slot: 0, name: 'Rabalder', items, ...over, look };
@@ -74,6 +75,23 @@ const garage = (tab, over = {}) => {
 const CLEARED = { ...FULL_CHAPTER, cleared: true, stars: 9, cards: CHAPTER.cards.map((c) => ({ ...c, open: true, next: c.id === 'fjord-3', stars: { 'fjord-2': 2, 'fjord-3': 1 }[c.id] ?? 3, ...(c.truck && { truck: 10 }) })) };
 const TO_PRIZE = { ...WON, main: 'next', next: true, mainText: 'Se premien!', mate: { ...UGLE, points: 134 }, boss: { ...WON.boss, truck: 10, look: null } };
 const CHOOSE = garage('truck', { from: 'event' });
+
+// Verdenskartet i samme form som worldMap i sim/campaign.js. n: hvor mange som er åpne, og resten er låst.
+const WORLDS = [['fjord', 'Fjorden', 'fjord', 'Kaptein Makrell', 10], ['host', 'Høstskogen', 'host', 'Elgar', 11], ['strand', 'Stranda', 'strand', 'Krabbe-Klara', 12], ['orken', 'Ørkenen', 'orken', 'Grusomme Gro', 13],
+  ['vinter', 'Vinterfjellet', 'sno', 'Frost-Frida', 14], ['by', 'Byen', 'by', 'Betong-Berit', 15], ['vulkan', 'Vulkanen', 'vulkan', 'Drage-Dag', 16], ['mane', 'Månen', 'mane', 'Kaptein Komet', 17]];
+const worldMap = (n, over = {}) => WORLDS.map(([id, name, biome, boss, model], i) => {
+  const cleared = i < n - 1;
+  return { id, name, biome, stars: cleared ? 12 - (i % 3) : 0, maxStars: 12, open: i < n, cleared, crown: cleared && i % 3 === 1, next: i === n - 1, boss: { name: boss, model, beaten: cleared }, ...over };
+});
+const MAP = { screen: 'map', worlds: worldMap(5), figure: REV, points: 1240, garage: { news: true } };
+const HOST = { id: 'host', name: 'Høstskogen', biome: 'host' };
+const named = (id, names) => names.map((name, i) => ({ id: `${id}-${i + 1}`, name }));
+// Et kapittel per verden, med det lengste banenavnet og oppdraget i hver.
+const chapterOf = (id, name, seeds, mission, names, boss, over = {}) => ({
+  ...FULL_CHAPTER, name, map: true, stars: 5,
+  cards: named(id, names).map((c, i) => card(1, ...[['race', 'Løp'], mission, ['race', 'Løp'], ['boss', 'Boss']][i], c.name, seeds[i], { id: c.id, laps: 3, open: i < 3, stars: [3, 2, 0, 0][i], next: i === 2, ...(i === 3 && { truck: boss, look: null }) })),
+  ...over,
+});
 const BLOCKED = { screen: 'blocked', text: 'Kampanjen er spilt i en nyere utgave av spillet. Oppdater spillet for å fortsette.' };
 const VIEWS = {
   kapittel: CHAPTER,
@@ -102,6 +120,29 @@ const VIEWS = {
   'garasje-farge': garage('color', { confirm: 'turkis' }),
   'garasje-monster': garage('skin'),
   'garasje-flamme': garage('flame'),
+  'kart-start': { ...MAP, worlds: worldMap(1), points: 0, garage: { news: false }, note: 'Fremgangen blir ikke lagret her' },
+  kart: MAP,
+  'kart-ferdig': { ...MAP, worlds: worldMap(9).map((w) => ({ ...w, crown: true })), figure: UGLE, points: 6120, garage: { news: false } },
+  'kapittel-host': chapterOf('host', 'Høstskogen', [4, 188, 452, 204], ['wrecks', 'Vrakfest'], ['Gresskarrundkjøringa', 'Gummistøvelhoppeslottet', 'Løvhauglynet', 'Elgar'], 11),
+  'kapittel-strand': chapterOf('strand', 'Stranda', [354, 146, 58, 210], ['time', 'Mot klokka'], ['Solkremringen', 'Krabbelynet', 'Badeballbrua', 'Krabbe-Klara'], 12),
+  'kapittel-orken': chapterOf('orken', 'Ørkenen', [232, 376, 8, 216], ['style', 'Stilshow'], ['Sandkasseringen', 'Solstikkgyngestolen', 'Kamelekspressen', 'Grusomme Gro'], 13),
+  'kapittel-vinter': chapterOf('vinter', 'Vinterfjellet', [33, 161, 65, 185], ['coins', 'Myntjakt'], ['Skiførebrua', 'Skiførelabyrinten', 'Israketten', 'Frost-Frida'], 14),
+  'kapittel-by': chapterOf('by', 'Byen', [470, 62, 190, 350], ['wrecks', 'Vrakfest'], ['Rushtidkarusellen', 'Rushtidhoppeslottet', 'Lyskryssåttetallet', 'Betong-Berit'], 15),
+  'kapittel-vulkan': chapterOf('vulkan', 'Vulkanen', [323, 51, 3, 155], ['time', 'Mot klokka'], ['Dragekarusellen', 'Chililynet', 'Grillmathoppeslottet', 'Drage-Dag'], 16),
+  'kapittel-mane': chapterOf('mane', 'Månen', [109, 221, 101, 125], ['style', 'Stilshow'], ['Romskipkarusellen', 'Marsboerhoppeslottet', 'Kraterflyet', 'Kaptein Komet'], 17),
+  'kapittel-neste': { ...CLEARED, map: true, nextWorld: HOST },
+  'kapittel-neste-lang': chapterOf('orken', 'Ørkenen', [232, 376, 8, 216], ['style', 'Stilshow'], ['Sandkasseringen', 'Solstikkgyngestolen', 'Kamelekspressen', 'Grusomme Gro'], 13, { cleared: true, nextWorld: { id: 'vinter', name: 'Vinterfjellet', biome: 'sno' } }),
+  'kapittel-siste': chapterOf('mane', 'Månen', [109, 221, 101, 125], ['style', 'Stilshow'], ['Romskipkarusellen', 'Marsboerhoppeslottet', 'Kraterflyet', 'Kaptein Komet'], 17, { cleared: true, nextWorld: null }),
+  'lopskort-vrak': { ...FULL_EVENT, id: 'host-2', type: 'wrecks', typeName: 'Vrakfest', name: 'Gummistøvelhoppeslottet', seed: 188, best: null, goals: ['Kom i mål', 'Knus 3 vrak', 'Knus 6 vrak'].map((text, i) => ({ stars: i + 1, text, done: i < 1 })) },
+  'lopskort-klokka': { ...FULL_EVENT, id: 'strand-2', type: 'time', typeName: 'Mot klokka', name: 'Krabbelynet', seed: 146, best: '1:51,3', goals: ['Kom i mål', 'Kjør på 1:48', 'Kjør på 1:31'].map((text, i) => ({ stars: i + 1, text, done: i < 1 })) },
+  'lopskort-stil': { ...FULL_EVENT, id: 'orken-2', type: 'style', typeName: 'Stilshow', name: 'Solstikkgyngestolen', seed: 376, best: null, goals: ['Kom i mål', 'Få 200 stilpoeng', 'Få 500 stilpoeng'].map((text, i) => ({ stars: i + 1, text, done: i < 1 })) },
+  'lopskort-gro': { ...FULL_BOSS, id: 'orken-4', name: 'Grusomme Gro', seed: 216, laps: 3, goals: [BOSS_GOALS[0], { stars: 3, text: 'Slå Grusomme Gro', done: false }], boss: { name: 'Grusomme Gro', truck: 13, look: null, intro: 'Små dyr får kjøre foran. Du får ikke det!', trait: 'Legger miner på veien når hun leder.', tip: 'Hopp over minene, eller kjør rundt dem.' } },
+  'resultat-vrak': { ...RESULT, id: 'host-2', type: 'wrecks', biome: 'host', achieved: '7 vrak', goals: ['Kom i mål', 'Knus 3 vrak', 'Knus 6 vrak'].map((text, i) => ({ stars: i + 1, text, done: true })) },
+  'resultat-klokka': { ...RESULT, id: 'strand-2', type: 'time', biome: 'strand', achieved: '1:39,2', stars: 2, before: 1, goals: ['Kom i mål', 'Kjør på 1:48', 'Kjør på 1:31'].map((text, i) => ({ stars: i + 1, text, done: i < 2 })) },
+  'resultat-videre': { ...WON, biome: 'fjord', nextWorld: HOST, boss: { ...WON.boss, truck: 10, look: null } },
+  'resultat-tap-apen': { ...LOST, biome: 'fjord', nextWorld: HOST, boss: { ...LOST.boss, truck: 10, look: null } },
+  'premie-host': { ...PRIZE, name: 'Geviret', text: 'Trucken til Elgar er din nå.', model: 11, biome: 'host' },
+  finale: { screen: 'finale', worlds: worldMap(9), figure: REV },
 };
 
 // Lager skjermen i siden. Kallene til act havner i window.__calls.
@@ -109,7 +150,7 @@ const VIEWS = {
 const mount = (page, settle = 0) => page.evaluate(async (settle) => {
   const { CampaignScreen } = await import('/src/campaignscreen.js');
   window.__calls = [];
-  const act = Object.fromEntries(['open', 'start', 'lvl', 'help', 'truck', 'trucks', 'mate', 'mateFigure', 'back', 'next', 'retry', 'chapter', 'close', 'figures', 'pick', 'create', 'garage', 'tab', 'item', 'drive'].map((k) => [k, (...args) => window.__calls.push([k, ...args])]));
+  const act = Object.fromEntries(['open', 'start', 'lvl', 'help', 'truck', 'trucks', 'mate', 'mateFigure', 'back', 'next', 'retry', 'chapter', 'close', 'figures', 'pick', 'create', 'garage', 'tab', 'item', 'drive', 'map'].map((k) => [k, (...args) => window.__calls.push([k, ...args])]));
   // Spillets egen kampanje lytter på det første elementet, så skjermen her får et nytt.
   const el = document.querySelector('#campaign').cloneNode();
   document.querySelector('#campaign').replaceWith(el);
@@ -357,6 +398,152 @@ test.describe('Innhold og valg', () => {
   });
 });
 
+test.describe('Verdenskartet', () => {
+  test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 844, height: 390 }); await open(page); await mount(page); });
+  const id = (page) => at(page).getAttribute('data-id');
+
+  test('åtte verdener med stjerner og bosser, og markøren starter på den neste', async ({ page }) => {
+    await render(page, MAP);
+    await expect(page.locator('#campaign h1')).toHaveText('Kartet');
+    await expect(page.locator('#campaign .sum')).toHaveText('45/961240 poeng'); // summen av alle verdenene
+    await expect(page.locator('#campaign .plate b')).toHaveText(WORLDS.map(([, name]) => name));
+    await expect(page.locator('#campaign .world:not(.locked) .plate i')).toHaveText(['12/12', '11/12', '10/12', '12/12', '0/12']);
+    await expect(page.locator('#campaign .guard.beaten')).toHaveCount(4); // resten er skygger
+    await expect(page.locator('#campaign .crown')).toHaveCount(1);
+    await expect(page.locator('#campaign .next')).toHaveAttribute('data-id', 'vinter');
+    await expect(page.locator('#campaign .next .go')).toHaveText('Kjør!');
+    await expect(page.locator('#campaign .here .face')).toBeVisible();
+    await nav(page, 0, 0, true);
+    await page.locator('[data-id="strand"]').click();
+    expect(await calls(page)).toEqual([['chapter', 'vinter'], ['chapter', 'strand']]);
+    await page.locator('#campaign').getByRole('button', { name: 'Hjem' }).click();
+    await page.locator('#campaign').getByRole('button', { name: 'Rev. Bytt figur' }).click();
+    await page.locator('#campaign').getByRole('button', { name: /^Garasjen/ }).click();
+    expect(await calls(page)).toEqual([['close'], ['figures'], ['garage']]);
+  });
+
+  test('en låst verden kan ikke åpnes, men sier hva som må til, både med pekefinger og piler', async ({ page }) => {
+    await render(page, VIEWS['kart-start']);
+    await expect(page.locator('#campaign .why:visible')).toHaveCount(0);
+    await page.locator('[data-id="host"]').click();
+    await expect(page.locator('#campaign .why:visible')).toHaveText('Slå Kaptein Makrell først');
+    await expect(page.locator('[data-id="host"]')).toHaveAccessibleName('Høstskogen. Låst. Slå Kaptein Makrell først');
+    await nav(page, 1, 0);
+    expect(await id(page)).toBe('strand');
+    await expect(page.locator('#campaign .why:visible')).toHaveText('Slå Elgar først');
+    await nav(page, 0, 0, true);
+    expect(await calls(page)).toEqual([]);
+    await nav(page, -1, 0);
+    await nav(page, -1, 0);
+    await nav(page, 0, 0, true);
+    expect(await calls(page)).toEqual([['chapter', 'fjord']]);
+  });
+
+  test('er alt klart, står figuren på månen, uten «Kjør!»', async ({ page }) => {
+    await render(page, VIEWS['kart-ferdig']);
+    await expect(page.locator('#campaign .crown')).toHaveCount(8);
+    await expect(page.locator('#campaign .go')).toHaveCount(0);
+    expect(await id(page)).toBe('mane');
+  });
+
+  test('veien går gjennom verdenene i rekkefølge, liggende og stående', async ({ page }) => {
+    const order = async () => page.locator('#campaign .world').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }));
+    for (const [width, height, columns] of [[844, 390, 4], [768, 1024, 2]]) {
+      await page.setViewportSize({ width, height });
+      await render(page, MAP);
+      const got = await order();
+      got.slice(1).forEach(([x, y], i) => {
+        const [x0, y0] = got[i], turn = (i + 1) % columns === 0; // opp en rad i enden, ellers rett bortover, annenhver vei
+        expect(turn ? [x, y < y0] : [Math.sign(x - x0), y], `${i + 2}. verden i ${width}x${height}`).toEqual(turn ? [x0, true] : [Math.floor(i / columns) % 2 ? -1 : 1, y0]);
+      });
+      await expect(page.locator('#campaign .road:visible')).toHaveCount(1);
+      await expect(page.locator('#campaign .road:visible .dash:not(.off)')).toHaveCount(5); // så langt er den åpen
+    }
+  });
+
+  test('fra kapitlet går «Kart» tilbake, og oppdragene har egne bilder', async ({ page }) => {
+    await render(page, VIEWS['kapittel-host']);
+    await expect(page.locator('#campaign h1')).toHaveText('Høstskogen');
+    await expect(page.locator('#campaign .badge.t-wrecks .icon')).toBeVisible();
+    await page.locator('#campaign').getByRole('button', { name: 'Kart' }).click();
+    expect(await calls(page)).toEqual([['map']]);
+    await expect(page.locator('#campaign').getByRole('button', { name: 'Hjem' })).toHaveCount(0);
+    const shapes = await page.evaluate(async (views) => {
+      const out = [];
+      for (const v of views) { window.__screen.render(v); out.push(document.querySelector('#campaign .badge :is(svg, i)').outerHTML); }
+      return out;
+    }, ['lopskort-vrak', 'lopskort-klokka', 'lopskort-stil', 'lopskort', 'lopskort_vanlig'].map((n) => VIEWS[n]));
+    expect(new Set(shapes).size).toBe(5);
+  });
+
+  test('når bossen er slått, er «Neste verden» det store valget, også etter premiene', async ({ page }) => {
+    await render(page, VIEWS['kapittel-neste']);
+    await expect(page.locator('#campaign .cleared p')).toHaveText('Du har klart Fjorden!Høstskogen er åpen nå');
+    await expect(page.locator('#campaign .main')).toHaveText(/^Neste verdenHøstskogen/);
+    await nav(page, 0, 0, true);
+    await page.locator('#campaign .main').click();
+    await page.locator('#campaign .cleared').getByRole('button', { name: 'Hjem' }).click();
+    expect(await calls(page)).toEqual([['chapter', 'host'], ['chapter', 'host'], ['close']]);
+
+    // Slås bossen igjen, er det ingen premie, og resultatet viser rett videre.
+    await render(page, VIEWS['resultat-videre']);
+    await expect(page.locator('#campaign .main')).toHaveText(/^Neste verden/);
+    await nav(page, 0, 0, true);
+    // Er den åpen etter tre tap, er «Prøv igjen» fortsatt først.
+    await render(page, null);
+    await render(page, VIEWS['resultat-tap-apen']);
+    await expect(page.locator('#campaign .main')).toHaveText(/^Prøv igjen/);
+    await page.locator('#campaign').getByRole('button', { name: /^Neste verden/ }).click();
+    expect(await calls(page)).toEqual([['chapter', 'host'], ['chapter', 'host']]);
+    // En premie går foran alt.
+    await render(page, null);
+    await render(page, { ...TO_PRIZE, nextWorld: HOST });
+    await expect(page.locator('#campaign .actions button')).toHaveText([/^Se premien!/]);
+  });
+
+  test('neste kapittel er en ny skjerm, så et dobbelttrykk ikke starter et løp', async ({ page }) => {
+    await mount(page, null);
+    await render(page, VIEWS['kapittel-neste']);
+    await page.waitForTimeout(400);
+    const pressed = await page.evaluate((view) => {
+      const s = window.__screen;
+      s.nav({ dx: 0, dy: 0 }, true);
+      s.render(view);
+      s.nav({ dx: 0, dy: 0 }, true);
+      return window.__calls.splice(0);
+    }, VIEWS['kapittel-host']);
+    expect(pressed).toEqual([['chapter', 'host']]);
+    await expect(page.locator('#campaign .page')).toHaveClass(/\bb-host\b/);
+    await expect(at(page)).toHaveAttribute('data-id', 'host-3');
+  });
+
+  test('etter den siste verdenen er «Hjem» det store valget', async ({ page }) => {
+    await render(page, VIEWS['kapittel-siste']);
+    await expect(page.locator('#campaign .cleared p')).toHaveText('Du har klart Månen!Alle verdenene er åpne');
+    await nav(page, 0, 0, true);
+    expect(await calls(page)).toEqual([['close']]);
+  });
+
+  test('finalen har alle åtte bosstruckene på rad og veien til kartet', async ({ page }) => {
+    await render(page, VIEWS.finale);
+    await expect(page.locator('#campaign .parade b')).toHaveText(TRUCKS.slice(10).map((t) => t.name));
+    await expect(page.locator('#campaign .message')).toContainText('Rev er mesteren!89 av 96 stjerner');
+    await page.waitForFunction(() => !window.__screen.queue.length);
+    await expect(page.locator('#campaign .parade canvas')).toHaveCount(8);
+    await nav(page, 0, 0, true);
+    await page.locator('#campaign').getByRole('button', { name: 'Hjem' }).click();
+    expect(await calls(page)).toEqual([['map'], ['close']]);
+  });
+
+  test('resultatet viser det man klarte i oppdraget', async ({ page }) => {
+    await render(page, VIEWS['resultat-vrak']);
+    await expect(page.locator('#campaign .achieved')).toHaveText('7 vrak');
+    await render(page, null);
+    await render(page, RESULT);
+    await expect(page.locator('#campaign .achieved')).toHaveCount(0);
+  });
+});
+
 test.describe('Garasjen', () => {
   test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 844, height: 390 }); await open(page); await mount(page); });
   const info = (page) => page.locator('#campaign .info');
@@ -434,7 +621,8 @@ test.describe('Garasjen', () => {
     await nav(page, 0, 0, true);
     expect(await calls(page)).toEqual([['back']]); // «Ferdig»
     await page.locator('#campaign').getByRole('button', { name: 'Neste side' }).click();
-    await expect(page.locator('#campaign .item b')).toHaveText(['Berserk', 'Sirene', 'Tøffe', 'Trehorn', 'Makrellen']);
+    await expect(page.locator('#campaign .item b')).toHaveText(['Berserk', 'Sirene', 'Tøffe', 'Trehorn', 'Makrellen', 'Geviret']);
+    await page.locator('#campaign').getByRole('button', { name: 'Neste side' }).click();
     await page.locator('#campaign').getByRole('button', { name: 'Neste side' }).click(); // rundt til det første
     await expect(page.locator('#campaign .item b').first()).toHaveText('Glød');
     expect(await calls(page)).toEqual([]);
@@ -443,9 +631,14 @@ test.describe('Garasjen', () => {
     const view = garage('truck', { from: 'event' });
     await render(page, { ...view, model: 7, items: view.items.map((i) => ({ ...i, state: i.id === 'sirene' ? 'on' : i.state === 'on' ? 'owned' : i.state })) });
     await expect(page.locator('#campaign .item.on')).toHaveText('Sirene');
-    // På en stor skjerm er alle framme samtidig.
+    // På en stor skjerm er alle mønstrene framme samtidig, og truckene står på to ark.
     await page.setViewportSize({ width: 1024, height: 768 });
-    await expect(page.locator('#campaign .item')).toHaveCount(TRUCKS.length);
+    await expect(page.locator('#campaign .item')).toHaveCount(9);
+    await expect(page.locator('#campaign .sheets span')).toHaveAccessibleName('Side 1 av 2');
+    await page.locator('#campaign').getByRole('button', { name: 'Neste side' }).click();
+    await expect(page.locator('#campaign .item b')).toHaveText(TRUCKS.slice(9).map((t) => t.name));
+    await render(page, garage('skin'));
+    await expect(page.locator('#campaign .item')).toHaveCount(SKINS.length + 1);
     await expect(page.locator('#campaign .sheets')).toBeHidden();
     await expect(at(page)).toHaveCount(1);
   });
@@ -662,7 +855,7 @@ const problems = (page) => page.evaluate(() => {
     }
   }
   // Det er alltid en vei hjem eller tilbake: helt innenfor skjermen, og over konfettien.
-  const out = [...el.querySelectorAll('.head [data-do="close"], .head [data-do="back"], .blocked [data-do="close"]')].filter((b) => {
+  const out = [...el.querySelectorAll('.head [data-do="close"], .head :is([data-do="back"], [data-do="map"]), .blocked [data-do="close"]')].filter((b) => {
     const r = b.getBoundingClientRect();
     return inside(r, box) && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && b.querySelector('svg');
   });

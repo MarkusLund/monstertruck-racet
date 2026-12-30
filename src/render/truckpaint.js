@@ -82,9 +82,41 @@ function frill(g, c) {
   }
 }
 
+// Fyller fra y0 til y1 med taggete kant, som pels. h: høyden på taggene, step: bredden (negativ = taggene står oppover).
+function tagger(g, w, y0, y1, h, color, step) {
+  const n = Math.ceil(w / Math.abs(step)), dir = Math.sign(step);
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(0, y0);
+  for (let i = 0; i < n; i++) { g.lineTo((i * w) / n, y1); g.lineTo(((i + 0.3) * w) / n, y1 + dir * h * (0.6 + 0.4 * ((i * 3) % 4) / 3)); }
+  g.lineTo(w, y1); g.lineTo(w, y0);
+  g.fill();
+}
+
 function waterline(g, w, y, c) {
   g.fillStyle = hex(c.dark); g.fillRect(0, y, w, 280 - y);
   g.fillStyle = '#f6f4ec'; g.fillRect(0, y, w, 7);
+}
+
+// Snø som synes på grunnfargen: hvit, men isblå på hvite trucker.
+const frost = (c) => (c.id === 'hvit' ? '#a9dcf7' : '#f6f9ff');
+
+// Snøkant langs høyden y med istapper i ulik lengde.
+function icicles(g, w, y) {
+  g.beginPath();
+  g.moveTo(0, y);
+  for (let i = 0; i * 26 < w; i++) { const x = i * 26, len = 16 + ((i * 7) % 5) * 7; g.quadraticCurveTo(x + 9, y + 12, x + 13, y + len); g.quadraticCurveTo(x + 17, y + 12, x + 26, y + 9); }
+  g.lineTo(w, y);
+  g.fill();
+}
+
+// Skjell i forskjøvne rader, med mørk kant og litt lys øverst.
+function scales(g, w, h, c) {
+  g.lineWidth = 3;
+  for (let j = 0; j * 17 < h; j++) for (let x = (j % 2) * 15; x < w + 15; x += 30) {
+    g.strokeStyle = hex(c.dark);
+    g.beginPath(); g.arc(x, j * 17, 15, 0.25, Math.PI - 0.25); g.stroke();
+  }
 }
 
 // Mønsteret per spiller. side: 640×280 sett fra høyre side (snuten til høyre), top: 640×360 med snuten til høyre.
@@ -204,6 +236,65 @@ const PAINT = [
     top(g) { g.fillStyle = '#8d989c'; g.fillRect(508, 0, 132, 360); },
     rear(g, c) { waterline(g, 360, 180, c); },
     seams: false, number: [492, 127, 20], roof: [404, 180, 42], name: [148, 40, 200], label: [138, 147, 23, 146],
+  },
+  { // Geviret: tykk pels nedover ryggen og lys buk, med taggete kant
+    side(g, c) {
+      tagger(g, 640, 0, 132, 26, hex(c.dark), 24);
+      tagger(g, 640, 280, 226, 20, '#f0dcc0', -20);
+    },
+    top(g, c) { g.save(); g.translate(0, 180); for (const s of [1, -1]) { g.scale(1, s); tagger(g, 640, 0, 34, 24, hex(c.dark), 20); } g.restore(); },
+    seams: false, number: [320, 192, 27], roof: [246, 180, 40], name: [198, 34, 130],
+  },
+  { // Klypa: prikker på skallet og lys underside
+    side(g) { g.fillStyle = '#ffe9cf'; g.fillRect(0, 153, 640, 127); },
+    top(g, c) {
+      g.fillStyle = hex(c.dark);
+      for (let i = 0; i < 46; i++) { g.beginPath(); g.arc(12 + i * 12, 10 + ((i * 0.618) % 1) * 340, 6 + ((i * 0.38) % 1) * 11, 0, 7); g.fill(); }
+    },
+    seams: false, number: [320, 205, 28], roof: [212, 180, 42], name: [198, 34, 130],
+  },
+  { // Brodden: mørk underside, og pansring med to rader flekker
+    side(g, c) { g.fillStyle = hex(c.dark); g.fillRect(0, 156, 640, 124); },
+    top(g, c) {
+      for (const [x, r] of [[78, 15], [148, 19], [214, 22], [280, 22], [420, 22], [516, 18]]) for (const s of [1, -1]) {
+        g.fillStyle = hex(c.dark); g.beginPath(); g.ellipse(x, 180 + s * r * 3.6, r * 0.8, r * 1.5, 0, 0, 7); g.fill();
+        g.fillStyle = hex(c.accent); g.beginPath(); g.ellipse(x, 180 + s * r * 3.6, r * 0.4, r * 0.95, 0, 0, 7); g.fill();
+      }
+    },
+    rear(g, c) { g.fillStyle = hex(c.dark); g.fillRect(0, 156, 360, 124); },
+    seams: false, number: [320, 192, 1], roof: [352, 180, 40], name: [198, 34, 130],
+  },
+  { // Fresen: snø som ligger på kantene og drypper ned som istapper
+    side(g, c) { g.fillStyle = frost(c); icicles(g, 640, 139); },
+    top(g, c) {
+      g.fillStyle = frost(c);
+      for (const s of [0, 1]) for (let i = 0; i < 11; i++) { g.beginPath(); g.ellipse(20 + i * 62, s * 360, 44, 46 + ((i * 17) % 22), 0, 0, 7); g.fill(); }
+    },
+    seams: false, number: [320, 208, 25], roof: [288, 180, 34], name: [180, 38, 180],
+  },
+  { // Trommelen: hvitt belte på førerhuset, og navnet på sidekassa
+    side(g, c) {
+      g.fillStyle = '#f8f8f4'; g.fillRect(382, 146, 258, 13);
+      g.fillStyle = hex(c.accent); g.fillRect(382, 162, 258, 5);
+    },
+    top() {},
+    seams: false, number: [288, 204, 23], roof: [494, 180, 36], name: [198, 34, 150], label: [357, 204, 19, 86],
+  },
+  { // Ildtunga: skjell
+    side(g, c) { scales(g, 640, 280, c); },
+    top(g, c) { scales(g, 640, 360, c); },
+    seams: false, number: [350, 198, 25], roof: [178, 180, 1], name: [198, 34, 150],
+  },
+  { // Tallerkenen: stråler ut fra kuppelen
+    side() {},
+    top(g, c) {
+      g.save(); g.translate(320, 180); g.scale(1, 0.58);
+      g.fillStyle = hex(c.dark);
+      for (let i = 0; i < 16; i++) { const a = ((i + 0.5) / 16) * Math.PI * 2; g.beginPath(); g.arc(0, 0, 262, a - 0.09, a + 0.09); g.lineTo(0, 0); g.fill(); }
+      g.strokeStyle = '#fbfaf4'; g.lineWidth = 9; g.beginPath(); g.arc(0, 0, 205, 0, 7); g.stroke();
+      g.restore();
+    },
+    seams: false, number: [320, 192, 1], roof: [92, 180, 36], name: [196, 34, 178],
   },
 ];
 

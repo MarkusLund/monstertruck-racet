@@ -27,6 +27,8 @@
 #campaign .rig canvas { filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .45)); }
 #campaign .badge { display: inline-flex; align-items: center; gap: 5px; padding: .15em .7em; border-radius: 999px; background: #39425f; font-size: .8em; font-weight: 900; white-space: nowrap; }
 #campaign .badge.t-coins { background: #6b4a06; color: #ffe066; }
+#campaign :is(.badge, .kind, .achieved) { &.t-wrecks { background: #7a2f1c; color: #ffc0a0; } &.t-time { background: #0d5a66; color: #9cf2ff; } &.t-style { background: #5a2a86; color: #ecc9ff; } }
+#campaign .badge .icon { width: 1.35em; height: 1.35em; stroke-width: 2.8; }
 #campaign .badge.t-boss { background: var(--c0); color: #10131a; }
 #campaign .tick { width: 1.5em; height: 1.5em; fill: none; stroke: #6df08a; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 #campaign .icon { width: 1.5em; height: 1.5em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -42,17 +44,71 @@
 #campaign .sum .star, #campaign .sum .coin-icon { margin-right: .35em; }
 #campaign .sum small { margin-left: .3em; font-size: 1em; }
 #campaign .me { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 22%; background: none; }
+#campaign :is(.back, .shop) { flex: none; }
 #campaign .shop { position: relative; display: flex; align-items: center; gap: .4em; background: #39425f; white-space: nowrap; }
 #campaign .news { position: absolute; right: -7px; top: -7px; width: 22px; height: 22px; border-radius: 50%; background: var(--sun); color: #10131a; font-size: 16px; line-height: 22px; font-weight: 900; animation: nudge 1.1s ease-in-out infinite; }
 #campaign .note { align-self: center; padding: .25em 1em; border-radius: 999px; background: #6b4a06; font-size: max(12.5px, .8em); font-weight: 700; }
 #campaign .note:empty { display: none; }
+
+/* Fargene til verdenen man er i (--sky og --soil fra b-klassene i style.css) ligger over hele skjermen. */
+#campaign .page[class*=" b-"]::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(color-mix(in srgb, var(--sky) 42%, #0b1020), color-mix(in srgb, var(--sky) 12%, #0b1020) 46%, color-mix(in srgb, var(--soil) 34%, #0b1020)); opacity: .82; }
+
+/* ---------- Verdenskartet: åtte steder langs en vei som går oppover, og bossen som sperrer veien ut av hvert av dem ---------- */
+#campaign .worlds { max-width: 80em; gap: 4px; }
+#campaign .worlds::before { content: ""; position: fixed; inset: 0; z-index: -1; background:
+  radial-gradient(circle at 12% 16%, #1a1f4a, transparent 42%), radial-gradient(1.5px 1.5px at 20% 30%, #fff, transparent), radial-gradient(2px 2px at 70% 20%, #fff, transparent), radial-gradient(1.5px 1.5px at 45% 70%, #fff, transparent), linear-gradient(#090d24, #0f2a4c 55%, #12507a);
+  background-size: auto, 190px 130px, 260px 170px, 230px 150px, auto; }
+#campaign .atlas { position: relative; z-index: 0; flex: 1; min-height: 0; max-height: 34em; display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); padding: 0 6% 0 1%; }
+#campaign .road { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#campaign .road.tall { display: none; }
+#campaign .road path { fill: none; vector-effect: non-scaling-stroke; }
+#campaign .edge { stroke: #d5dae4; stroke-width: 1.75em; } #campaign .tar { stroke: #2b3040; stroke-width: 1.45em; } #campaign .dash { stroke: var(--sun); stroke-width: .2em; stroke-dasharray: .9em .7em; }
+#campaign :is(.edge, .tar) { stroke-linecap: square; } /* skjøtene går i ett */
+#campaign .edge.off { stroke: #46567c; } #campaign .tar.off { stroke: #1b2540; } #campaign .dash.off { stroke: #46567c; }
+#campaign :is(.edge, .tar).space { stroke: none; } #campaign .dash.space { stroke: #fff; stroke-width: .42em; stroke-linecap: round; stroke-dasharray: 0 1em; } #campaign .dash.space.off { stroke: #7887b4; } /* det siste stykket kjører man gjennom rommet */
+#campaign .world { order: var(--wide); position: relative; min-width: 0; padding: 0; border-radius: 14px; background: none; box-shadow: none; }
+#campaign .world:hover:not(:disabled) { background: none; } #campaign .world:active:not(:disabled) { transform: none; } #campaign .world:active .scene { transform: scale(.96); }
+#campaign .world::before { content: ""; position: absolute; inset: -12% -8% 0; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--soil) 62%, transparent), transparent); }
+#campaign .scene { display: block; }
+#campaign .view { position: absolute; left: 3%; bottom: calc(24% + .45em); width: 94%; max-height: calc(76% - .45em); aspect-ratio: 200 / 140; }
+#campaign .view .scene { width: 100%; height: 100%; transition: transform .15s; }
+#campaign .guard { position: absolute; z-index: 2; right: -9%; bottom: calc(24% - .75em); width: 46%; height: 37%; }
+#campaign .world:nth-of-type(n+5) .guard { right: auto; left: -9%; } /* den øverste raden kjøres mot venstre */
+#campaign .guard .rig { width: 100%; height: 100%; } #campaign .guard:not(.beaten) canvas { filter: brightness(0) drop-shadow(0 0 1px #8fa0cc) drop-shadow(0 0 1px #8fa0cc); }
+#campaign .guard > svg { position: absolute; left: 50%; bottom: 82%; margin-left: -1em; width: 2em; height: 2em; } #campaign .guard .tick { left: auto; right: -4%; bottom: 0; width: 1.6em; height: 1.6em; padding: .25em; border-radius: 50%; background: #17733a; stroke: #fff; }
+#campaign .crown { fill: var(--sun); stroke: #10131a; stroke-width: 1.6; stroke-linejoin: round; }
+#campaign .plate { position: absolute; z-index: 2; left: 50%; top: calc(76% + 1.05em); display: flex; align-items: center; gap: .5em; padding: .1em .7em; border-radius: 999px; background: rgba(10, 14, 28, .88); white-space: nowrap; transform: translateX(-50%); }
+#campaign .plate b { font-size: 1.05em; font-weight: 900; font-style: italic; } #campaign .plate i { display: flex; align-items: center; gap: .15em; font-style: normal; }
+#campaign .plate .star { width: 1.15em; height: 1.15em; }
+#campaign .plate .lock { position: static; width: 1.15em; height: 1.15em; margin: 0; stroke-width: 0; }
+#campaign .world.next .plate { background: var(--sun); color: #10131a; } #campaign .next .plate .star { fill: #10131a; stroke: #10131a; }
+#campaign .world.next .scene { filter: drop-shadow(0 0 .5em var(--sun)) drop-shadow(0 0 .15em var(--sun)); animation: beckon 1.4s ease-in-out infinite; }
+#campaign .here { position: absolute; z-index: 3; left: 6%; bottom: calc(24% - .3em); width: 2.9em; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); animation: here .7s ease-in-out infinite alternate; }
+#campaign .here .face { border-radius: 50%; border: .2em solid var(--sun); } #campaign .here::after { content: ""; position: absolute; left: calc(50% - .45em); top: calc(100% - 2px); border: .45em solid transparent; border-top-color: var(--sun); }
+#campaign .world .go { position: absolute; z-index: 3; right: 6%; top: 6%; padding: .05em .55em; border-radius: 6px; background: var(--sun); color: #10131a; font-size: 1.3em; font-weight: 900; font-style: italic; animation: nudge 1.1s ease-in-out infinite; }
+#campaign .world:nth-of-type(n+5) .here { left: auto; right: 6%; } #campaign .world:nth-of-type(n+5) .go { right: auto; left: 6%; }
+#campaign .world.locked .scene { filter: saturate(.7) brightness(.68); } #campaign .world.locked::before { opacity: .35; } #campaign .world.locked b { opacity: .75; }
+#campaign .world.at { outline: none; } #campaign:not(.pointer) .world.at .plate { outline: 3px solid #fff; outline-offset: 2px; } #campaign:not(.pointer) .world.at:not(.next, .locked) .scene { filter: drop-shadow(0 0 .3em #fff); }
+#campaign .why { position: absolute; z-index: 4; left: 50%; bottom: 40%; width: max-content; max-width: 100%; display: none; padding: .35em .8em; border-radius: 10px; background: #eef0f5; color: #10131a; font-size: max(12.5px, .95em); line-height: 1.15; transform: translateX(-50%); animation: why .35s ease-out; }
+#campaign .why::after { content: ""; position: absolute; left: calc(50% - .5em); top: calc(100% - 1px); border: .5em solid transparent; border-top-color: #eef0f5; }
+#campaign .world.locked.at .why { display: block; } #campaign .world.locked.at .plate .lock { animation: rattle .4s linear; }
+#campaign .world:has(+ .world.locked.at) .guard { animation: beckon .5s ease-in-out infinite; } /* den man må slå */
+@keyframes beckon { 50% { transform: scale(1.06); } }
+@keyframes here { to { transform: translateY(-16%); } }
+@keyframes why { from { opacity: 0; transform: translate(-50%, 10px) scale(.8); } }
+@keyframes rattle { 20%, 60% { transform: rotate(-22deg); } 40%, 80% { transform: rotate(22deg); } }
 
 /* Kapitlet er klart: hva som har skjedd, og to store knapper videre. */
 #campaign .cleared { display: flex; align-items: center; gap: .5em 1em; padding: .6em 1em; border-radius: 12px; background: linear-gradient(105deg, #1f8f45 58%, #17733a 58.4%); font-weight: 700; animation: card-in .4s ease-out backwards; }
 #campaign .cleared:empty { display: none; }
 #campaign .cleared > .icon { width: 3.4em; height: 3.4em; color: var(--sun); }
 #campaign .cleared p { flex: 1; } #campaign .cleared strong { display: block; font-size: 1.6em; line-height: 1.1; font-weight: 900; font-style: italic; }
+#campaign .cleared button:not(.main) { min-height: 52px; display: flex; align-items: center; gap: .4em; font-size: 1.15em; background: #10131a; }
 #campaign .cleared .shop { min-height: 52px; font-size: 1.15em; background: #10131a; }
+
+/* «Neste verden» har bildet av den, så den er lett å finne uten å lese. */
+#campaign .onward { display: flex; align-items: center; gap: .4em; line-height: 1.05; text-align: left; white-space: nowrap; }
+#campaign .onward .scene { flex: none; width: 3.3em; height: 2.4em; margin: -.3em 0; } #campaign .onward small { display: block; font-size: max(12px, .6em); }
 
 /* ---------- Kapitlet: fire kort langs en vei som ender hos bossen ---------- */
 #campaign .cards { position: relative; z-index: 0; flex: 0 1 30em; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr); gap: 1.4em; padding: 6px 0; }
@@ -61,12 +117,15 @@
 #campaign .cards::before { border-image: linear-gradient(#c9ced8 3px, #262b38 3px calc(100% - 3px), #c9ced8 calc(100% - 3px)) 0 fill / 0 / 0 100vw; }
 #campaign .card { container-type: inline-size; position: relative; align-self: center; height: 88%; min-height: 0; padding: 6px; display: flex; flex-direction: column; align-items: stretch; gap: .35em; text-align: left; border-radius: 12px; background: #1a2033;
   animation: card-in .35s ease-out calc(var(--n) * 70ms) backwards; }
-#campaign .card.t-boss { height: 100%; background: linear-gradient(160deg, #24406e, #1a2033 60%); }
+#campaign .card.t-boss { height: 100%; background: linear-gradient(160deg, color-mix(in srgb, var(--soil) 45%, #1a2033), #1a2033 60%); }
 #campaign .card.next { box-shadow: 0 0 0 4px var(--sun), 0 0 34px rgba(255, 212, 0, .45); }
 #campaign .card .pic { position: relative; flex: 1; min-height: 0; display: block; }
 #campaign .card :is(.map, .rig) { position: absolute; inset: 0; }
 #campaign .card.t-boss .rig { inset: 0 2%; }
 #campaign .card .no { position: absolute; left: -2px; top: -2px; display: grid; place-items: center; width: 1.9em; height: 1.9em; border-radius: 10px 4px 10px 4px; background: #10131a; font-weight: 900; }
+#campaign .card .kind { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 2.3em; height: 2.3em; border-radius: 50%; } #campaign .card .kind.t-coins { background: #6b4a06; }
+#campaign .card .kind :is(.icon, .coin-icon) { width: 1.6em; height: 1.6em; } #campaign .card.locked .kind { opacity: .55; }
+#campaign .chapter h1 { display: flex; align-items: center; gap: .25em; } #campaign .chapter h1 .scene { flex: none; width: 1.75em; height: 1.25em; }
 #campaign .card.next .no { background: var(--sun); color: #10131a; }
 #campaign .card .go { position: absolute; right: -6px; top: -14px; padding: .1em .6em; border-radius: 6px; background: var(--sun); color: #10131a; font-size: 1.25em; font-weight: 900; font-style: italic; transform: rotate(6deg); animation: nudge 1.1s ease-in-out infinite; }
 #campaign .card .text { display: flex; flex-direction: column; align-items: flex-start; gap: .2em; padding: 0 .15em; }
@@ -75,7 +134,7 @@
 #campaign .card .star { width: 1.7em; height: 1.7em; }
 #campaign .card.t-boss .star { width: 2em; height: 2em; }
 #campaign .card.locked { cursor: default; background: #171b29; }
-#campaign .card.t-boss.locked { background: linear-gradient(160deg, #2c3f66, #171b29 70%); }
+#campaign .card.t-boss.locked { background: linear-gradient(160deg, color-mix(in srgb, var(--soil) 26%, #232a42), #171b29 70%); }
 #campaign .card.locked .map { filter: saturate(.3) brightness(.55); }
 #campaign .card.locked .rig canvas { filter: brightness(0) opacity(.75); } /* en skygge, så man blir nysgjerrig */
 #campaign .card.locked :is(.text, .stars) { opacity: .6; }
@@ -173,6 +232,7 @@
 #campaign .speaker .rig { height: 100%; margin: 0; }
 #campaign .speaker blockquote::after { border-color: transparent #eef0f5 transparent transparent; left: auto; right: calc(100% - 2px); top: calc(50% - .7em); }
 #campaign .result .goals { grid-area: goals; }
+#campaign .achieved { width: fit-content; display: flex; align-items: center; gap: .4em; padding: .1em .7em; border-radius: 999px; font-size: 1.25em; font-weight: 900; font-style: italic; }
 #campaign .points { grid-area: points; display: flex; flex-direction: column; justify-content: center; gap: .2em; padding: .5em .9em; border-radius: 10px; background: var(--plate); font-weight: 700; font-variant-numeric: tabular-nums; }
 #campaign .points ul { display: flex; flex-wrap: wrap; gap: 0 1.2em; font-size: max(12.5px, .9em); }
 #campaign .points p { width: fit-content; display: flex; align-items: center; gap: .4em; }
@@ -185,6 +245,22 @@
 #campaign .confetti:empty { display: none; }
 #campaign .confetti i { position: absolute; left: calc(var(--x) * 1%); top: -20px; width: 10px; height: 16px; border-radius: 2px; background: var(--c); opacity: 0; animation: fall 1.7s ease-in calc(var(--n) * .09s) both; }
 @keyframes fall { from { opacity: 1; transform: rotate(calc(var(--r) * 1deg)); } 80% { opacity: 1; } to { opacity: 0; transform: translateY(105vh) rotate(calc(var(--r) * 1deg + 540deg)); } }
+
+/* ---------- Finalen: de åtte bosstruckene skulder ved skulder på målstreken, annenhver litt bak ---------- */
+#campaign .finale { max-width: 72em; max-height: 44em; gap: .3em; }
+#campaign .finale h1 { font-size: 2.2em; text-align: center; }
+#campaign .finale::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 44%, #7a4a10, #2a1a4a 45%, #0b1020 80%); }
+#campaign .parade { isolation: isolate; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 0 3.5% 1.6em; }
+#campaign .parade::before { content: ""; position: absolute; left: 0; right: 0; align-self: end; height: min(20vh, 8em); z-index: -1; /* helt ut til kantene, for .parade er ikke posisjonert */ background: repeating-conic-gradient(#10131a 0 25%, #f4f4f0 0 50%) 0 0 / 2.4em 2.4em; opacity: .9; }
+#campaign .parade > div { position: relative; min-width: 0; animation: arrive .7s cubic-bezier(.2, .9, .3, 1.15) calc(var(--n) * .12s) backwards; }
+#campaign .parade .rig { position: absolute; left: -36%; right: -36%; bottom: 4%; height: 62%; z-index: 2; animation: cheer .5s ease-in-out calc(1.6s + var(--n) * .12s) 6 alternate; }
+#campaign .parade > div:nth-child(even) .rig { bottom: 36%; z-index: 1; }
+#campaign .parade b { position: absolute; left: 50%; top: calc(100% + .15em); font-size: max(11px, .78em); font-weight: 900; font-style: italic; white-space: nowrap; transform: translateX(-50%); }
+#campaign .finale .message { max-width: none; display: flex; align-items: center; justify-content: center; gap: .6em; } #campaign .finale .message :is(.face, .icon) { width: 3em; height: 3em; color: var(--sun); }
+#campaign .finale strong { display: block; font-size: 1.5em; line-height: 1.1; font-weight: 900; font-style: italic; color: var(--sun); } #campaign .finale .message span { display: flex; align-items: center; gap: .3em; }
+#campaign .finale .actions { display: flex; justify-content: center; padding: .4em 0 3px; }
+@keyframes arrive { from { opacity: 0; transform: translateX(-60vw) rotate(-5deg); } }
+@keyframes cheer { to { transform: translateY(-9%) rotate(-2deg); } }
 
 /* ---------- Figurene: et stort dyr per flis, alltid på samme sted ---------- */
 #campaign .faces { flex: 0 1 34em; min-height: 0; display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: .7em; }
@@ -253,6 +329,13 @@
 /* ---------- Stående iPad: kortene to og to, og løpet over valgene ---------- */
 @media (max-aspect-ratio: 1/1) {
   #campaign { font-size: clamp(13px, 2.3vw, 24px); }
+  #campaign .atlas { grid-template: repeat(4, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); max-height: none; padding: 0 8%; } #campaign .world { order: var(--tall); }
+  #campaign .world:nth-of-type(n) .guard { right: -9%; left: auto; } #campaign .world:nth-of-type(n) .here { left: 6%; right: auto; } #campaign .world:nth-of-type(n) .go { right: 6%; left: auto; }
+  #campaign .world:is(:nth-of-type(4n+3), :nth-of-type(4n+4)) .guard { right: auto; left: -9%; } #campaign .world:is(:nth-of-type(4n+3), :nth-of-type(4n+4)) .here { left: auto; right: 6%; } #campaign .world:is(:nth-of-type(4n+3), :nth-of-type(4n+4)) .go { right: auto; left: 6%; }
+  #campaign .road.tall { display: block; } #campaign .road.wide { display: none; }
+  #campaign .cleared { flex-wrap: wrap; } #campaign .cleared p { flex-basis: calc(100% - 6em); } #campaign .cleared .main { flex: 1; }
+  #campaign .parade { grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); row-gap: 1.6em; max-height: 30em; }
+  #campaign .parade > div:nth-child(n) .rig { left: -13%; right: -13%; bottom: 2%; height: 100%; }
   #campaign .cards { flex-basis: 44em; grid-template: minmax(0, 1fr) minmax(0, 1.25fr) / repeat(6, minmax(0, 1fr)); }
   #campaign .cards::before, #campaign .cards::after { top: 20%; }
   #campaign .card { grid-column: span 3; height: 100%; }
@@ -275,6 +358,8 @@
 
 /* Liggende telefon: tettere mellom kortene, så de lengste banenavnene får plass. */
 @media (max-height: 500px) {
+  #campaign .cleared:has(.onward) > .icon { display: none; }
+  #campaign .plate { font-size: .87em; gap: .35em; padding: .15em .55em; }
   #campaign .page:is(.event, .garage) { gap: 6px; } #campaign .event .actions .main { min-height: 48px; } #campaign .garage .main { min-height: 44px; }
   #campaign .sheets { gap: .5em; } #campaign .garage .main { padding-right: .7em; } #campaign .event .mate { height: 48px; } #campaign .mate .guest { width: 44px; height: 44px; }
   #campaign .event .goals li { grid-template-columns: 3.6em minmax(0, 1fr) auto; } #campaign .event .goals .tick { width: 1.2em; height: 1.2em; }
@@ -288,8 +373,13 @@
 /* Løpskortet på liggende telefon: med god plass blir kartet og målene større, og uten plass viker kartet for målene. */
 @container (max-width: 240px) { #campaign .event .mini { display: none; } }
 @media (max-height: 500px) { @container (min-height: 140px) { #campaign .event .mini { max-height: 5.8em; } #campaign .event .goals li { padding: .4em 0; } } }
+/* En liten telefon med hakk: bildet ved navnet viker, og knappene står tettere. */
+#campaign .chapter .head, #campaign .result .actions, #campaign .atlas { container-type: inline-size; }
+@container (max-width: 600px) { #campaign .chapter h1 .scene { display: none; } #campaign .result .actions button:not(.main) { padding: 0 .55em; } #campaign .plate { font-size: 11px; gap: .25em; } }
+@container (max-width: 760px) { #campaign .chapter .sum small { display: none; } }
 /* Der det er trangt, holder mynten: ordet «poeng» står under tallet på resultatet. */
-@media (max-width: 800px) { #campaign .chapter .sum small, #campaign .back kbd { display: none; } #campaign .chapter .head { gap: .7em; } }
+@media (max-width: 800px) { #campaign :is(.chapter, .worlds) .sum small, #campaign :is(.back, .onward) kbd, #campaign .actions:has(.onward) kbd { display: none; } #campaign :is(.chapter, .worlds) .head { gap: .6em; }
+  #campaign :is(.chapter, .worlds) .sum { gap: .7em; font-size: .95em; } #campaign .chapter h1 { font-size: 1.6em; } #campaign .head .shop { padding: 0 .7em; } #campaign .event h1 { font-size: 1.6em; } }
 
 @media (prefers-reduced-motion: reduce) {
   #campaign *, #campaign *::after { animation: none !important; transition: none !important; }

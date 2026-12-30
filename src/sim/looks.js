@@ -30,6 +30,13 @@ export const SKINS = [
   { id: 'prikker', name: 'Prikker' },
   { id: 'kamuflasje', name: 'Kamuflasje' },
   { id: 'hjerter', name: 'Hjerter' },
+  { id: 'lovfall', name: 'Løvfall' },
+  { id: 'palmer', name: 'Palmer' },
+  { id: 'sanddyner', name: 'Sanddyner' },
+  { id: 'snokrystaller', name: 'Snøkrystaller' },
+  { id: 'neon', name: 'Neon' },
+  { id: 'lavasprekker', name: 'Lavasprekker' },
+  { id: 'stjernehimmel', name: 'Stjernehimmel' },
 ];
 
 // colors: innerst ved eksosen, midt i flammen og ytterst på tungene.

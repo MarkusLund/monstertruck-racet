@@ -2,7 +2,7 @@ import { mulberry, DT, START_WINDOW } from './game.js';
 import { posAt, wrapS, nearest, halfWidthAt, SPACING } from './track.js';
 import { fenceAt, fenceLat } from './fences.js';
 import { SURFACE, DIRT } from './surfaces.js';
-import { MAX_SPEED, TRICK_TIME, turnRate } from './truck.js';
+import { MAX_SPEED, TRICK_TIME, DRIFT_TIERS, turnRate } from './truck.js';
 
 // AI-motstander: ren funksjon av spilltilstanden (ingen DOM, ingen Math.random). Tilfeldighet kommer fra mulberry.
 export const LEVELS = ['lett', 'middels', 'vanskelig'];
@@ -20,12 +20,22 @@ const PARAMS = [
 // Nivå -1: ekstra rolig, bare brukt i kampanjen.
 const CALM = { ...PARAMS[0], tempo: 0.52, burst: 0.7, delay: 12, wobble: 4.5, chase: 0.05, alert: 0.2, trick: 0, start: 0 };
 const ROWS = [CALM, ...PARAMS];
+// Det bare en egen kjørestil endrer. drifter: sladder gjennom alle svingene den kan. leap: sekunder mellom hoppene på rett vei
+// (0 = aldri). rally: så mange nivåer bedre kjører den fra start og når den er langt bak. wait: så mye saktere når den er langt foran.
+const HABITS = { drifter: false, leap: 0, rally: 0, wait: 0 };
+const OPENING = 8; // sekunder fra start med rally
+// Hopp-drift: laveste fart (m/s), minste sving (radianer) og hvor mye av den (sekunder) som må være igjen.
+const HOP = { from: 24, angle: 0.6, room: 1.3 }, DRIFTER_HOP = { from: 17, angle: 0.35, room: 0.8 };
+const DRIFT_TEMPO = 0.55; // så fort kjører en drifter minst inn i svingene
+const DRIFT_ENOUGH = DRIFT_TIERS[0] + 0.1; // og så lenge (ladning) holder den sladden, så den alltid gir turbo
+
+const blend = (a, b, f) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v + (b[k] - v) * f]));
 
 // Tallene for et nivå fra -1 til 2. Desimaler blander de to nærmeste radene, og hele nivåer gir raden slik den står.
 function paramsFor(level) {
   const x = clamp(level, -1, PARAMS.length - 1) + 1;
   const a = ROWS[Math.floor(x)], b = ROWS[Math.ceil(x)], f = x % 1;
-  const p = Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v + (b[k] - v) * f]));
+  const p = blend(a, b, f);
   p.delay = Math.round(p.delay); // hele steg
   return p;
 }
@@ -50,7 +60,7 @@ const PLAN_EVERY = 5; // sideplasseringen planlegges på nytt så ofte (steg)
 const PLAN_AHEAD = 75; // meter framover som planleggingen ser
 const LANES = 9; // så mange sideplasseringer vurderes
 const CORNER_K = 0.009; // krappere enn dette (rad/m) regnes som en sving
-const HOP_ANGLE = 0.6; // svinger som dreier mindre enn dette er ikke verdt en hopp-drift
+const LEAP_CLEAR = 1.6; // sekunder rett vei uten rampe som trengs for et hopp på flat vei, så man lander på hjulene
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -124,9 +134,11 @@ function trapSpot(track, o) {
 }
 
 // level: -1 (ekstra rolig) til 2 (vanskelig), også desimaler. style: egne tall for en bestemt kjørestil, med de samme feltene
-// som PARAMS, og `me` med feltene i CHARACTERS (begge deler har hop og trick).
+// som PARAMS og HABITS, og `me` med feltene i CHARACTERS (begge deler har hop og trick).
 export function createAI(seed, truckId, level, style = null) {
-  const p = { ...paramsFor(level), ...style };
+  const own = paramsFor(level), habits = { ...HABITS, ...style }, best = habits.rally ? paramsFor(level + habits.rally) : null;
+  let p = { ...own, ...habits };
+  const hopper = p.drifter ? DRIFTER_HOP : HOP;
   const me = { ...CHARACTERS[truckId % CHARACTERS.length], ...style?.me };
   const rand = mulberry((seed * 7919 + truckId * 104729 + 17) | 0);
   const steerHist = new Array(p.delay + 1).fill(0);
@@ -138,6 +150,7 @@ export function createAI(seed, truckId, level, style = null) {
   let corner = null, hopHere = false; // svingen vi er i (eller på vei inn i), og om den tas med hopp-drift
   let flying = false, stunts = false; // i lufta, og om vi gjør triks i dette svevet
   let ramp = null, rampJump = false; // rampen vi er på vei opp, og om vi hopper fra kanten
+  let leapIn = 2; // sekunder til neste hopp på rett vei
   let held = false; // hopp var inne i forrige steg (ett trykk = ett hopp)
   const noticed = new WeakMap(); // farer (olje, miner, raketter, sperrer, snarveier) -> om vi reagerer på dem
 
@@ -247,6 +260,8 @@ export function createAI(seed, truckId, level, style = null) {
       const info = trackInfo(track);
       const speed = t.speed;
       const vf = t.vx * Math.cos(t.theta) + t.vz * Math.sin(t.theta);
+      const lead = leadOf(game, t);
+      if (best) p = { ...blend(own, best, game.time < OPENING ? 1 : clamp((-lead - 20) / 60, 0, 1)), ...habits };
 
       // Feil: sideplasseringen drifter mot nye mål med jevne mellomrom, og styringen har et lavpassfiltrert avvik.
       wobbleTimer -= DT;
@@ -292,14 +307,13 @@ export function createAI(seed, truckId, level, style = null) {
       let tempo = t.turbo > 0 ? p.burst : p.tempo;
       // Gummibånd: lederen slakker litt av, mer jo større ledelse, og den som henger etter tar i mer.
       if (game.trucks.length > 1) {
-        let best = -Infinity;
-        for (const o of game.trucks) if (o !== t) best = Math.max(best, o.dist);
-        const lead = t.dist - best;
         tempo *= lead > 0 ? 1 - p.rubber * Math.min(1, lead / 80) : 1 + p.chase * clamp((-lead - 20) / 100, 0, 1);
+        tempo *= 1 - p.wait * clamp((lead - 60) / 100, 0, 1);
       }
+      if (p.drifter && hopHere) tempo = Math.max(tempo, DRIFT_TEMPO); // går det for sakte, slipper ikke hjulene
       const over = vf - Math.min(MAX_SPEED * tempo, cornerSpeed);
-      const throttle = over < 0 ? 1 : 0;
-      const brake = over > 3 ? Math.min(1, (over - 3) / BRAKE_ZONE) : 0;
+      let throttle = over < 0 ? 1 : 0;
+      let brake = over > 3 ? Math.min(1, (over - 3) / BRAKE_ZONE) : 0;
 
       // Styring: P-regulering mot vinkelfeil, forsinket med reaksjonstiden.
       steerHist.push(clamp(err * p.gain, -1, 1));
@@ -308,18 +322,22 @@ export function createAI(seed, truckId, level, style = null) {
 
       // Hopp-drift: hopp inn i svingen, hold styringen inn til svingen er nesten over, og slipp så boosten.
       const next = info.corner[(here + Math.round(speed * 0.3 / SPACING)) % track.count];
-      if (next !== corner) {
+      const loading = p.drifter && !!corner && t.hop > 0 && t.drift < DRIFT_ENOUGH; // sladden holdes også når svingen er over
+      if (next !== corner && !loading) {
         corner = next;
-        hopHere = !!corner && corner.angle > HOP_ANGLE && rand() < p.hop * me.hop;
+        hopHere = !!corner && corner.angle > hopper.angle && rand() < p.hop * me.hop;
       }
       if (corner && hopHere) {
         const left = ((corner.i1 - here + track.count) % track.count) * SPACING;
-        if (!t.air && !t.hop && speed > 24 && corner === info.corner[(here + Math.round(speed * 0.12 / SPACING)) % track.count] && left > speed * 1.3 && Math.abs(t.lat) < halfWidthAt(track, t.s)) {
-          jump = true;
+        if (!t.air && !t.hop && speed > hopper.from && corner === info.corner[(here + Math.round(speed * 0.12 / SPACING)) % track.count] && left > speed * hopper.room && Math.abs(t.lat) < halfWidthAt(track, t.s)) {
+          jump = !p.drifter || t.steerIn * corner.dir > 0.4; // hoppet blir bare en hopp-drift når hjulene alt er dreid
           steer = corner.dir;
-        } else if ((t.hop || t.hopJump) && left > speed * 0.25 && err * corner.dir > -0.5) {
+        } else if (p.drifter && t.hopJump && t.timeToLand() > 0.12) {
+          // Holder nesa langs veien i svevet, og svinger først inn når hjulene tar bakken.
+        } else if ((t.hop || t.hopJump) && (loading ? err * corner.dir > -1 : left > speed * 0.25 && err * corner.dir > -0.5)) {
           steer = corner.dir * Math.max(t.hop ? 0.25 : 0.55, steer * corner.dir);
         }
+        if (p.drifter && (t.hop || t.hopJump)) { throttle = 1; brake = 0; } // uten gass blir det ingen drift
         if (t.landed && !t.hop) hopHere = false; // bommet: ikke prøv igjen i samme sving
       }
 
@@ -328,6 +346,12 @@ export function createAI(seed, truckId, level, style = null) {
       if (j && j !== ramp) rampJump = p.hop > 0 && rand() < 0.3 * p.trick * me.trick && maxCurve(info, track, here, 45) < 0.012;
       ramp = j;
       if (rampJump && j && !t.air && j.s1 - t.s < speed * 0.05) jump = true;
+
+      // Hoppeglade sjåfører hopper også på rett vei.
+      if (p.leap > 0 && !t.air && (leapIn -= DT) <= 0 && speed > 12 && !j && Math.abs(steer) < 0.35 && clearAhead(info, track, t.s, speed * LEAP_CLEAR)) {
+        jump = true;
+        leapIn = p.leap;
+      }
 
       // Triks i store svev: bare hvis det er tid nok igjen (mindre margin jo bedre nivå).
       if (t.air !== flying) {
@@ -341,6 +365,18 @@ export function createAI(seed, truckId, level, style = null) {
       return { throttle, steer, brake, jump: held };
     },
   };
+}
+
+// Meter foran den beste av de andre (negativt: bak), eller uendelig når trucken er alene.
+function leadOf(game, t) {
+  let best = -Infinity;
+  for (const o of game.trucks) if (o !== t) best = Math.max(best, o.dist);
+  return t.dist - best;
+}
+
+// Er det rett fram og uten ramper de neste d meterne?
+function clearAhead(info, track, s, d) {
+  return !track.jumps.some((j) => wrapS(track, j.s0 - s) < d) && maxCurve(info, track, Math.round(s / SPACING), Math.round(d / SPACING)) < 0.012;
 }
 
 // Største krumning de neste n banepunktene.

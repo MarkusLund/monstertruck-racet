@@ -1,11 +1,13 @@
-// Kampanjeskjermene: figurvalget, kapitlet med de fire løpene, løpskortet, resultatet, premien og garasjen. Skjermen eier bare
-// visningen og markøren, som Menu: campaign.js gir den alt i render(), og får valgene tilbake gjennom `act`. Tastene og
-// kontrollerne kommer gjennom nav().
+// Kampanjeskjermene: figurvalget, verdenskartet, kapitlet med de fire løpene, løpskortet, resultatet, premien,
+// finalen og garasjen. Skjermen eier bare visningen og markøren, som Menu: campaign.js gir den alt i render(), og får valgene
+// tilbake gjennom `act`. Tastene og kontrollerne kommer gjennom nav().
 import { LEVEL_LABELS } from './sim/ai.js';
 import { biomeForSeed } from './sim/biomes.js';
 import { mulberry } from './sim/game.js';
 import { colorOf } from './sim/looks.js';
 import { buildTrack } from './sim/track.js';
+import { TRUCKS } from './sim/trucks.js';
+import { PLACES, bossLook, roadSvg, sceneSvg } from './campaignmap.js';
 import { figureOrder, figureSvg } from './figures.js';
 import { GROUND, drawTrack } from './minimap.js';
 import { truckPortrait } from './render/truckportrait.js';
@@ -44,17 +46,29 @@ const ICONS = {
   flame: icon('M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 2.5-5 .3 2 1 2.5 2 3C10 9 10.5 6 12 3z'),
   all: icon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'),
   plus: icon('M12 5v14M5 12h14'),
+  map: icon('M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'),
 };
+// Løpstypene har hvert sitt bilde, for de minste leser ikke navnet. Bossen har trucken sin.
+const TYPE_ICONS = {
+  race: icon('M5 21V4h14l-3.5 4.5L19 13H5'),
+  coins: COIN,
+  wrecks: icon('M12 2.5l2.3 5.2 5.2-2.2-2 5.3 4.5 3.2-5.5 1.2.5 5.3-4.5-3-4.5 3 .5-5.3L3 14l4.5-3.2-2-5.3 5.2 2.2z'),
+  time: icon('M12 8a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM12 11.5v3.5l2.5 1.5M9.5 3h5M12 3v5M18 6.5l1.8 1.8'),
+  style: icon('M2 21h11l7-6.5V21M4 13C5 6 12 3 18 6M18.5 1.5L18.8 6.5 14 8'),
+};
+const CROWN = '<svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Slått på Vanskelig"><path d="M3 19L2 7l6 5 4-8 4 8 6-5-1 12z"/></svg>';
 // En farge fra visningen: tekst til CSS, eller et tall som i COLORS og FLAMES.
 const css = (c) => (typeof c === 'number' ? `#${c.toString(16).padStart(6, '0')}` : esc(c));
 const PLAIN_FLAME = [0xfff3c4, 0xffc21a, 0xff6a1a]; // når ingen flamme er valgt
 // Flammen med den ytterste fargen bakerst.
 const flame = ([inner, middle, outer] = PLAIN_FLAME) => `<svg class="fire" viewBox="0 0 40 48" aria-hidden="true"><path fill="${css(outer)}" d="M20 1c3 9 16 15 16 29a16 16 0 0 1-32 0c0-7 4-12 7-15 0 4 1 6 3 7 0-8 2-14 6-21z"/><path fill="${css(middle)}" d="M20 16c2 6 10 9 10 17a10 10 0 0 1-20 0c0-4 2-7 4-9 1 2 2 3 3 3 0-4 1-8 3-11z"/><path fill="${css(inner)}" d="M20 29c1 3 5 5 5 9a5 5 0 0 1-10 0c0-4 4-6 5-9z"/></svg>`;
-const badge = (type, name) => `<span class="badge t-${esc(type)}">${type === 'coins' ? COIN : ''}${esc(name)}</span>`;
+const badge = (type, name) => `<span class="badge t-${esc(type)}">${TYPE_ICONS[type] ?? ''}${esc(name)}</span>`;
 const laps = (n) => `${n} ${n === 1 ? 'runde' : 'runder'}`;
 
 // Kart og portretter tegnes inn i disse når delen er satt inn (se paint og draw).
 const mapSlot = (seed) => { const [inner, outer] = GROUND[biomeForSeed(seed)]; return `<i class="map" data-map="${seed}" style="--in:${inner};--out:${outer}"></i>`; };
+// Biomet skjermen hører til, som gir den fargene sine (b-klassene i style.css): fra visningen, ellers fra banen.
+const biomeOf = ({ biome, seed, cards }) => biome ?? ((seed ?? cards?.[0]?.seed) === undefined ? null : biomeForSeed(seed ?? cards[0].seed));
 const tint = ({ slot = PLAYER, look = null }) => `style="--c:${colorOf(look, slot).ui}"`;
 const rigSlot = ({ model, slot = PLAYER, look = null }, width = MEDIUM) => `<div class="rig" data-rig="${esc(JSON.stringify([model, slot, width, look]))}"></div>`;
 const bossTruck = ({ truck, look }) => ({ model: truck, slot: BOSS, look });
@@ -67,14 +81,34 @@ const choices = (what, labels, now) => labels.map((l, i) => `<button class="${i 
 // Øverst til venstre er det alltid en vei ut: hjem til oppsettet, eller ett steg tilbake.
 const home = (keys = '') => `<button class="back" data-do="close">${ICONS.home}Hjem${keys}</button>`;
 const BACK = `<button class="back" data-do="back">${ICONS.back}Tilbake${kbd('Esc')}</button>`;
+const garageButton = ({ garage }, extra = '') => (garage ? `<button class="shop" data-do="garage"${extra}>${ICONS.garage}Garasjen${garage.news ? '<i class="news" role="img" aria-label="Du har råd til noe nytt">!</i>' : ''}</button>` : '');
+// Øverst på kartet og i kapitlet: veien ut, navnet, stjernene, poengene, figuren og garasjen.
+const header = (view, { out, name, stars: n, maxStars, shop }) => `${out}<h1>${name}</h1>
+  <p class="sum"><span>${star('on')}<b>${n}</b>/${maxStars}</span>${sum(view.points)}</p>
+  ${view.figure ? `<button class="me" data-do="figures" aria-label="${esc(view.figure.name)}. Bytt figur">${figureSvg(view.figure.figure)}</button>` : ''}${shop ? garageButton(view) : ''}`;
+const total = (worlds) => ({ stars: worlds.reduce((n, w) => n + w.stars, 0), maxStars: worlds.reduce((n, w) => n + w.maxStars, 0) });
+const nextWorldButton = ({ id, name, biome }, main) => `<button class="onward${main ? ' main' : ''}" data-do="chapter" data-id="${esc(id)}">${sceneSvg(biome)}<span>Neste verden<small>${esc(name)}</small></span>${main ? kbd('Enter', '✕') : ''}</button>`;
 const says = (text) => `<blockquote>${esc(text)}</blockquote>`;
 
 function card(c, i) {
   const go = c.next && c.stars < c.maxStars, picture = c.type === 'boss' ? rigSlot(bossTruck(c)) : mapSlot(c.seed);
+  const kind = ['race', 'boss'].includes(c.type) ? '' : `<i class="kind t-${esc(c.type)}">${TYPE_ICONS[c.type] ?? ''}</i>`;
   return `<button class="card t-${esc(c.type)}${c.open ? '' : ' locked'}${go ? ' next' : ''}" data-do="open" data-id="${esc(c.id)}" style="--n:${i}"${c.open ? '' : ' disabled'}>
-    <span class="pic">${picture}<em class="no">${i + 1}</em>${c.open ? `<span class="laps">${laps(c.laps)}</span>` : LOCK}${go ? '<strong class="go">Kjør!</strong>' : ''}</span>
+    <span class="pic">${picture}<em class="no">${i + 1}</em>${kind}${c.open ? `<span class="laps">${laps(c.laps)}</span>` : LOCK}${go ? '<strong class="go">Kjør!</strong>' : ''}</span>
     <span class="text">${badge(c.type, c.typeName)}<b>${esc(c.name)}</b></span>
     ${stars(c.stars, c.maxStars)}</button>`;
+}
+
+// En verden på kartet: bildet, bossen som sperrer veien videre, og navnet med stjernene. Er den låst, står det hva som må til når
+// markøren er på den. here: figuren står her.
+function world(w, i, before, here, figure) {
+  const why = before && `Slå ${before.boss.name} først`, { boss } = w;
+  return `<button class="world b-${esc(w.biome)}${w.open ? '' : ' locked'}${here ? ' next' : ''}" data-do="${w.open ? 'chapter' : 'locked'}" data-id="${esc(w.id)}" style="--wide:${PLACES.wide[i]};--tall:${PLACES.tall[i]}"${w.open ? '' : ` aria-label="${esc(`${w.name}. Låst. ${why}`)}"`}>
+    <span class="view">${sceneSvg(w.biome)}${here && w.next ? '<strong class="go">Kjør!</strong>' : ''}</span>
+    <span class="guard${boss.beaten ? ' beaten' : ''}">${rigSlot({ model: boss.model, slot: BOSS, look: bossLook(w.biome) }, SMALL)}${w.crown ? CROWN : boss.beaten ? TICK : ''}</span>
+    ${here ? `<span class="here">${figureSvg(figure?.figure)}</span>` : ''}
+    <span class="plate"><b>${esc(w.name)}</b>${w.open ? `<i>${star('on')}${w.stars}/${w.maxStars}</i>` : LOCK}</span>
+    ${w.open ? '' : `<span class="why">${esc(why)}</span>`}</button>`;
 }
 
 // Medspilleren: en stor «Bli med»-knapp, eller figuren (trykk for å bytte), trucken og et kryss når en er med.
@@ -127,20 +161,33 @@ const SCREENS = {
     };
   },
 
-  // cleared: bossen er slått. Da er det banneret som forteller hva man gjør, og kortene er der for den som vil ha flere stjerner.
-  chapter(view) {
-    const next = view.cards.find((c) => c.next && c.open) ?? view.cards.find((c) => c.open);
-    const shop = (extra = '') => (view.garage ? `<button class="shop" data-do="garage"${extra}>${ICONS.garage}Garasjen${view.garage.news ? '<i class="news" role="img" aria-label="Du har råd til noe nytt">!</i>' : ''}</button>` : '');
+  // Åtte verdener langs veien, i rekkefølge. next: den vi anbefaler nå. Er alle klare, står figuren på den siste som er åpen.
+  map(view) {
+    const { worlds } = view, here = worlds.find((w) => w.next && w.open) ?? worlds.findLast((w) => w.open);
     return {
-      main: view.cleared ? 'close cleared' : next ? `open ${next.id}` : 'close ',
+      main: `chapter ${here.id}`,
       parts: {
-        head: `${home(kbd('Esc'))}<h1>${esc(view.name)}</h1>
-          <p class="sum"><span>${star('on')}<b>${view.stars}</b>/${view.maxStars}</span>${sum(view.points)}</p>
-          ${view.figure ? `<button class="me" data-do="figures" aria-label="${esc(view.figure.name)}. Bytt figur">${figureSvg(view.figure.figure)}</button>` : ''}
-          ${view.cleared ? '' : shop()}`,
+        head: header(view, { out: home(kbd('Esc')), name: 'Kartet', ...total(worlds), shop: true }),
         note: view.note ? esc(view.note) : '',
-        cleared: view.cleared ? `${ICONS.cup}<p><strong>Du har klart ${esc(view.name)}!</strong>Flere steder kommer snart</p>
-          <button class="main" data-do="close" data-id="cleared">${ICONS.home}Hjem${kbd('Enter', '✕')}</button>${shop(' data-id="cleared"')}` : '',
+        atlas: `${roadSvg(worlds.filter((w) => w.open).length)}${worlds.map((w, i) => world(w, i, worlds[i - 1], w === here, view.figure)).join('')}`,
+      },
+    };
+  },
+
+  // cleared: bossen er slått. Da er det banneret som forteller hva man gjør, og kortene er der for den som vil ha flere stjerner.
+  // map: veien ut går til kartet. nextWorld: { id, name, biome } når den neste verdenen er åpen.
+  chapter(view) {
+    const next = view.cards.find((c) => c.next && c.open) ?? view.cards.find((c) => c.open), { nextWorld } = view;
+    const out = view.map ? `<button class="back" data-do="map">${ICONS.map}Kart${kbd('Esc')}</button>` : home(kbd('Esc'));
+    const what = nextWorld ? `${esc(nextWorld.name)} er åpen nå` : view.map ? 'Alle verdenene er åpne' : 'Flere steder kommer snart';
+    const go = `<button${nextWorld ? '' : ' class="main"'} data-do="close" data-id="cleared">${ICONS.home}Hjem${nextWorld ? '' : kbd('Enter', '✕')}</button>`;
+    return {
+      main: view.cleared ? (nextWorld ? `chapter ${nextWorld.id}` : 'close cleared') : next ? `open ${next.id}` : view.map ? 'map ' : 'close ',
+      parts: {
+        head: header(view, { out, name: `${sceneSvg(biomeOf(view))}${esc(view.name)}`, stars: view.stars, maxStars: view.maxStars, shop: !view.cleared || nextWorld }),
+        note: view.note ? esc(view.note) : '',
+        cleared: view.cleared ? `${ICONS.cup}<p><strong>Du har klart ${esc(view.name)}!</strong>${what}</p>
+          ${nextWorld ? `${nextWorldButton(nextWorld, true)}${go}` : `${go}${garageButton(view, ' data-id="cleared"')}`}` : '',
         cards: view.cards.map(card).join(''),
       },
     };
@@ -169,27 +216,43 @@ const SCREENS = {
   },
 
   result(view) {
-    const { boss, mate } = view;
-    const main = view.main === 'retry' ? 'retry' : view.next ? 'next' : 'chapter';
+    const { boss, mate, nextWorld } = view;
     const labels = { chapter: 'Alle løpene', retry: view.stars < 3 ? 'Prøv igjen' : 'Kjør igjen', next: 'Neste løp' }, icons = { chapter: ICONS.all, retry: ICONS.retry, next: ICONS.next };
-    // Venter det en premie, er den det eneste å velge. Ellers står hovedknappen til høyre for de andre.
-    const prize = !!view.mainText && !Object.values(labels).includes(view.mainText);
-    const shown = prize ? [main] : ['chapter', 'retry', 'next'].filter((id) => id !== main && (id !== 'next' || view.next)).concat(main);
+    // Venter det en premie, er den det eneste å velge. Ellers står hovedknappen til høyre for de andre. Etter en seier over bossen
+    // er det den neste verdenen, og er den åpen etter et tap, kan man gå dit uten å vinne.
+    const prize = !!view.mainText && !Object.values(labels).includes(view.mainText), onward = !prize && !!nextWorld, won = onward && boss?.beaten;
+    const main = won ? 'world' : view.main === 'retry' ? 'retry' : view.next ? 'next' : 'chapter';
+    const shown = prize ? [main] : ['chapter', 'retry', 'world', 'next'].filter((id) => id !== main && (id !== 'next' || view.next) && (id !== 'world' || onward)).concat(main);
     if (prize) icons[main] = ICONS.prize;
     if (view.mainText) labels[main] = view.mainText;
     // En stjerne er tatt nå (ny eller ikke), tatt en annen gang, eller ikke tatt ennå.
     const big = [0, 1, 2].map((i) => `<span class="${i < view.stars ? (i < view.before ? 'got' : 'got new') : i < view.before ? 'had' : ''}" style="--n:${Math.max(0, i - view.before)}">${star()}${star('on')}</span>`).join('');
     const party = view.stars === 3 || boss?.beaten;
     return {
-      main: `${main} `,
+      main: won ? `chapter ${nextWorld.id}` : `${main} `,
       parts: {
         confetti: party ? confetti() : '',
         head: `${home()}<h1>${esc(view.title)}</h1>`,
         hero: `<div class="big" role="img" aria-label="${view.stars} av 3 stjerner">${big}</div>${boss ? `<div class="speaker">${rigSlot(bossTruck(boss))}${says(boss.says)}</div>` : ''}`,
-        goals: `<div>${goalList(view.goals)}${calmer(view)}</div>`,
+        goals: `<div>${view.achieved ? `<p class="achieved t-${esc(view.type)}">${TYPE_ICONS[view.type] ?? ''}${esc(view.achieved)}</p>` : ''}${goalList(view.goals)}${calmer(view)}</div>`,
         points: `<ul>${view.parts.map((p) => `<li>${esc(p.label)} <b data-count="${p.n}">+${p.n}</b></li>`).join('')}</ul>
           <p>${COIN}<strong data-count="${view.points}">+${view.points}</strong> poeng</p><p class="total">Du har ${view.total} poeng</p>${mate ? `<p class="mate">${figureSvg(mate.figure)}<span>${esc(mate.name)} <b>+${mate.points}</b></span></p>` : ''}`,
-        actions: shown.map((id) => `<button class="${id === main ? 'main' : ''}" data-do="${id}">${icons[id]}${esc(labels[id])}${id === main ? kbd('Enter', '✕') : ''}</button>`).join(''),
+        actions: shown.map((id) => (id === 'world' ? nextWorldButton(nextWorld, won) : `<button class="${id === main ? 'main' : ''}" data-do="${id}">${icons[id]}${esc(labels[id])}${id === main ? kbd('Enter', '✕') : ''}</button>`)).join(''),
+      },
+    };
+  },
+
+  // Etter den siste bossen: alle bosstruckene på målstreken, og figuren foran dem.
+  finale({ worlds, figure }) {
+    const { stars: n, maxStars } = total(worlds);
+    return {
+      main: 'map ',
+      parts: {
+        confetti: confetti(),
+        head: `${home()}<h1>Du slo alle bossene!</h1>`,
+        parade: worlds.map(({ boss, biome }, i) => `<div style="--n:${i}">${rigSlot({ model: boss.model, slot: BOSS, look: bossLook(biome) })}<b>${esc(TRUCKS[boss.model]?.name ?? boss.name)}</b></div>`).join(''),
+        message: `${figure ? figureSvg(figure.figure) : ICONS.cup}<p><strong>${figure ? `${esc(figure.name)} er mesteren!` : 'Du er mesteren!'}</strong><span>${star('on')}${n} av ${maxStars} stjerner</span></p>`,
+        actions: `<button class="main" data-do="map">${ICONS.map}Se kartet${kbd('Enter', '✕')}</button>`,
       },
     };
   },
@@ -209,8 +272,9 @@ const SCREENS = {
   garage(view, { at, sheet, big }) {
     const { items, tab } = view, choosing = view.from === 'event';
     const worn = Math.max(0, items.findIndex((i) => i.state === 'on')), item = items.find((i) => itemKey(i) === at) ?? items[worn];
-    // Store fliser går foran å vise alt: en telefon får seks om gangen, og en stor skjerm får alle på ett ark.
-    const size = big ? 16 : 6, columns = big && items.length > 9 ? 4 : 3, count = Math.ceil(items.length / size);
+    // Store fliser går foran å vise alt: en telefon får seks om gangen, og en stor skjerm får opptil 16 på ett ark (og ni hvis
+    // det trengs to).
+    const size = big ? (items.length > 16 ? 9 : 16) : 6, columns = size === 16 && items.length > 9 ? 4 : 3, count = Math.ceil(items.length / size);
     const now = Math.min(sheet?.now ?? Math.floor(worn / size), count - 1);
     return {
       main: itemKey(items[worn]),
@@ -238,7 +302,7 @@ const SCREENS = {
 const keyOf = ({ dataset: d }) => `${d.do} ${d.id ?? d.i ?? d.d ?? ''}`;
 // Det knappen sender med til act. De andre sender ingenting.
 const ARGS = {
-  open: (d) => d.id, pick: (d) => d.id, create: (d) => d.id, tab: (d) => d.id, item: (d) => d.id || null,
+  open: (d) => d.id, chapter: (d) => d.id, pick: (d) => d.id, create: (d) => d.id, tab: (d) => d.id, item: (d) => d.id || null,
   lvl: (d) => Number(d.i), help: (d) => Number(d.i), truck: (d) => Number(d.d),
 };
 
@@ -283,8 +347,9 @@ function trackMap(seed) {
 }
 
 export class CampaignScreen {
-  // act: { open(id), start(), lvl(i), help(i), truck(dir), trucks(), mate(), mateFigure(), back(), next(), retry(), chapter(), close(), figures(),
-  //   pick(id), create(figur), garage(), tab(fane), item(id), drive() }. item får også trykk på det som er i bruk, for dyrt eller låst.
+  // act: { open(id), start(), lvl(i), help(i), truck(dir), trucks(), mate(), mateFigure(), back(), next(), retry(), chapter(id?), map(), close(),
+  //   figures(), pick(id), create(figur), garage(), tab(fane), item(id), drive() }. chapter uten id er kapitlet vi er i. item får også trykk
+  //   på det som er i bruk, for dyrt eller låst.
   constructor(el, act, settle = SETTLE_MS) {
     this.el = el;
     this.settle = settle;
@@ -298,7 +363,7 @@ export class CampaignScreen {
     this.sheet = null; // arket i garasjen: { now, count, columns }, eller null før det er tegnet (da vises det med tingen som er i bruk)
     const big = matchMedia('(min-height: 700px)');
     this.big = big.matches;
-    big.addEventListener('change', () => { this.big = big.matches; if (this.view?.screen === 'garage') { this.paint(this.view); this.mark(this.at); } });
+    big.addEventListener('change', () => { this.big = big.matches; if (this.view?.screen === 'garage') { this.sheet = null; this.paint(this.view); this.mark(this.at); } });
     this.page = null; // hvilken skjerm det er
     this.keys = new Map(); // hva som sist ble tegnet i hver del
     this.at = this.main = '';
@@ -326,9 +391,11 @@ export class CampaignScreen {
   click(b, pointer = false) {
     const key = keyOf(b), { do: what } = b.dataset;
     if (this.settling || (key === this.armed && performance.now() - this.armedAt < this.settle)) return; // et dobbelttrykk kjøper ikke
-    this.mark(pointer && this.view.screen !== 'garage' ? this.main : key);
-    if (what === 'sheet') this.turn(Number(b.dataset.d));
-    else this.act[what](...(ARGS[what] ? [ARGS[what](b.dataset)] : []));
+    this.mark(pointer && what !== 'locked' && this.view.screen !== 'garage' ? this.main : key);
+    if (what === 'locked') return; // en låst verden sier bare hva som må til
+    if (what === 'sheet') { this.turn(Number(b.dataset.d)); return; }
+    const arg = ARGS[what]?.(b.dataset);
+    this.act[what](...(arg === undefined ? [] : [arg]));
   }
 
   // Blar til neste eller forrige ark i garasjen, rundt og rundt. row: raden markøren skal gå inn på, når den kom fra en flis.
@@ -377,8 +444,8 @@ export class CampaignScreen {
       this.el.replaceChildren();
       return;
     }
-    // To premier etter hverandre er to skjermer. Navnet i garasjen er trucken, og den kan byttes der.
-    const page = `${view.screen} ${view.screen === 'prize' ? view.name : view.id ?? ''}`, fresh = page !== this.page, moved = fresh || view.tab !== tab;
+    // To premier eller to verdener etter hverandre er to skjermer. Navnet i garasjen er trucken, og den kan byttes der.
+    const page = `${view.screen} ${['prize', 'chapter'].includes(view.screen) ? view.name : view.id ?? ''}`, fresh = page !== this.page, moved = fresh || view.tab !== tab;
     if (moved) this.sheet = null;
     this.paint(view, fresh);
     this.page = page;
@@ -393,7 +460,8 @@ export class CampaignScreen {
     if (fresh) {
       this.shownAt = performance.now();
       this.keys.clear();
-      this.el.innerHTML = `<div class="page ${view.screen}${view.boss ? ' versus' : ''}">${Object.keys(parts).map((id) => `<div class="${id}"></div>`).join('')}</div>`;
+      const biome = biomeOf(view), name = view.screen === 'map' ? 'worlds' : view.screen; // .map er banekartene
+      this.el.innerHTML = `<div class="page ${name}${view.boss ? ' versus' : ''}${biome ? ` b-${esc(biome)}` : ''}">${Object.keys(parts).map((id) => `<div class="${id}"></div>`).join('')}</div>`;
       this.el.scrollTop = 0;
     }
     this.main = main;

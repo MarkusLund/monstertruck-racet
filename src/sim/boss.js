@@ -8,8 +8,10 @@ const helpless = (t) => t.air || t.stun > 0 || t.spin > 0 || t.slick > 0 || t.no
 
 // boss: fra BOSSES i campaign.js. truckId: plassen bossen kjører på. step kalles rett før game.step.
 export function createBoss({ moves, warn }, truckId) {
+  if (!moves) return { step() {} }; // særtrekket er bare kjørestilen (style)
   let warnAt = moves.first - WARN; // løpstiden da varselet tidligst kan komme
   let useAt = null; // satt når varselet er gitt
+  let next = null; // det varselet gjaldt
   let used = 0;
 
   return {
@@ -18,13 +20,14 @@ export function createBoss({ moves, warn }, truckId) {
       if (game.state !== 'racing' || time < (useAt ?? warnAt)) return;
       const t = game.trucks[truckId];
       const items = game.place(t) === 1 ? moves.lead : moves.behind;
-      const ready = items.length > 0 && !helpless(t);
       if (useAt === null) {
-        if (!ready) return;
+        if (!items.length || helpless(t)) return;
         useAt = time + WARN;
-        for (const o of game.trucks) if (o !== t) game.emit({ type: 'boss', truck: o.id, text: warn });
-      } else if (ready) {
-        game.giveItem(t, items[used++ % items.length]);
+        next = items[used % items.length];
+        for (const o of game.trucks) if (o !== t) game.emit({ type: 'boss', truck: o.id, text: warn[next] ?? warn });
+      } else if (items.includes(next) && !helpless(t)) {
+        used++;
+        game.giveItem(t, next);
         warnAt = time + moves.every - WARN;
         useAt = null;
       } else if (time > useAt + GRACE) {
