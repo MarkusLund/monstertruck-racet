@@ -12,7 +12,6 @@ test('fire kontrollere gir fem spillere der tastaturet er spiller 5', async ({ p
   expect(s0.trucks.length).toBe(5);
   await expect(page.locator('.vp')).toHaveCount(5);
   await advance(page, 0.5);
-  await expect(page.locator('#hud')).toBeHidden(); // tid og «Bli med» ligger i den sjette ruta
   await expect(page.locator('#racecenter')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('fem.png') });
 
@@ -55,5 +54,5 @@ test('uten fire kontrollere er tastaturet fortsatt spiller 1 og 2', async ({ pag
   await page.evaluate(() => window.__pads.connect(0));
   await startRace(page);
   expect((await state(page)).trucks.length).toBe(2);
-  await expect(page.locator('#hud')).toBeVisible(); // to ruter: toppfeltet blir stående
+  await expect(page.locator('.vp')).toHaveCount(2);
 });

@@ -105,6 +105,7 @@ Alt er syntetisert med Web Audio (ingen lydfiler) og startes av første tastetry
 - `music.js`: lookahead-sequencer på lydklokka. `makeSong(seed, menu, biome)` velger og varierer låten fra banens frø.
 - Lydkoden må aldri bruke `Math.random` (testene seeder den for å få like baner), men den seedede `rng` fra `engine-sound.js`.
 - Feil i lydkoden fanges i `Sound.update`/`Sound.event` og i sequenceren, så de aldri stopper spill-løkka eller gjentar et steg.
+- Lydpanelet (`soundpanel.js`, `L` eller `data-sound="toggle"`) stiller `sound.levels` (`music`, `fx`; `monstertruck-lydniva`). Musikk og effekter har hver sin vei inn i romklangen, så et nytt utslipp må kobles til `sfx`/`engineBus` og `fxVerb` (eller musikkens), ellers følger det ikke nivået. Mens panelet er åpent får spillet ingen taster (`openPanel` i `lobby.js`).
 
 ### Øyeblikksbilder
 30 per sekund (hvert andre steg). `Game.snapshot()`/`applySnapshot()` i `game.js` serialiserer kompakt. Truck-felt som klienter trenger må stå i `TRUCK_FIELDS`. Hendelsene (`s.ev`) sendes som `[[løpenummer, hendelser], …]` og gjentas i åtte bilder (`EventLog`), og klienten tar hver bunke én gang (`EventReader`), så tapte bilder ikke gir tapte hendelser. `lerpSnapshot` (net.js) interpolerer feltene i `SMOOTH`. Klienten spiller av fra en jitterbuffer der forsinkelsen tilpasses p95 av gapene mellom bildene (`updateSnapDelay` i main.js).

@@ -215,7 +215,7 @@ test('en fjernspiller på samme nett ser vertens oppsett, endrer det og velger t
     return page;
   };
   const host = await openPage('host'), guest = await openPage('client');
-  await expect(guest.locator('#menu')).toBeVisible();
+  await expect(guest.locator('#menu')).toBeVisible({ timeout: 40_000 }); // første bilde kan ta lang tid uten skjermkort
   await expect(guest.locator('#start')).toHaveText('Verten starter løpet');
   await expect(guest.locator('#lobby .slot.me b')).toHaveText('Spiller 3 (deg)');
   await guest.locator('.b-mane').click();

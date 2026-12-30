@@ -4,6 +4,7 @@ import { Input } from './input.js';
 import { rumbleFor } from './rumble.js';
 import { Renderer, layoutViews } from './render/render.js';
 import { Sound } from './sound.js';
+import { SoundPanel } from './soundpanel.js';
 import { RaceStats } from './stats.js';
 import { Interpolator } from './interp.js';
 import { renderMoves } from './moves.js';
@@ -35,7 +36,6 @@ export function start(platform, params) {
   input.touch = platform.touch ?? null;
   // ?watch gjør en fjernskjerm til ren tilskuer (f.eks. en TV): den tar aldri en plass i løpet.
   const watch = role === 'client' && params.has('watch');
-  document.body.classList.toggle('client', role === 'client');
 
   function resize() {
     const r = canvas.getBoundingClientRect();
@@ -74,9 +74,9 @@ export function start(platform, params) {
 
   ctx.net = platform.connect(role, side.handlers, watch ? null : playerId());
   platform.watchGfx?.((gfx) => renderer.setGfx(gfx)); // appen: varme og strømsparing underveis
-  side.act.music = () => screen.toast(sound.toggleMusic() ? 'Musikk på' : 'Musikk av');
   ctx.menu = new Menu($('menu'), side.act);
   const screen = createScreen(ctx, side, client);
+  ctx.soundPanel = new SoundPanel($('stage'), sound, () => platform.overlay?.open);
   platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu });
 
   // Banen bak menyen følger valget. Å bygge en bane tar litt tid, så vi venter til markøren har stått stille et øyeblikk.
@@ -101,7 +101,9 @@ export function start(platform, params) {
   // M slår musikken av og på (huskes i nettleseren). Lyden låses opp av første tastetrykk eller klikk.
   window.addEventListener('keydown', (e) => {
     sound.unlock();
-    if (e.code === 'KeyM' && !e.repeat) side.act.music();
+    if (e.code !== 'KeyM' || e.repeat) return;
+    screen.toast(sound.toggleMusic() ? 'Musikk på' : 'Musikk av');
+    ctx.soundPanel.render();
   });
   window.addEventListener('pointerdown', () => sound.unlock());
   const dbg = params.has('debug') ? document.body.appendChild(Object.assign(document.createElement('pre'), { style: 'position:fixed;left:6px;bottom:6px;z-index:99;margin:0;padding:4px 6px;background:#000a;color:#8f8;font:11px monospace;pointer-events:none' })) : null;

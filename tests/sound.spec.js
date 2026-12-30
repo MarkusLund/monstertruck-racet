@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { open, startRace, advance } from './helpers.js';
+import { open, startRace, advance, state, mockGamepads, padSet, BTN } from './helpers.js';
+import { mockApp, openApp } from './app-helpers.js';
 
 test.describe('Lyd', () => {
   test('motoren girer opp med farten, faller i turtall ved girskift og ruser fritt i lufta', async ({ page }) => {
@@ -219,4 +220,261 @@ test.describe('Lyd', () => {
     expect(r[1].gain).toBeGreaterThan(0.5);
     expect(r[3].gain).toBeLessThan(0.02);
   });
+});
+
+const panel = (page) => page.locator('#sound');
+const levels = (page) => page.evaluate(() => window.__game.sound.levels);
+const gains = (page) => page.evaluate(() => {
+  const s = window.__game.sound;
+  return { motor: s.engineBus.gain.value, effekt: s.sfx.gain.value, effektklang: s.fxVerb.gain.value, musikk: s.musicBus.gain.value, musikklang: s.musicVerb.gain.value };
+});
+// Glidningen er kort, så nivåene er framme etter et øyeblikk.
+const expectGains = async (page, want) => {
+  for (const [name, value] of Object.entries(want)) await expect.poll(async () => (await gains(page))[name], { message: name }).toBeCloseTo(value, 3);
+};
+
+// Spiller av bare effekter og motorer ('fx') eller bare musikk ('music') i en frakoblet lydgraf, og gir toppverdien og effekten.
+const render = (page, part, set) => page.evaluate(async ([part, set]) => {
+  const { Sound } = await import('/src/sound.js');
+  const sr = 22050, ctx = new OfflineAudioContext(2, sr * 2, sr);
+  const s = new Sound();
+  s.ctx = ctx;
+  s.levels = set;
+  s.build();
+  clearInterval(s.music.timer);
+  if (part === 'music') {
+    s.music.play('race', 7);
+    s.music.scheduleUntil(2);
+  } else {
+    s.music.setEnabled(false);
+    s.musicOn = false;
+    const trucks = [{ x: 0, z: 0, theta: 0, vx: 30, vz: 0, onRoad: true }];
+    s.update(1 / 60, { trucks, state: 'racing', seed: 7, lap: () => 1, winner: 0, laps: 3 }, { listeners: [0], throttle: [1] });
+    s.event({ type: 'coin', truck: 0 });
+    s.event({ type: 'item', truck: 0, item: 'turbo' });
+  }
+  const d = (await ctx.startRendering()).getChannelData(0);
+  let peak = 0, sum = 0;
+  for (const x of d) { peak = Math.max(peak, Math.abs(x)); sum += x * x; }
+  return { peak, rms: Math.sqrt(sum / d.length), failed: s.failed };
+}, [part, set]);
+
+test.describe('Lydnivå', () => {
+  test('uten valg er nivåene som før, og et nytt nivå følger kvadratet', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('KeyN');
+    expect(await levels(page)).toEqual({ music: 1, fx: 1 });
+    await expectGains(page, { motor: 0.68, effekt: 0.37, effektklang: 1, musikk: 0.58 * 1.1, musikklang: 1 });
+    await page.evaluate(() => window.__game.sound.setLevel('fx', 0.5));
+    await expectGains(page, { motor: 0.68 / 4, effekt: 0.37 / 4, effektklang: 0.25, musikk: 0.58 * 1.1, musikklang: 1 });
+    await page.evaluate(() => window.__game.sound.setLevel('music', 0.5));
+    await expectGains(page, { motor: 0.68 / 4, musikk: 0.58 * 1.1 / 4, musikklang: 0.25 });
+  });
+
+  test('hvert nivå demper bare sin egen del, klangen også, og 0 er helt stille', async ({ page }) => {
+    await open(page);
+    for (const [part, other] of [['fx', 'music'], ['music', 'fx']]) {
+      const full = await render(page, part, { music: 1, fx: 1 });
+      const otherOff = await render(page, part, { music: 1, fx: 1, [other]: 0 });
+      const half = await render(page, part, { music: 1, fx: 1, [part]: 0.5 });
+      const off = await render(page, part, { music: 1, fx: 1, [part]: 0 });
+      expect([full.failed, off.failed]).toEqual([0, 0]);
+      expect(full.peak).toBeGreaterThan(0.01);
+      expect(otherOff.rms).toBeCloseTo(full.rms, 5);
+      expect(half.rms).toBeLessThan(full.rms * 0.5);
+      expect(off.peak).toBe(0);
+    }
+  });
+
+  test('nivåene huskes etter ny innlasting, også før lyden er låst opp', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { window.__game.sound.setLevel('music', 0.4); window.__game.sound.setLevel('fx', 0); });
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game);
+    expect(await levels(page)).toEqual({ music: 0.4, fx: 0 });
+    await page.keyboard.press('KeyN');
+    await expectGains(page, { motor: 0, effekt: 0, effektklang: 0, musikk: 0.58 * 1.1 * 0.16, musikklang: 0.16 });
+  });
+
+  test('en ugyldig lagret verdi gir fullt nivå', async ({ page }) => {
+    await open(page);
+    const r = await page.evaluate(async () => {
+      const { Sound } = await import('/src/sound.js');
+      return ['tull', 'null', '7', '{"music":"høy"}', '{"music":5,"fx":-1}', '{"fx":0.3}'].map((v) => {
+        localStorage.setItem('monstertruck-lydniva', v);
+        return new Sound().levels;
+      });
+    });
+    const full = { music: 1, fx: 1 };
+    expect(r).toEqual([full, full, full, full, { music: 1, fx: 0 }, { music: 1, fx: 0.3 }]);
+  });
+
+  test('panelet i menyen: tast og knapp, og piltaster og Enter når ikke menyen', async ({ page }) => {
+    await open(page);
+    await advance(page, 0.05);
+    const menu = () => page.evaluate(() => [window.__game.menu.row, window.__game.menu.view.setup.biome, window.__game.menu.view.ai]);
+    const before = await menu();
+    await page.keyboard.press('KeyL');
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator('#level-music')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('#level-fx')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    expect(await levels(page)).toEqual({ music: 0.9, fx: 0.95 });
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    await advance(page, 0.1);
+    expect((await state(page)).state).toBe('menu');
+    expect(await menu()).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+
+    await page.getByRole('button', { name: 'Lyd' }).click();
+    await expect(panel(page)).toBeVisible();
+    await page.getByRole('button', { name: /Ferdig/ }).click();
+    await expect(panel(page)).toBeHidden();
+    await page.keyboard.press('KeyL');
+    await page.mouse.click(5, 5);
+    await expect(panel(page)).toBeHidden();
+    await page.keyboard.press('KeyL');
+    await page.keyboard.press('KeyL');
+    await expect(panel(page)).toBeHidden();
+    // Når panelet er lukket, styrer tastene menyen igjen.
+    await page.keyboard.press('Enter');
+    await advance(page, 0.1);
+    expect((await state(page)).state).toBe('countdown');
+  });
+
+  test('panelet viser om musikken er av, og å dra den opp slår den på', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('KeyL');
+    const music = panel(page).locator('[data-music]'), value = panel(page).locator('output').first();
+    await music.click();
+    await expect(music).toContainText('Musikk av');
+    await expect(value).toHaveText('Av');
+    expect(await page.evaluate(() => localStorage.getItem('monstertruck-musikk'))).toBe('0');
+    await page.keyboard.press('KeyM');
+    await expect(value).toHaveText('100 %');
+    await page.keyboard.press('KeyM');
+    await page.locator('#level-music').fill('0');
+    await expect(value).toHaveText('Av');
+    await page.locator('#level-music').fill('60');
+    await expect(value).toHaveText('60 %');
+    await expect(music).toContainText('Musikk på');
+    expect(await page.evaluate(() => window.__game.sound.musicOn)).toBe(true);
+  });
+
+  test('midt i et løp stopper ikke panelet spillet, og tastene går ikke til trucken', async ({ page }) => {
+    await open(page);
+    await startRace(page);
+    await page.keyboard.press('KeyL');
+    await expect(panel(page)).toBeVisible();
+    await page.keyboard.down('ArrowUp');
+    await advance(page, 1);
+    await page.keyboard.up('ArrowUp');
+    const s = await state(page);
+    expect(s.state).toBe('racing');
+    expect(s.time).toBeGreaterThan(0.9);
+    expect(s.trucks[0].speed).toBeLessThan(0.5);
+    await page.keyboard.press('Escape'); // lukker panelet, avslutter ikke løpet
+    await advance(page, 0.1);
+    await expect(panel(page)).toBeHidden();
+    expect((await state(page)).state).toBe('racing');
+    await page.evaluate(() => document.getElementById('stage').insertAdjacentHTML('beforeend', '<button data-sound="toggle" style="position:absolute;left:0;top:0;z-index:20">Åpne lyd</button>'));
+    await page.getByRole('button', { name: 'Åpne lyd' }).click();
+    await expect(panel(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Åpne lyd' }).click();
+    await expect(panel(page)).toBeHidden();
+  });
+
+  test('en kontroller styrer panelet og ikke menyen', async ({ page }) => {
+    await mockGamepads(page);
+    await open(page);
+    await page.evaluate(() => window.__pads.connect(0));
+    await advance(page, 0.05);
+    const press = async (btn) => { await padSet(page, 0, btn, 1); await advance(page, 0.05); await padSet(page, 0, btn, 0); await advance(page, 0.05); };
+    await page.keyboard.press('KeyL');
+    await press(BTN.DPAD_LEFT);
+    expect((await levels(page)).music).toBe(0.95);
+    await press(BTN.CROSS);
+    await press(BTN.OPTIONS);
+    expect((await state(page)).state).toBe('menu');
+    await press(1); // ○ lukker
+    await expect(panel(page)).toBeHidden();
+  });
+
+  test.describe('i appen på liggende iPhone', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 667, height: 375 } });
+
+    test('glidebryterne kan dras med fingeren, og trykk på panelet styrer ikke trucken', async ({ page }) => {
+      await mockApp(page);
+      await openApp(page, 'ai=1');
+      await advance(page, 0.05);
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+      const drag = async (selector, from, to) => {
+        const b = await page.locator(selector).boundingBox(), y = b.y + b.height / 2;
+        await touch('touchStart', [{ x: b.x + b.width * from, y }]);
+        for (const k of [0.25, 0.5, 0.75, 1]) await touch('touchMove', [{ x: b.x + b.width * (from + (to - from) * k), y }]);
+        await touch('touchEnd', []);
+      };
+      const fits = () => page.evaluate(() => [...document.querySelectorAll('#sound .box, #sound input, #sound button')].every((e) => {
+        const r = e.getBoundingClientRect();
+        return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 43.5;
+      }));
+
+      await page.getByRole('button', { name: 'Lyd' }).tap();
+      await expect(panel(page)).toBeVisible();
+      expect(await fits()).toBe(true);
+      await drag('#level-music', 0.95, 0.3);
+      expect((await levels(page)).music).toBeLessThan(0.5);
+      await page.getByRole('button', { name: 'Ferdig' }).tap();
+      await expect(panel(page)).toBeHidden();
+
+      await startRace(page);
+      await page.locator('#soundbtn').tap();
+      await expect(panel(page)).toBeVisible();
+      await drag('#level-fx', 0.95, 0.2);
+      expect((await levels(page)).fx).toBeLessThan(0.4);
+      const b = await page.locator('#level-fx').boundingBox();
+      await touch('touchStart', [{ x: b.x + 20, y: b.y + b.height / 2 }]);
+      expect(await page.evaluate(() => window.__game.input.player(0))).toMatchObject({ steer: 0, throttle: 0, jump: false });
+      await touch('touchEnd', []);
+      // Gassknappen ved siden av virker, og trykket lukker panelet.
+      const gas = await page.locator('#touch .gas').boundingBox();
+      await touch('touchStart', [{ x: gas.x + gas.width / 2, y: gas.y + gas.height / 2 }]);
+      expect((await page.evaluate(() => window.__game.input.player(0))).throttle).toBe(1);
+      await touch('touchEnd', []);
+      await expect(panel(page)).toBeHidden();
+    });
+  });
+});
+
+test('den som svinger med kontroller mens lydpanelet er åpent i løpet, endrer ikke lydnivået', async ({ page }) => {
+  await mockGamepads(page);
+  await open(page);
+  await page.evaluate(() => window.__pads.connect(0));
+  await advance(page, 0.1);
+  await startRace(page);
+  await page.keyboard.press('KeyL');
+  await expect(page.locator('#sound')).toBeVisible();
+  const levels = () => page.evaluate(() => ({ ...window.__game.sound.levels }));
+  const steer = async () => {
+    await page.evaluate(() => window.__pads.axis(0, 0, -1));
+    await advance(page, 0.3);
+    await page.evaluate(() => window.__pads.axis(0, 0, 0));
+    await advance(page, 0.1);
+  };
+  await steer();
+  expect(await levels()).toEqual({ music: 1, fx: 1 });
+  await expect(page.locator('#sound')).toBeVisible();
+  // I menyen styrer kontrolleren panelet.
+  await page.keyboard.press('KeyL');
+  await page.keyboard.press('Escape');
+  await advance(page, 0.1);
+  await page.keyboard.press('KeyL');
+  await steer();
+  expect((await levels()).music).toBeLessThan(1);
 });

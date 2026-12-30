@@ -38,7 +38,7 @@ function trackInfo(seed) {
 }
 
 export class Menu {
-  // act: { set(endring), ai(antall), lvl(nivå), truck(nøkkel, retning), seat(nøkkel), start(), go(), music() }
+  // act: { set(endring), ai(antall), lvl(nivå), truck(nøkkel, retning), seat(nøkkel), start(), go() }
   constructor(el, act) {
     this.el = el;
     this.act = act;
@@ -59,7 +59,6 @@ export class Menu {
   click(d) {
     const { act, view } = this;
     if (d.do === 'help') return this.toggleHelp();
-    if (d.do === 'music') return act.music();
     if (!view) return undefined;
     if (d.do === 'deal') return this.deal();
     if (d.do === 'start') return act.start();
@@ -127,7 +126,7 @@ export class Menu {
     after?.(el);
   }
 
-  // view: { setup, ai, maxAi, lvl, slots, out, join, start, go, music }
+  // view: { setup, ai, maxAi, lvl, slots, out, join, start, go }
   render(view) {
     this.view = view;
     this.slots.forEach((el, i) => this.renderSlot(el, view.slots[i], i));
@@ -142,7 +141,6 @@ export class Menu {
     this.part('start', this.el.querySelector('#start'), view.start);
     this.el.querySelector('#start').disabled = !!view.waiting;
     this.el.querySelector('#go').classList.toggle('hidden', !view.go);
-    this.part('music', this.el.querySelector('#music'), `Musikk ${view.music ? 'på' : 'av'} <kbd>M</kbd>`);
   }
 
   renderSlot(el, s, i) {

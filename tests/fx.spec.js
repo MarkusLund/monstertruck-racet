@@ -139,7 +139,6 @@ test.describe('Rekorder', () => {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('monstertruck.records.v1')));
     expect(saved.best).toBeGreaterThan(0);
     expect(Object.keys(saved.seeds).length).toBe(1);
-    await expect(page.locator('#best')).toContainText('Rekord:');
     await expect(page.locator('#best-time')).toContainText('Rekord:');
 
     // Et nytt løp med ny bane og en umulig rask tidligere rekord: ingen ny rekord.
@@ -152,16 +151,16 @@ test.describe('Rekorder', () => {
     expect(after.best).toBe(0.1);
   });
 
-  test('lagret rekord vises i HUD ved oppstart', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('monstertruck.records.v1', JSON.stringify({ best: 83.4, seeds: {} })));
+  test('lagret rekord vises på resultatskjermen', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('monstertruck.records.v1', JSON.stringify({ best: 0.1, seeds: {} })));
     await open(page);
-    await expect(page.locator('#best')).toHaveText('Rekord: 1:23.4');
+    await finishRace(page);
+    await expect(page.locator('#best-time')).toHaveText('Rekord: 0:00.1');
   });
 
   test('ødelagt JSON i localStorage gir ingen feil', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('monstertruck.records.v1', '{not json'));
     await open(page);
-    await expect(page.locator('#best')).toHaveText('');
     await finishRace(page);
     await expect(page.locator('#record-text')).toHaveText('NY REKORD!');
   });

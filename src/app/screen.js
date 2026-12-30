@@ -13,7 +13,10 @@ const MARKUP = [
       <div class="tb brake" data-touch="brake">Brems</div>
       <div class="tb gas" data-touch="gas">Gass</div>
     </div>
-    <button id="quit" class="hidden" data-tap="quit">Avslutt</button>`],
+    <div id="appbar" class="hidden">
+      <button id="quit" data-tap="quit">Avslutt</button>
+      <button id="soundbtn" data-sound="toggle" aria-label="Lyd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
+    </div>`],
   ['#help .lead', 'afterend', '<p class="lead touchhelp">Styr med venstre tommel. Høyre tommel har <b>gass</b>, <b>hopp</b> og <b>brems</b>, og kan holde gassen og hoppe samtidig. Kobler du til kontrollere, får hver av dem sin egen spiller på delt skjerm.</p>'],
   ['#stage', 'beforeend', '<div id="near" class="hidden"></div>'], // utenfor menyen, så den også kan vises hos en som ikke kom inn
   ['#menu .tools', 'afterbegin', `<select id="gfx" aria-label="Grafikk">
@@ -101,7 +104,7 @@ export function createAppScreen() {
       const on = live && truck >= 0 && !game.input.pads[0];
       touch.show(on);
       document.body.classList.toggle('driving', on);
-      $('quit').classList.toggle('hidden', !live);
+      $('appbar').classList.toggle('hidden', !live);
       setText($('quit'), performance.now() - quitAt < 2500 ? 'Trykk igjen for å avslutte' : 'Avslutt');
       $('after').classList.toggle('hidden', $('back').classList.contains('hidden')); // knappene gjør det samme som Enter og Esc
       near.update({ share: { peers } });

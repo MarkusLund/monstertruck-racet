@@ -96,7 +96,7 @@ Felles kode spør aldri «er dette appen?». Den kaller disse, og alt etter stre
 | `keyboard` | `true` | `false`: spiller 2 finnes bare med kontroller, tastaturet får aldri plass 5, teksten er «Styrer på skjermen» |
 | `bridge` → `input.bridge` | `JoyconBridge` på localhost uten `?manual`, ellers `null` | `NativePads` |
 | `connect(role, handlers, pid)` → nett eller `null` | `Net` når `!manual || room`. Vert: henter også `/api/info` hvert 5. s | `NativeNet`, eller `Net` mot Cloudflare |
-| `hostJoin({ peers })` → `{ menu, bar }` (HTML) | dagens tekster («Andre blir med ved å åpne …», `bar` = «Bli med: …») | knappen «Spill sammen», `bar: ''` |
+| `hostJoin({ peers })` → `{ menu, bar }` (HTML og ren tekst) | dagens tekster («Andre blir med ved å åpne …», `bar` = «Bli med: …») | knappen «Spill sammen», `bar: ''` |
 | `clientJoin({ cloud, room })` → HTML | lenken når `cloud`, ellers `''` | knappen «Forlat spillet» |
 | — | — | — |
 | `touch` → `input.touch` | mangler | `TouchControls` |

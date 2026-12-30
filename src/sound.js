@@ -11,6 +11,9 @@ import { terrainBiome } from './sim/terrain.js';
 import { LAPS } from './sim/game.js';
 
 const MUSIC_KEY = 'monstertruck-musikk';
+const LEVELS_KEY = 'monstertruck-lydniva';
+const ENGINE_LEVEL = 0.68;
+const SFX_LEVEL = 0.37;
 const MUSIC_LEVEL = 0.58; // musikken er tydelig hørbar over effektene
 const MENU_LEVEL = 1.1; // i forhold til løpet
 const BUSY_DIP = 0.35; // så mye lavere er musikken på det travleste
@@ -21,6 +24,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function readMusicPref() {
   try { return localStorage.getItem(MUSIC_KEY) !== '0'; } catch { return true; }
+}
+
+// Nivåene fra lydpanelet, 0..1 (1 = slik spillet er mikset). Mangler eller er ødelagt, gjelder fullt nivå.
+function readLevels() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(LEVELS_KEY)); } catch { /* privat modus eller ugyldig verdi */ }
+  const read = (v) => (Number.isFinite(v) ? clamp(v, 0, 1) : 1);
+  return { music: read(saved?.music), fx: read(saved?.fx) };
 }
 
 // Kurve for ±2: rett opp til 0,7 og deretter mykt mot 0,98, så utgangen aldri når 1.
@@ -38,6 +49,7 @@ export class Sound {
     this.ctx = null;
     this.rand = rng(0x50d);
     this.musicOn = readMusicPref();
+    this.levels = readLevels();
     this.voices = []; // én motor per truck
     this.memo = []; // per truck: det vi husker fra forrige frame (fart, turbo, driftnivå, fallfart …)
     this.view = null;
@@ -84,16 +96,19 @@ export class Sound {
     clip.connect(ctx.destination);
     this.master = this.gain(comp, 0.9);
     this.ducker = this.gain(this.master, 1);
-    this.engineBus = this.gain(this.ducker, 0.68);
-    this.sfx = this.gain(this.master, 0.37);
+    this.engineBus = this.gain(this.ducker, ENGINE_LEVEL * this.volume('fx'));
+    this.sfx = this.gain(this.master, SFX_LEVEL * this.volume('fx'));
     this.musicSet = this.musicLevel();
     this.musicBus = this.gain(this.ducker, this.musicSet);
     const verb = ctx.createConvolver();
     verb.buffer = this.impulse(1.8);
     verb.connect(this.gain(this.master, 0.3));
-    this.verbIn = this.gain(verb, 1);
+    const verbIn = this.gain(verb, 1);
+    // Effektene og musikken har hver sin vei inn i klangen, så nivået demper den også.
+    this.fxVerb = this.gain(verbIn, this.volume('fx'));
+    this.musicVerb = this.gain(verbIn, this.volume('music'));
     this.assets = makeEngineAssets(ctx, this.rand);
-    this.music = new Music(ctx, this.musicBus, this.verbIn);
+    this.music = new Music(ctx, this.musicBus, this.musicVerb);
     this.music.setEnabled(this.musicOn);
     // En skjult fane skal ikke fortsette å brumme (og musikkens timer går for tregt i bakgrunnen uansett).
     document.addEventListener('visibilitychange', () => {
@@ -119,9 +134,26 @@ export class Sound {
     return this.musicOn;
   }
 
+  // Forsterkningen for et nivå i lydpanelet: kvadratet, så glidebryteren kjennes jevn for øret.
+  volume(kind) { return this.levels[kind] ** 2; }
+
+  // kind: 'music' eller 'fx'. Dras musikken opp mens den er av, slås den på igjen.
+  setLevel(kind, level) {
+    const old = this.levels[kind];
+    this.levels[kind] = clamp(level, 0, 1);
+    try { localStorage.setItem(LEVELS_KEY, JSON.stringify(this.levels)); } catch { /* privat modus */ }
+    if (kind === 'music' && this.levels.music > old && !this.musicOn) this.toggleMusic();
+    if (!this.ctx) return;
+    const fx = this.volume('fx'), t = this.ctx.currentTime;
+    for (const [node, value] of [[this.engineBus, ENGINE_LEVEL * fx], [this.sfx, SFX_LEVEL * fx], [this.fxVerb, fx], [this.musicVerb, this.volume('music')]]) {
+      node.gain.setTargetAtTime(value, t, 0.03);
+    }
+    this.setMusic(this.musicLevel(), 0.03);
+  }
+
   // I menyen er det ingen motorer å ligge under, så der kan musikken være litt sterkere. I løpet viker den når det skjer mye.
   musicLevel() {
-    return this.musicOn ? MUSIC_LEVEL * (this.state === 'menu' ? MENU_LEVEL : 1 - BUSY_DIP * this.busy) : 0;
+    return this.musicOn ? MUSIC_LEVEL * this.volume('music') * (this.state === 'menu' ? MENU_LEVEL : 1 - BUSY_DIP * this.busy) : 0;
   }
 
   // Romklang: stereo støy som dør ut og blir mørkere mot slutten.
@@ -180,7 +212,7 @@ export class Sound {
       node = node.connect(p);
     }
     node.connect(this.sfx);
-    if (verb) node.connect(this.gain(this.verbIn, verb));
+    if (verb) node.connect(this.gain(this.fxVerb, verb));
     return g;
   }
 
@@ -352,7 +384,7 @@ export class Sound {
     // Musikken viker litt når det skjer mye, og kommer rolig tilbake. Små endringer hoppes over, så automatiseringen ikke fylles opp.
     this.busy *= Math.exp(-dt / 1.5);
     const level = this.musicLevel();
-    if (Math.abs(level - this.musicSet) > 0.02 * MUSIC_LEVEL) this.setMusic(level, level < this.musicSet ? 0.08 : 0.4);
+    if (Math.abs(level - this.musicSet) > 0.02 * MUSIC_LEVEL * this.volume('music')) this.setMusic(level, level < this.musicSet ? 0.08 : 0.4);
   }
 
   setMusic(level, tau) {

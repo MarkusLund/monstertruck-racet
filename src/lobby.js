@@ -1,6 +1,11 @@
 // Det verten og spillerne i en nettlobby har felles i oppsettskjermen: tastene, og teksten om hva en spiller styrer med.
 export const padMenus = (input) => input.pads.map((_, k) => input.menuPad(k));
 
+// Panelet som ligger oppå spillet og har inndataene nå: lydpanelet eller «Spill sammen» i appen.
+export const openPanel = (ctx) => [ctx.soundPanel, ctx.platform.overlay].find((p) => p?.open);
+// Mens det kjøres hører kontrollerne til truckene, også om et panel er åpent: ellers ville den som svinger endret lydnivået.
+export const racing = (game) => game.state === 'countdown' || game.state === 'racing';
+
 // Tastene og knappene som er like for verten og spillerne i en nettlobby. Gir false når hjelpesiden er åpen og eier tastene.
 export function menuKeys(ctx, pads) {
   const { input, menu } = ctx;

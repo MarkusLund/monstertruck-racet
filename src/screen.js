@@ -1,6 +1,6 @@
-// Alt på skjermen utenom 3D-bildet og selve menyen: HUD-en i rutene, toppfeltet, tilskuerpanelet, resultatene og klientens ventetekst.
+// Alt på skjermen utenom 3D-bildet og selve menyen: HUD-en i rutene, tilskuerpanelet, resultatene og klientens ventetekst.
 import { layoutViews } from './render/render.js';
-import { loadRecords, submitTime } from './records.js';
+import { submitTime } from './records.js';
 import { RaceCenter } from './racecenter.js';
 import { PlayerHud } from './hud.js';
 import { fmtTime } from './stats.js';
@@ -32,6 +32,8 @@ export function createScreen(ctx, side, client) {
       // Med fire ruter ligger tilskuerpanelet midt i krysset, så nederste rad får plassering og kort nederst i stedet.
       const cross = center && views.length === 4;
       const cls = [views.length > 2 && 'small', (views.length === 2 || views.length === 5) && 'narrow', cross && r.y > 0 && 'low', cross && r.x > 0 && r.y === 0 && 'right'];
+      // Kortet eller plasseringen i en øverste rute kan havne midt på skjermen, der appen har knappene sine.
+      if (r.y === 0 && r.w < 1) cls.push(r.x < 0.5 && r.x + r.w >= 0.5 && 'midcard', r.x <= 0.5 && r.x + r.w > 0.5 && 'midplace');
       return new PlayerHud(viewsEl, ti, truckName(ti), r, cls.filter(Boolean).join(' '));
     });
   }
@@ -39,12 +41,6 @@ export function createScreen(ctx, side, client) {
   const trackName = () => game.track.name || 'Ny bane';
   const MENU_EVERY = 100, PANEL_EVERY = 33; // ms mellom hver gang menyen og minikartet oppdateres
   let lastKey = '', menuAt = -Infinity, centerAt = -Infinity;
-  function updateBest() {
-    const { best } = loadRecords();
-    setText($('best'), best === null ? '' : `Rekord: ${fmtTime(best)}`);
-  }
-  updateBest();
-
   // Kalles for hvert bilde. Bare det som følger trucken oppdateres hver gang, resten sjeldnere (force: alt nå).
   function update(views = side.views(), now = performance.now(), force = true) {
     const spec = client.spectating();
@@ -68,22 +64,15 @@ export function createScreen(ctx, side, client) {
     }
 
     if (live || force) for (const h of huds) if (game.trucks[h.ti]) h.update(game.trucks[h.ti], game, stats, now, force);
-    setText($timer, `Tid: ${fmtTime(game.state === 'finished' ? game.finishTime : game.time)}`);
-    if (force || now - menuAt >= MENU_EVERY) { menuAt = now; updatePanels(views, spec, playing, showState, showCenter); }
+    if (force || now - menuAt >= MENU_EVERY) { menuAt = now; updatePanels(views, spec, playing, showState); }
   }
 
-  const $timer = $('timer'), $status = $('status');
-  // Alt som bare endrer seg når noen gjør et valg eller løpet skifter fase: menyer, toppfelt og resultater.
-  function updatePanels(views, spec, playing, showState, showCenter) {
-    // Med 3 eller 5 skjermer er én rute ledig: da flytter tid og «Bli med» dit, og toppfeltet fjernes så rutene blir større.
-    document.body.classList.toggle('hud-cell', showCenter && (views.length === 3 || views.length === 5));
-    setText($status, game.state === 'menu' ? 'Klar?' : game.state === 'finished' ? `${truckName(game.winner)} vant!` : trackName());
+  // Alt som bare endrer seg når noen gjør et valg eller løpet skifter fase: menyer og resultater.
+  function updatePanels(views, spec, playing, showState) {
     const view = side.menuView();
-    document.body.classList.toggle('in-menu', !!view);
     $('menu').classList.toggle('hidden', !view);
     if (view) {
-      $('joininfo').innerHTML = view.bar ?? '';
-      joinText = $('joininfo').textContent;
+      joinText = view.bar ?? '';
       ctx.menu.render(view);
       game.setModels(view.slots.map((v) => v.truck)); // truckene på startstreken bak menyen er de som er valgt
     }
@@ -115,7 +104,6 @@ export function createScreen(ctx, side, client) {
     setText($('record-text'), recText);
     $('record-text').classList.toggle('hidden', !recText);
     $('best-time').textContent = `Rekord: ${fmtTime(Math.min(rec.best ?? Infinity, game.finishTime))}`;
-    updateBest();
     const fastest = stats.fastest();
     $('result-scores').innerHTML = game.order().map((t, i) => {
       const s = stats.trucks[t.id] || { tricks: 0, wrecks: 0, style: 0, best: null };

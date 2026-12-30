@@ -7,7 +7,7 @@ import { newSetup, mergeSetup, raceSeed, assignTrucks, nextTruck, isTruck } from
 import { readInput, takeInput } from './sim/remote.js';
 import { rumbleFor } from './rumble.js';
 import { saved, save, savedInt } from './prefs.js';
-import { menuKeys, turnKeys, keysText, padMenus } from './lobby.js';
+import { menuKeys, turnKeys, keysText, padMenus, openPanel, racing } from './lobby.js';
 import { clamp, IDLE } from './util.js';
 
 const NAV = { up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 } };
@@ -157,12 +157,12 @@ export function createHost(ctx) {
 
   // Piler og OK fra en telefon styrer vertens skjerm.
   function padNav(d) {
-    const done = d === 'ok' || d === 'back';
-    if (game.state === 'finished' && game.stateTime > 1.2) {
+    const done = d === 'ok' || d === 'back', panel = openPanel(ctx);
+    if (panel) { if (done) panel.toggle(false); }
+    else if (game.state === 'finished' && game.stateTime > 1.2) {
       if (d === 'ok') startRace();
       else if (d === 'back') goMenu();
     } else if (game.state !== 'menu') return;
-    else if (platform.overlay?.open) { if (done) platform.overlay.toggle(false); }
     else if (ctx.menu.helpOpen) { if (done) ctx.menu.toggleHelp(false); }
     else if (d === 'ok') startRace();
     else if (NAV[d]) ctx.menu.nav(NAV[d]);
@@ -240,7 +240,6 @@ export function createHost(ctx) {
   const key = (c) => input.pressed.has(c);
   let hadPads = input.pads.map(Boolean);
   function hostMenu() {
-    if (platform.overlay?.open) { platform.overlay.nav(input.menuNav(), input.confirmPressed(), input.menuBack()); return; }
     const pads = padMenus(input), kb = keyboardSeatFree();
     // En kontroller som kobles til er med med en gang, også om plassen var tatt ut.
     input.pads.forEach((p, k) => { if (p && !hadPads[k] && host.off.has(`l${k}`)) toggleSeat(`l${k}`); });
@@ -279,7 +278,7 @@ export function createHost(ctx) {
     const h = host;
     const join = platform.hostJoin({ peers: h.peers.size });
     return {
-      setup: h.setup, ai: countAi(slots), maxAi: MAX_PLAYERS - players().length, lvl: h.lvl, music: sound.musicOn,
+      setup: h.setup, ai: countAi(slots), maxAi: MAX_PLAYERS - players().length, lvl: h.lvl,
       slots: slots.map((s, i) => (s.kind === 'ai' ? { kind: 'bot', name: `Bot ${s.k + 1}`, device: 'Datastyrt', truck: trucks[i] }
         : { kind: s.kind, key: seatKey(s), name: `Spiller ${i + 1}`, device: device(s), truck: trucks[i], keys: turn(s), removable: true })),
       out: seats().filter((s) => h.off.has(seatKey(s))).map((s) => ({
@@ -297,7 +296,9 @@ export function createHost(ctx) {
     input.poll();
     if (input.anyPress) sound.unlock();
 
-    if (game.state === 'menu') hostMenu();
+    const panel = openPanel(ctx);
+    if (panel) { if (!racing(game)) panel.nav(input.menuNav(), input.confirmPressed(), input.menuBack()); }
+    else if (game.state === 'menu') hostMenu();
     else if (game.state === 'finished' && game.stateTime > 1.2) {
       if (input.confirmPressed(false)) startRace();
       else if (input.menuBack()) goMenu();

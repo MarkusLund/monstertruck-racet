@@ -388,3 +388,10 @@ test('alle biomene tegnes uten feil med fem spillere', async ({ page }) => {
   for (let seed = 0; seed < 8; seed++) expect((await drawRace(page, seed, 5)).calls).toBeGreaterThan(100);
   expect(errors).toEqual([]);
 });
+
+test('3D-bildet fyller hele høyden under løpet', async ({ page }) => {
+  await open(page);
+  await startRace(page);
+  const canvas = await page.locator('#game').boundingBox();
+  expect([canvas.y, canvas.height]).toEqual([0, page.viewportSize().height]);
+});

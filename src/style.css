@@ -8,20 +8,10 @@ html, body { margin: 0; height: 100%; background: #10131a; color: #fff; overflow
 :root { --c0: #ff6a50; --c1: #5aa2ff; --c2: #4fd36a; --c3: #ffc83a; --c4: #b678ff; }
 .c0 { --c: var(--c0); } .c1 { --c: var(--c1); } .c2 { --c: var(--c2); } .c3 { --c: var(--c3); } .c4 { --c: var(--c4); }
 
-/* Toppfelt: banenavn, tid og hvordan andre kan bli med. Fast pikselstørrelse, ligger utenfor lerretet. */
-#hud { flex: 0 0 52px; height: 52px; display: flex; align-items: center; justify-content: center; gap: 28px; padding: 0 20px;
-  background: linear-gradient(#1d2230, #151923); border-bottom: 3px solid #0a0c11; white-space: nowrap; overflow: hidden; }
-#status { font-size: 20px; font-weight: 900; letter-spacing: 1px; }
-#timer { font-size: 14px; opacity: .8; font-variant-numeric: tabular-nums; }
-#best { font-size: 14px; opacity: .8; font-variant-numeric: tabular-nums; }
 .record { font-size: 34px; font-weight: 900; margin: 4px 0; color: #ffd400; -webkit-text-stroke: 2px #10131a; paint-order: stroke fill;
   animation: record-pop .6s ease-out; }
 .record.hidden { display: none; }
 @keyframes record-pop { from { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.2); } to { transform: scale(1); opacity: 1; } }
-#joininfo { font-size: 13px; opacity: .85; overflow: hidden; text-overflow: ellipsis; }
-#joininfo b { color: #ffd400; }
-body.client #hud, body.hud-cell #hud, body.in-menu #hud { display: none; }
-
 #stage { position: relative; flex: 1 1 auto; min-height: 0; }
 #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
@@ -43,6 +33,25 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
 .start { font-size: 20px; font-weight: 800; margin: 14px 0 0; }
 .blink { animation: blink 1.2s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .45; } }
+
+/* Lydpanelet: en liten boks oppå spillet. Under løpet slipper bakgrunnen trykk gjennom til det som ligger bak. */
+#sound { position: absolute; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; overflow: auto; pointer-events: none;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+#sound.hidden { display: none; }
+#stage.menu #sound, #stage.finished #sound { pointer-events: auto; background: rgba(8, 10, 16, .55); }
+#sound .box { pointer-events: auto; width: min(340px, 100%); margin: auto; padding: 10px 18px 14px; border-radius: 14px; background: linear-gradient(#20263a, #171b29);
+  border: 3px solid #0a0c11; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+#sound h2 { margin: 0 0 4px; font-size: 22px; font-weight: 900; font-style: italic; color: #ffd400; }
+#sound .level { display: grid; grid-template-columns: 1fr auto; align-items: center; margin-top: 4px; font-size: 15px; font-weight: 800; }
+#sound output { font-variant-numeric: tabular-nums; }
+#sound input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: #ffd400; touch-action: none; cursor: pointer; }
+#sound .buttons { display: flex; gap: 8px; margin-top: 8px; }
+#sound button { flex: 1; min-height: 44px; border: 0; border-radius: 8px; background: #2a3350; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+#sound .done { background: #ffd400; color: #10131a; }
+#sound.keys :focus { outline: 3px solid #fff; outline-offset: 2px; } /* markøren vises bare med tastatur og kontroller */
+#sound:not(.keys) :focus { outline: none; }
+/* Liggende iPhone under løpet: boksen helt øverst, så styreputa og bremsen går klar. */
+@media (max-height: 500px) { #stage:not(.menu, .finished) #sound .box { margin-top: 0; width: min(300px, 100%); } }
 
 /* Kjøretriksene: fem kort med ikon, navn og én setning. */
 .moves { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; text-align: left; }

@@ -25,10 +25,11 @@ export function createPlatform(params) {
       return net;
     },
     hostJoin() {
-      const urls = info ? [...info.lan, info.public].filter(Boolean).map((u) => `<b>${esc(u)}</b>`).join(' &nbsp; ') : '';
+      const urls = info ? [...info.lan, info.public].filter(Boolean) : [];
+      const links = urls.map((u) => `<b>${esc(u)}</b>`).join(' &nbsp; ');
       return {
-        menu: !online ? '' : urls ? `Andre blir med ved å åpne ${urls}` : 'Henter adressen andre kan bli med på …',
-        bar: urls ? `Bli med: ${urls}` : '',
+        menu: !online ? '' : links ? `Andre blir med ved å åpne ${links}` : 'Henter adressen andre kan bli med på …',
+        bar: urls.length ? `Bli med: ${urls.join(' \u00a0 ')}` : '', // ren tekst, vises i tilskuerpanelet
       };
     },
     clientJoin: ({ cloud, room }) => (cloud ? `Send lenken til de andre: <b>${esc(`${location.origin}/?room=${encodeURIComponent(room)}`)}</b>` : ''),

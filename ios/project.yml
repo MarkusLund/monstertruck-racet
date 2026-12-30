@@ -36,6 +36,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.racing-games
         LSSupportsGameMode: true
+        ITSAppUsesNonExemptEncryption: false # bare vanlig kryptering som er innebygd i iOS (TLS og ChaChaPoly)
         UILaunchScreen: { UIColorName: Oppstart }
         UIStatusBarHidden: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

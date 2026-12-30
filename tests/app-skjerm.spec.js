@@ -193,7 +193,7 @@ for (const [name, width, height] of SIZES) {
     await startRace(page);
     await advance(page, 2);
     await shot(page, `${name}-lop`);
-    expect(await layout(page, '#touch .steer, #touch .tb, #quit, .vp .place, .vp .card, .vp .kmh')).toEqual([]);
+    expect(await layout(page, '#touch .steer, #touch .tb, #quit, #soundbtn, .vp .place, .vp .card, .vp .kmh')).toEqual([]);
 
     await page.evaluate(() => {
       const g = window.__game;
@@ -210,3 +210,63 @@ for (const [name, width, height] of SIZES) {
     expect(await layout(page, '#winner-text, .result-scores, #after button')).toEqual([]);
   });
 }
+
+// Knappene øverst skal aldri dekke noe, uansett hvor mange ruter skjermen er delt i eller hvor store marger hakket krever.
+const SCREENS = [['se', 667, 375, [0, 0]], ['iphone-844', 844, 390, [0, 47]], ['ipad-liggende', 1180, 820, [24, 0]], ['ipad-staaende', 820, 1180, [24, 0]]];
+const HUD = '#touch .steer, #touch .tb, #quit, #soundbtn, .vp .place, .vp .card, .vp .kmh';
+const phone = async (page, id) => {
+  await native(page, 'peer', id, true);
+  await native(page, 'data', id, JSON.stringify({ t: 'pad', v: 1 }));
+};
+
+// Sjekker knappene og HUD-en under løpet, uten og med marger rundt hakk og hjemstrek. Med 2 og 4 ruter står
+// tilskuerpanelet midt på skjermen (ikke på telefon), så det må også gå klar av knappene.
+async function checkTop(page, name, views, [top, side], height) {
+  await expect(page.locator('.vp')).toHaveCount(views);
+  const check = async () => {
+    expect(await layout(page, HUD)).toEqual([]);
+    expect(await layout(page, '#appbar, #racecenter.n2, #racecenter.n4')).toEqual([]);
+  };
+  await page.waitForTimeout(1200); // tilskuerpanelet tones inn
+  await shot(page, name);
+  await check();
+  await page.addStyleTag({ content: `body.app { --st: ${top}px; --sl: ${side}px; --sr: ${side}px; }` });
+  await shot(page, `${name}-marger`);
+  await check();
+  await page.locator('#quit').tap();
+  await advance(page, 0.2);
+  await check();
+  const canvas = await page.locator('#game').boundingBox();
+  expect([canvas.y, canvas.height]).toEqual([0, height]);
+}
+
+test.describe('knappene øverst', () => {
+  test.use({ hasTouch: true });
+  for (const [name, width, height, safe] of SCREENS) {
+    for (const n of [1, 2, 3, 4, 5]) {
+      test(`knappene og HUD-en får plass på ${name} med ${n} ruter`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await app(page);
+        // Alene styres det med fingrene. Ellers har hver spiller sin kontroller, og den femte er en telefon.
+        if (n > 1) await native(page, 'pads', Array.from({ length: Math.min(n, 4) }, (_, i) => ({ slot: i, id: 'DualSense', a: [0, 0, 0, 0], b: Array(17).fill(0) })));
+        if (n === 5) await phone(page, 1);
+        await advance(page, 0.1);
+        await startRace(page);
+        await advance(page, 2);
+        await checkTop(page, `${name}-${n}-ruter`, n, safe, height);
+      });
+    }
+
+    test(`knappene og HUD-en får plass på ${name} når man kjører med fingrene sammen med en telefon`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await app(page);
+      await phone(page, 1);
+      await advance(page, 0.1);
+      await page.locator('.outseat[data-key="l0"]').tap(); // første telefon tar ut vertens plass
+      await startRace(page);
+      await advance(page, 2);
+      await expect(page.locator('#touch')).toBeVisible();
+      await checkTop(page, `${name}-fingre-og-telefon`, 2, safe, height);
+    });
+  }
+});

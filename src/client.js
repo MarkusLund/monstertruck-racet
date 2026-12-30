@@ -7,7 +7,7 @@ import { newSetup, mergeSetup, isTruck } from './sim/setup.js';
 import { SIM_VERSION } from './sim/version.js';
 import { lerpSnapshot } from './net.js';
 import { saved, save, savedInt } from './prefs.js';
-import { menuKeys, turnKeys, keysText, padMenus } from './lobby.js';
+import { menuKeys, turnKeys, keysText, padMenus, openPanel, racing } from './lobby.js';
 import { clamp, IDLE } from './util.js';
 
 const IN_GAP = 1000 / 30 - 2; // ms mellom `in` fra appen (slingringsmonn for to bilder på 60 Hz)
@@ -125,7 +125,7 @@ export function createClient(ctx) {
     const { rdy, slot, n } = client, humans = n - client.ai;
     const mine = slot !== null && !!rdy?.[slot], pad = input.padInfo(0) || input.padInfo(1);
     return {
-      setup: client.setup, ai: client.ai, maxAi: MAX_PLAYERS - humans, lvl: client.lvl, music: sound.musicOn, out: [],
+      setup: client.setup, ai: client.ai, maxAi: MAX_PLAYERS - humans, lvl: client.lvl, out: [],
       slots: client.trucks.map((truck, i) => (i >= humans ? { kind: 'bot', name: `Bot ${i - humans + 1}`, device: 'Datastyrt', truck }
         : { kind: 'peer', me: i === slot, key: `p${i}`, name: i === slot ? `Spiller ${i + 1} (deg)` : `Spiller ${i + 1}`, device: i !== slot ? '' : keysText(SOLO_KEYS, pad?.name, platform.keyboard), truck, keys: i !== slot ? null : pad ? ['', '□'] : SOLO_KEYS.turn, ready: rdy ? !!rdy[i] : undefined })),
       join: platform.clientJoin({ cloud: !!rdy, room }),
@@ -154,7 +154,8 @@ export function createClient(ctx) {
   function clientStep(now, dt) {
     input.poll();
     if (input.anyPress) sound.unlock();
-    if (platform.overlay?.open) platform.overlay.nav(input.menuNav(), input.confirmPressed(), input.menuBack());
+    const panel = openPanel(ctx);
+    if (panel) { if (client.status !== 'playing' || !racing(game)) panel.nav(input.menuNav(), input.confirmPressed(), input.menuBack()); }
     else if (ctx.net && inLobby()) clientMenu();
     else if (ctx.net && !watch && client.status === 'playing' && game.state === 'finished') {
       if (input.confirmPressed(false)) ctx.net.send({ t: 'start' });
