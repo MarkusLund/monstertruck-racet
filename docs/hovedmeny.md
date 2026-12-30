@@ -44,6 +44,10 @@ I løpet (hub) står markøren på START, så Enter to ganger fra hovedmenyen st
 
 Bare verten har hovedmenyen. En klient er i en lobby og ser løpet rett fram. Med `?manual` (testene) er hovedmenyen av, og `?hjem` slår den på.
 
+## Apple TV
+
+Apple TV har de samme skjermene, tilpasset fjernkontroll og sofaavstand. Forskjellene står i `docs/tv.md` under «Menyene».
+
 ## Trucken i bildet
 
 På hovedmenyen og i løpet med én spiller er trucken den ekte 3D-trucken på startstreken. `renderer.setShowroom({ x, y, w, h })` (andeler av skjermen) sier hvor trucken skal stå, og `null` gir det vanlige kameraet. `screen.js` måler ruta fra elementet med `data-hero` på skjermen som vises.

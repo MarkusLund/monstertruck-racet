@@ -1,5 +1,7 @@
 // Terrengparametrene for vulkan: svart lavaslette med elver og innsjøer av lava, og skarpe, mørke rygger (se mountain() og groundHeight() i terrain.js).
 
+import * as M from '../math.js';
+
 export default {
   peaks: [[640, 1], [310, 0.6], [150, 0.3], [70, 0.12]],
   mountainAmp: 20,
@@ -11,7 +13,7 @@ export default {
     const wx = x + 45 * N.fbm(x * 0.005 + 3.1, z * 0.005 - 8.2, 2), wz = z + 45 * N.fbm(x * 0.005 - 6.4, z * 0.005 + 1.9, 2);
     // Størknet lava: brede flak med små trinn.
     const slabs = N.fbm(x * 0.022, z * 0.022, 3);
-    let h = 4.5 + broad * 5 + slabs * 2.2 + 1.6 * Math.tanh(slabs * 7);
+    let h = 4.5 + broad * 5 + slabs * 2.2 + 1.6 * M.tanh(slabs * 7);
     // Skarpe rygger, spredt i sletta og høye ute i horisonten.
     const mask = smooth(0.02 - 0.12 * far, 0.34, N.fbm(x * 0.0021 + 11.3, z * 0.0021 + 4.4, 2));
     const ridge = N.ridged(wx * 0.0052, wz * 0.0052, 5);

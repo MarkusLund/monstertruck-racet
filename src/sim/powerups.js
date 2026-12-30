@@ -1,5 +1,6 @@
 import { STUN_TIME, IMMUNE_TIME, PLANE_TIME } from './truck.js';
 import { deckAt } from './track.js';
+import * as M from './math.js';
 
 // Oljeflekker og miner: slippes bakover og ligger på banen. Spillogikken (kollisjon, stun/spinn) bor her,
 // mens Game eier listene og synkroniserer dem via snapshot.
@@ -54,7 +55,7 @@ export function pickItem(rank, r, n = 0) {
 
 // deck: høyden på brodekket fella ligger på (0 på bakken), så den bare treffer trucker på samme vei der banen krysser seg selv.
 function behind(game, t) {
-  return { x: t.x - Math.cos(t.theta) * DROP_BEHIND, z: t.z - Math.sin(t.theta) * DROP_BEHIND, deck: deckAt(game.track, t.s - DROP_BEHIND) };
+  return { x: t.x - M.cos(t.theta) * DROP_BEHIND, z: t.z - M.sin(t.theta) * DROP_BEHIND, deck: deckAt(game.track, t.s - DROP_BEHIND) };
 }
 
 const otherLevel = (game, t, trap) => Math.abs(deckAt(game.track, t.s) - (trap.deck ?? 0)) > 3;
@@ -74,7 +75,7 @@ export function updateOils(game, dt) {
     if (o.life <= 0) return false;
     for (const t of game.trucks) {
       if (t.plane > 0 || t.y - t.floor > 0.6 || otherLevel(game, t, o) || (t.id === o.owner && o.age < ARM_TIME)) continue;
-      if (Math.hypot(t.x - o.x, t.z - o.z) < OIL_RADIUS) {
+      if (M.hypot(t.x - o.x, t.z - o.z) < OIL_RADIUS) {
         if (t.slick <= 0) t.say('Oljeflekk! Sladd!');
         t.slick = SLICK_TIME;
       }
@@ -89,7 +90,7 @@ export function updateMines(game, dt) {
     if (m.age > MINE_LIFE) return false;
     for (const t of game.trucks) {
       if (t.plane > 0 || t.immune > 0 || t.y - t.floor > MINE_HIT_HEIGHT || otherLevel(game, t, m) || (t.id === m.owner && m.age < ARM_TIME)) continue;
-      if (Math.hypot(t.x - m.x, t.z - m.z) >= MINE_RADIUS) continue;
+      if (M.hypot(t.x - m.x, t.z - m.z) >= MINE_RADIUS) continue;
       const shielded = t.shield > 0;
       if (shielded) {
         t.shield = 0;

@@ -18,7 +18,7 @@ import { trackRecord } from './records.js';
 import { fmtTime } from './stats.js';
 import { clamp, esc } from './util.js';
 
-const BIOME_NAMES = { fjord: 'Fjorden', orken: 'Ørkenen', sno: 'Vinterfjellet', strand: 'Stranda', vulkan: 'Vulkanen', host: 'Høstskogen', mane: 'Månen', by: 'Byen' };
+export const BIOME_NAMES = { fjord: 'Fjorden', orken: 'Ørkenen', sno: 'Vinterfjellet', strand: 'Stranda', vulkan: 'Vulkanen', host: 'Høstskogen', mane: 'Månen', by: 'Byen' };
 const STYLE_NAMES = { fart: 'Fartsbane', teknisk: 'Teknisk', atter: 'Åttetall', motocross: 'Motocross', fjellpass: 'Fjellpass', rundbane: 'Rundbane' };
 // Det markøren kan stå på, side for side, i rekkefølgen opp og ned blar. FIRST er der den står når siden åpnes.
 const PAGES = { hub: ['truck', 'track', 'rules', 'start'], track: ['biome', 'track'], rules: ['laps', 'ai', 'lvl'] };
@@ -33,10 +33,10 @@ const lookText = (look) => esc(LOOK_KEYS.map((k) => look?.[k] ?? '').join(' '));
 
 // Alt som vises om en bane. Å bygge den tar et par millisekunder, så det gjøres én gang per frø.
 const infos = new Map();
-function trackInfo(seed) {
+export function trackInfo(seed, built = null) {
   if (!infos.has(seed)) {
     if (infos.size > 60) infos.clear();
-    const track = buildTrack(mulberry(seed)), biome = biomeForSeed(seed), [inner, outer] = GROUND[biome];
+    const track = built ?? buildTrack(mulberry(seed)), biome = biomeForSeed(seed), [inner, outer] = GROUND[biome];
     infos.set(seed, {
       name: trackName(seed, biome, track.style), biome, style: STYLE_NAMES[track.style], ground: `--in:${inner};--out:${outer}`, track, maps: {},
       km: (track.length / 1000).toLocaleString('nb', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
@@ -45,7 +45,7 @@ function trackInfo(seed) {
   return infos.get(seed);
 }
 // Kartet over banen. Kortet og det store kartet vises samtidig, så de har hvert sitt lerret.
-function trackMap(seed, size) {
+export function trackMap(seed, size) {
   const { maps, track } = trackInfo(seed);
   return maps[size] ??= drawTrack(track, size).canvas;
 }

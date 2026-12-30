@@ -40,10 +40,10 @@ const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t
 let skyTex = null, skyline = null, ripples = null; // lages én gang og gjenbrukes mellom banene
 
 // Dyp blå natt med lysforurensning i fiolett og rosa langs horisonten, og tynne skyer som fanger byens lys nedenfra.
-function nightTexture() {
+function nightTexture(share) {
   if (skyTex) return skyTex;
   const rand = mulberry(2049), S = 256, n = tileNoise(S, rand);
-  skyTex = skyPanorama(1024, 512, rand, (d, out) => {
+  skyTex = skyPanorama(1024 * share, 512 * share, rand, (d, out) => {
     const y = Math.max(0, d.y), w = 1 / (y + 0.22);
     const u = d.x * w * 0.22 + 4, v = d.z * w * 0.22 + 4;
     const cloud = smooth(0.5, 0.74, n[(Math.floor(v * S) & 255) * S + (Math.floor(u * S) & 255)]) * smooth(0.02, 0.16, y);
@@ -103,9 +103,9 @@ function skylineTexture() {
   return skyline;
 }
 
-function sky({ cx, cz, inner, rand, levels }, out) {
+function sky({ cx, cz, inner, rand, levels, gfx }, out) {
   const y = levels.base;
-  out.add(skyDome(cx, y, cz, nightTexture()), stars(cx, y, cz, rand, 900, 1.5, 0.12, 0.7), stars(cx, y, cz, rand, 90, 2.6, 0.16, 0.9));
+  out.add(skyDome(cx, y, cz, nightTexture(gfx.skyShare)), stars(cx, y, cz, rand, 900, 1.5, 0.12, 0.7), stars(cx, y, cz, rand, 90, 2.6, 0.16, 0.9));
   // Fullmåne: skive med hav og myk glød, i samme retning som måneskinnet, men lavere så den synes fra veien.
   const moonTex = canvasTex(256, (g, s) => {
     const halo = g.createRadialGradient(s / 2, s / 2, s * 0.2, s / 2, s / 2, s / 2);

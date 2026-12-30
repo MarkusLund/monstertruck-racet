@@ -19,6 +19,7 @@ npm run cf:dev            # bygg + wrangler dev på :8787 (åpne med ?role=clien
 npm run deploy            # bygg + deploy til Cloudflare
 npm run build:app         # spillet til appen (ios/www/). Må kjøres på nytt før Xcode bygger når src/ er endret
 npm run ios               # build:app, lag Xcode-prosjektet og åpne det
+npm run tv               # Apple TV: bygg ios/TV/spill.js, lag Xcode-prosjektet og åpne det (build:tv må kjøres på nytt når src/ er endret)
 npm run tunnel            # cloudflared-tunnel mot :5173 (adressen vises på startskjermen)
 ```
 
@@ -27,15 +28,17 @@ Playwright starter selv en egen Vite på port 5199 (`reuseExistingServer`) og br
 ## Arkitektur
 
 ### Mapper og grenser
-Ett spill, to utgaver: nettet og appen for iPhone/iPad. `tests/grenser.spec.js` sjekker importene.
+Ett spill, tre utgaver: nettet, appen for iPhone/iPad og appen for Apple TV. `tests/grenser.spec.js` sjekker importene.
 
 | Mappe | Innhold | Kan importere |
 |---|---|---|
 | `src/sim/` | ren spillogikk (`game.js` er `Game`), også brukt av `server/worker.js`. Ikke DOM, `window` eller three.js | bare `sim/` |
 | `src/render/` | alt som tegnes, eneste sted med three.js (`render.js`: scene, skygger, ruter) | `sim/`, `render/`, `three` |
-| `src/*.js` | felles: oppstart, vert og klient, nett, inndata, lyd, HUD og meny | alt unntatt `web/`, `app/` og `three` |
+| `src/*.js` | felles: oppstart, vert og klient, nett, inndata, lyd, HUD og meny | alt unntatt `web/`, `app/`, `tv/` og `three` |
 | `src/web/` | inngangen til nettutgaven og `joycon.js` | alt unntatt `app/` |
 | `src/app/` | inngangen til appen: bro til Swift, berøring, «Spill sammen», grafikknivåer, telefon som kontroller | alt unntatt `web/` |
+| `src/tv/` | inngangen til Apple TV: erstatningen for nettleseren, skjermene som data og Siri Remote | alt unntatt `web/` |
+| `ios/TV/` | Apple TV-appen: C++-motoren (`Motor/`) og SwiftUI (`UI/`) | |
 | `ios/` | Swift-skallet (XcodeGen). `ios/www/` bygges av `npm run build:app` og er ikke i git | |
 
 I `sim/` og `render/` hører filene sammen parvis, f.eks. `fences.js` (kollisjon) og `fencemesh.js` (geometri), `biomes/<navn>.js` og `biomes/<navn>-visual.js`.
@@ -48,7 +51,7 @@ I `sim/` og `render/` hører filene sammen parvis, f.eks. `fences.js` (kollisjon
 - Simuleringen legger hendelser i `game.events` (lyd/effekter). Kalleren tømmer listen etter hvert steg og sender dem videre i øyeblikksbildet (`s.ev`).
 
 ### Determinisme fra ett frø
-Bane, terreng, gjerder og mynter genereres fra `game.seed` med `mulberry(seed)`. Klienter mottar bare frøet og bygger identisk bane selv (`applySnapshot` kaller `newRace(sn.seed)` når frøet endres). Ny tilfeldighet i banegenereringen må bruke den seedede generatoren som sendes inn, aldri `Math.random`. `terrain.js` har modulnivå-tilstand (`active`) som settes av `setTerrain`; `groundHeight` m.fl. leser fra den. Flere rom deler modulen i Cloudflare-workeren, så hvert `Game` har sitt eget `game.terrain`, og `useTerrain(game.terrain)` kalles før det regnes (`step`, `applySnapshot`, `giveItem`, `tick` i workeren). Biomene i `biomes/<navn>.js` skal ikke ha egen modultilstand: bruk `water` og `mem` som `shape()` får.
+Bane, terreng, gjerder og mynter genereres fra `game.seed` med `mulberry(seed)`. Klienter mottar bare frøet og bygger identisk bane selv (`applySnapshot` kaller `newRace(sn.seed)` når frøet endres). Ny tilfeldighet i banegenereringen må bruke den seedede generatoren som sendes inn, aldri `Math.random`. `terrain.js` har modulnivå-tilstand (`active`) som settes av `setTerrain`; `groundHeight` m.fl. leser fra den. Flere rom deler modulen i Cloudflare-workeren, så hvert `Game` har sitt eget `game.terrain`, og `useTerrain(game.terrain)` kalles før det regnes (`step`, `applySnapshot`, `giveItem`, `tick` i workeren). Biomene i `biomes/<navn>.js` skal ikke ha egen modultilstand: bruk `water` og `mem` som `shape()` får. Bruk også `M.sin`, `M.atan2`, `M.pow` osv. fra `sim/math.js` i hele `src/sim/`, aldri `Math.sin` eller `x ** 1.7`: nettleserne gir ulikt siste siffer, og da kan samme frø gi en annen bane i Safari enn i Chrome. `ios/TV/Motor/SimMath.h` er den samme koden i C++. `matte.spec.js` bygger baner i Node, Chrome og Safari-motoren og sammenligner dem.
 
 ### Baner og biomer
 - `biomeForSeed(seed)` = `BIOMES[(seed + 1) % 8]`: fjord (7), ørken (8), snø (9), strand (10), vulkan (11), høst (12), måne (13, `gravity` 0,55), by (14). Tallene er frø som gir biomet.
@@ -116,6 +119,13 @@ Lobbyen hos verten (`main.js`): `seats()` lister alle som kan være med (lokale 
 - **Telefon som kontroller:** `?role=pad` laster bare `app/pad.js`. Hos verten er den en `peer` med `pad: true`, som får rute, lyd og vibrasjon som en lokal spiller, men ingen øyeblikksbilder. Den første tar ut vertens egen plass (`l0`), og den kommer tilbake når siste telefon er borte.
 - **Internett:** appen kobler til Cloudflare-rommet. `SIM_VERSION` (`sim/version.js`) må økes når banene eller øyeblikksbildene endres (`versjon.spec.js` sier fra), og da må gamle apper oppdateres før de kan spille på nett.
 - **Grafikk:** `app/gfx.js` velger nivå (lav, middels, høy, ultra) fra brikken, varme og strømsparing. Feltene er forklart i `render/render.js`. Uten `gfx` (nettet) er alt som før. Nivåene er ikke målt på ekte enheter ennå.
+
+### Appen for Apple TV
+tvOS har ingen WKWebView, så `src/` kjører i JavaScriptCore uten JIT (rundt ti ganger tregere), og `ios/TV/Motor/` gir WebGL2, canvas 2D og Web Audio. Den er alltid vert. Oppbygging, grensesnitt og prøving står i `docs/tv.md`, og paring med en ekte TV i `docs/tv-testing.md`.
+- **Skjermene er ikke HTML.** `platform.ui` har egne utgaver av `Menu`, `CampaignScreen`, `createScreen` og `SoundPanel` i `src/tv/`, som sender tilstanden til SwiftUI med `show(del, tilstand)`. Får en av HTML-klassene en ny metode som `host.js`, `campaign.js` eller `main.js` kaller, må TV-utgaven også få den.
+- **Nytt i nettleseren må lages:** bruker spillkoden en del av DOM, WebGL, canvas eller Web Audio som ikke er brukt før, må den legges til i `src/tv/browser.js` og `Motor/`.
+- **To utgaver av banebyggingen:** `Motor/World.mm` regner som `terrain.js`, `alongFrom` i `track.js`, `shape` i biomene, `tileNoise` og `weld`. Endres en av dem, må C++-koden endres likt.
+- **Bilder:** `node scripts/tv-bilder.js` når figurer, verdener eller kampanjebaner er endret, og `node scripts/tv-ikon.js` for ikonet.
 
 ### Lyd
 Musikken ligger i `music.js` (sequenceren), `music-songs.js` (melodier, akkorder og stil per biom, skrevet for hånd) og `music-instruments.js` (klangene).

@@ -1,13 +1,15 @@
 // Delte hjelpere for omgivelsene (scenery.js og biomene i src/biomes/<navn>-visual.js). Ingen import fra scenery.js (unngår sirkelimport).
 import * as THREE from 'three';
+import { kernels } from '../sim/kernels.js';
 export { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const HORIZON = 3600; // hvor langt bakkenettet strekker seg utenfor den tette delen (meter)
 export const SUN_DIR = new THREE.Vector3(-95, 88, 55).normalize();
 
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; // farger (kalles for hver node i bakken)
-export const clamp01 = (x) => Math.max(0, Math.min(1, x));
+// Blander to farger. Kalles mange ganger for hver node i bakken: uten noe av b er svaret a selv (ikke en kopi).
+export const mix = (a, b, t) => (t === 0 ? a : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+export const clamp01 = (x) => (x > 0 ? (x < 1 ? x : 1) : 0);
 
 export function mulberry(seed) {
   let a = seed;
@@ -19,20 +21,35 @@ export function mulberry(seed) {
   };
 }
 
+// Sømløs støy (0..1): summen av oktaver [ruter per side, styrke] med tilfeldige tall i hjørnene og myk overgang mellom dem.
 export function tileNoise(size, rand, octaves = [[4, 0.4], [8, 0.25], [16, 0.17], [32, 0.11], [64, 0.07]]) {
-  const out = new Float32Array(size * size);
-  for (const [cells, amp] of octaves) {
-    const lat = Float32Array.from({ length: cells * cells }, () => rand());
-    for (let y = 0; y < size; y++) {
-      const fy = (y / size) * cells, iy = Math.floor(fy), v = fy - iy, sv = v * v * (3 - 2 * v);
-      for (let x = 0; x < size; x++) {
-        const fx = (x / size) * cells, ix = Math.floor(fx), u = fx - ix, su = u * u * (3 - 2 * u);
-        const at = (i, j) => lat[(j % cells) * cells + (i % cells)];
-        const top = lerp(at(ix, iy), at(ix + 1, iy), su), bot = lerp(at(ix, iy + 1), at(ix + 1, iy + 1), su);
-        out[y * size + x] += lerp(top, bot, sv) * amp;
+  const out = new Float32Array(size * size), lats = octaves.map(([cells]) => {
+    const lat = new Float32Array(cells * cells);
+    for (let i = 0; i < lat.length; i++) lat[i] = rand();
+    return lat;
+  });
+  if (kernels.tileNoise) {
+    const all = new Float32Array(lats.reduce((n, l) => n + l.length, 0));
+    lats.reduce((at, l) => { all.set(l, at); return at + l.length; }, 0);
+    kernels.tileNoise(out, size, all, Int32Array.from(octaves, (o) => o[0]), Float64Array.from(octaves, (o) => o[1]));
+    return out;
+  }
+  const left = new Int32Array(size), right = new Int32Array(size), soft = new Float64Array(size);
+  octaves.forEach(([cells, amp], o) => {
+    const lat = lats[o];
+    for (let x = 0; x < size; x++) {
+      const f = (x / size) * cells, i = Math.floor(f), u = f - i;
+      left[x] = i % cells; right[x] = (i + 1) % cells; soft[x] = u * u * (3 - 2 * u);
+    }
+    for (let y = 0, k = 0; y < size; y++) {
+      const r0 = left[y] * cells, r1 = right[y] * cells, sv = soft[y];
+      for (let x = 0; x < size; x++, k++) {
+        const i = left[x], j = right[x], su = soft[x], a = lat[r0 + i], b = lat[r1 + i];
+        const top = a + (lat[r0 + j] - a) * su, bot = b + (lat[r1 + j] - b) * su;
+        out[k] += (top + (bot - top) * sv) * amp;
       }
     }
-  }
+  });
   return out;
 }
 

@@ -11,7 +11,6 @@ import { assignTrucks, nextTruck } from './sim/setup.js';
 import { pickStyle } from './sim/track.js';
 import { trackName } from './sim/tracknames.js';
 import { TRUCKS } from './sim/trucks.js';
-import { CampaignScreen } from './campaignscreen.js';
 import { createProgress } from './progress.js';
 import { fmtTime } from './stats.js';
 import { $ } from './util.js';
@@ -339,7 +338,7 @@ export function createCampaign(ctx, host) {
       showPrizes({ screen: 'event', id: nextUp().id });
     },
   };
-  const screen = new CampaignScreen($('campaign'), Object.fromEntries(Object.entries(act).map(([id, fn]) => [id, (...args) => { if (ready()) fn(...args); }])), ctx.manual ? 0 : undefined);
+  const screen = ctx.ui.campaign(Object.fromEntries(Object.entries(act).map(([id, fn]) => [id, (...args) => { if (ready()) fn(...args); }])), ctx.manual ? 0 : undefined);
 
   return {
     get open() { return screen.open; },

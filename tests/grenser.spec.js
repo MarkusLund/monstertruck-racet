@@ -13,9 +13,10 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const RULES = [
   { match: (f) => f.startsWith('src/sim/'), can: (t) => t.startsWith('src/sim/'), why: 'simuleringen kan bare bruke src/sim/' },
   { match: (f) => f.startsWith('src/render/'), can: (t) => /^(src\/(sim|render)\/|three($|\/))/.test(t), why: 'tegningen kan bare bruke src/sim/, src/render/ og three' },
-  { match: (f) => /^src\/[^/]+$/.test(f), can: (t) => !/^(three($|\/)|src\/(web|app)\/)/.test(t), why: 'felles kode kan ikke bruke plattformkode eller three' },
-  { match: (f) => f.startsWith('src/web/'), can: (t) => !t.startsWith('src/app/'), why: 'nettutgaven kan ikke bruke src/app/' },
-  { match: (f) => f.startsWith('src/app/'), can: (t) => !t.startsWith('src/web/'), why: 'appen kan ikke bruke src/web/' },
+  { match: (f) => /^src\/[^/]+$/.test(f), can: (t) => !/^(three($|\/)|src\/(web|app|tv)\/)/.test(t), why: 'felles kode kan ikke bruke plattformkode eller three' },
+  { match: (f) => f.startsWith('src/web/'), can: (t) => !/^src\/(app|tv)\//.test(t), why: 'nettutgaven kan ikke bruke src/app/ eller src/tv/' },
+  { match: (f) => f.startsWith('src/app/'), can: (t) => !/^src\/(web|tv)\//.test(t), why: 'appen kan ikke bruke src/web/ eller src/tv/' },
+  { match: (f) => f.startsWith('src/tv/'), can: (t) => !t.startsWith('src/web/'), why: 'TV-appen kan ikke bruke src/web/' },
   { match: (f) => f === 'server/worker.js', can: (t) => t.startsWith('src/sim/') || t === 'cloudflare:workers', why: 'workeren kan bare bruke src/sim/' },
 ];
 

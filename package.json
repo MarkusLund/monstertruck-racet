@@ -11,6 +11,8 @@
     "dev": "vite",
     "build": "vite build",
     "build:app": "vite build --mode app",
+    "build:tv": "vite build --mode tv",
+    "tv": "npm run build:tv && xcodegen -s ios/project.yml && open ios/Monstertruck.xcodeproj",
     "ios": "npm run build:app && xcodegen -s ios/project.yml && open ios/Monstertruck.xcodeproj",
     "preview": "vite preview --open",
     "test": "playwright test",

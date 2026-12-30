@@ -29,7 +29,7 @@ class Class {
 
 // Oppdraget i kortet, i et kampanjeløp uten motstandere: ditt eget tall mot det neste målet, og de tre stjernene. Den som er neste, fylles
 // opp mens man nærmer seg. Mot klokka er alle tatt fra start, og den ytterste tømmes mens tiden går.
-class Mission {
+export class Mission {
   constructor(el, type, ti) {
     el.innerHTML = `<p>${TYPE_ICONS[type]}<b></b><small></small></p><div>${[0, 1, 2].map(() => `<i>${star()}${star('on')}</i>`).join('')}</div>`;
     this.ti = ti;

@@ -16,6 +16,8 @@ export default ({ mode }) => ({
   plugins: [relayPlugin(), appEntry(mode === 'app')],
   optimizeDeps: { entries: ['index.html'] }, // ellers leter Vite også i ios/www/ og .claude/worktrees/
   ...(mode === 'app' ? { base: './', build: { outDir: 'ios/www' } } : {}),
+  // Apple TV: all koden i én fil, som JavaScriptCore kan kjøre (npm run build:tv).
+  ...(mode === 'tv' ? { build: { outDir: 'ios/TV', emptyOutDir: false, copyPublicDir: false, target: 'safari26', lib: { entry: 'src/tv/main.js', name: 'spill', formats: ['iife'], fileName: () => 'spill.js' } } } : {}),
   // Testserverne har hvert sitt hurtiglager (se playwright.config.js), så de kan starte samtidig og ved siden av npm start.
   ...(process.env.TEST_CACHE ? { cacheDir: `node_modules/.vite-test/${process.env.TEST_CACHE}` } : {}),
   server: { host: true, allowedHosts: true, watch: { ignored: ['ios', '.claude'].map((d) => `${import.meta.dirname}/${d}/**`) }, ...(process.env.NO_HMR ? { hmr: false } : {}) },

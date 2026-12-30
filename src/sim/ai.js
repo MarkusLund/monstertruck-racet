@@ -3,6 +3,7 @@ import { posAt, wrapS, nearest, halfWidthAt, SPACING } from './track.js';
 import { fenceAt, fenceLat } from './fences.js';
 import { SURFACE, DIRT } from './surfaces.js';
 import { MAX_SPEED, TRICK_TIME, DRIFT_TIERS, turnRate } from './truck.js';
+import * as M from './math.js';
 
 // AI-motstander: ren funksjon av spilltilstanden (ingen DOM, ingen Math.random). Tilfeldighet kommer fra mulberry.
 export const LEVELS = ['lett', 'middels', 'vanskelig'];
@@ -63,7 +64,7 @@ const CORNER_K = 0.009; // krappere enn dette (rad/m) regnes som en sving
 const LEAP_CLEAR = 1.6; // sekunder rett vei uten rampe som trengs for et hopp på flat vei, så man lander på hjulene
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const angleDiff = (a, b) => M.atan2(M.sin(a - b), M.cos(a - b));
 
 // Alt AI-en trenger å vite om banen, regnet ut én gang per bane: glattet krumning med fortegn (positiv = høyre),
 // fartsprofil (m/s, tar høyde for bremselengden), ideell sideplassering (-1..1 av halve bredden) og svingene.
@@ -80,7 +81,7 @@ function trackInfo(track) {
   });
   const raw = pts.map((p, i) => {
     const q = pts[at(i + 1)];
-    return Math.atan2(p.tx * q.tz - p.tz * q.tx, p.tx * q.tx + p.tz * q.tz) / SPACING;
+    return M.atan2(p.tx * q.tz - p.tz * q.tx, p.tx * q.tx + p.tz * q.tz) / SPACING;
   });
   const k = smooth(raw, 2);
   const speed = k.map((c) => {
@@ -223,8 +224,8 @@ export function createAI(seed, truckId, level, style = null) {
     const { track } = game;
     for (const r of game.projectiles) {
       if (r.target !== t.id || r.missed) continue;
-      const closing = 60 - t.speed * Math.cos(r.dir - Math.atan2(t.vz, t.vx));
-      if (Math.hypot(r.x - t.x, r.z - t.z) < 3 + closing * 0.28 && notices(r, p.alert)) return true;
+      const closing = 60 - t.speed * M.cos(r.dir - M.atan2(t.vz, t.vx));
+      if (M.hypot(r.x - t.x, r.z - t.z) < 3 + closing * 0.28 && notices(r, p.alert)) return true;
     }
     if (t.speed < 12) return false;
     const fx = t.vx / t.speed, fz = t.vz / t.speed;
@@ -259,7 +260,7 @@ export function createAI(seed, truckId, level, style = null) {
       const { track } = game;
       const info = trackInfo(track);
       const speed = t.speed;
-      const vf = t.vx * Math.cos(t.theta) + t.vz * Math.sin(t.theta);
+      const vf = t.vx * M.cos(t.theta) + t.vz * M.sin(t.theta);
       const lead = leadOf(game, t);
       if (best) p = { ...blend(own, best, game.time < OPENING ? 1 : clamp((-lead - 20) / 60, 0, 1)), ...habits };
 
@@ -288,9 +289,9 @@ export function createAI(seed, truckId, level, style = null) {
 
       const look = p.look + speed * p.lookSpeed;
       const target = posAt(track, t.s + look, lane + wobbleLat);
-      const want = Math.atan2(target.z - t.z, target.x - t.x);
+      const want = M.atan2(target.z - t.z, target.x - t.x);
       // Styr etter der trucken faktisk er på vei, blandet med der nesa peker (i en sladd peker den inn i svingen).
-      const slip = vf > 6 ? angleDiff(t.theta, Math.atan2(t.vz, t.vx)) : 0;
+      const slip = vf > 6 ? angleDiff(t.theta, M.atan2(t.vz, t.vx)) : 0;
       const err = angleDiff(want, t.theta - slip * (t.hop || t.hopJump ? 0.75 : 0.45));
 
       if (reverseTime > 0) {

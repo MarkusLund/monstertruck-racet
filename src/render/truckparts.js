@@ -2,6 +2,7 @@
 // (skall, kupé, skjermer, understell, lykter). Karosseriene står i truckgeo.js, truckfigures.js og truckbosses.js.
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { kernels } from '../sim/kernels.js';
 
 export const WHEEL_X = 1.55, WHEEL_Y = 1.18, WHEEL_Z = 1.62;
 export const WHEEL_R = 1.2;
@@ -32,32 +33,39 @@ function liveryUv(face, x, y, z) {
   return [(ox + px) / ATLAS, 1 - (oy + py) / ATLAS];
 }
 
-// Samler deler til én geometri.
+// Samler deler til én geometri. Alt om et hjørne ligger etter hverandre i v: posisjon, normal, uv, farge og finish.
+const LAYOUT = [['position', 0, 3], ['normal', 3, 3], ['uv', 6, 2], ['color', 8, 3], ['fin', 11, 3]], WIDTH = 14;
 export class Builder {
-  constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.fin = []; }
+  constructor() { this.v = new Float64Array(WIDTH * 4096); this.count = 0; }
 
   // crease: vinkel (radianer) der kanter blir skarpe; 0 beholder geometriens egne normaler.
   add(geo, mat, crease = 0) {
     const g = crease ? toCreasedNormals(geo, crease) : geo.index ? geo.toNonIndexed() : geo;
-    const p = g.attributes.position, n = g.attributes.normal, c = new THREE.Color(mat[0]);
-    const painted = mat === LIVERY;
-    for (let i = 0; i < p.count; i += 3) {
-      const ax = p.getX(i), ay = p.getY(i), az = p.getZ(i);
-      const ux = p.getX(i + 1) - ax, uy = p.getY(i + 1) - ay, uz = p.getZ(i + 1) - az;
-      const vx = p.getX(i + 2) - ax, vy = p.getY(i + 2) - ay, vz = p.getZ(i + 2) - az;
+    const p = g.attributes.position.array, n = g.attributes.normal.array, c = new THREE.Color(mat[0]);
+    const painted = mat === LIVERY, [, rough, metal, glow = 0] = mat, [u0, v0] = WHITE_UV;
+    const need = this.count * WIDTH + (p.length / 3) * WIDTH;
+    if (need > this.v.length) { const old = this.v; this.v = new Float64Array(need * 2); this.v.set(old); }
+    const { v } = this;
+    let o = this.count * WIDTH;
+    for (let i = 0; i < p.length; i += 9) {
+      const ax = p[i], ay = p[i + 1], az = p[i + 2];
+      const ux = p[i + 3] - ax, uy = p[i + 4] - ay, uz = p[i + 5] - az;
+      const vx = p[i + 6] - ax, vy = p[i + 7] - ay, vz = p[i + 8] - az;
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, len = Math.hypot(nx, ny, nz);
       if (len < 1e-7) continue;
       const face = Math.abs(nx) / len > 0.72 ? (nx > 0 ? 'front' : 'rear') : ny / len > 0.55 ? 'top' : nz > 0 ? 'right' : 'left';
       const under = ny / len < -0.5 ? 0.35 : 1; // undersider ligger i skygge
-      for (let k = i; k < i + 3; k++) {
-        const y = p.getY(k), shade = under * (0.62 + 0.38 * Math.min(1, Math.max(0, (y - 1.2) / 1.3)));
-        this.pos.push(p.getX(k), y, p.getZ(k));
-        this.nor.push(n.getX(k), n.getY(k), n.getZ(k));
-        this.col.push(c.r * shade, c.g * shade, c.b * shade);
-        this.uv.push(...(painted ? liveryUv(face, p.getX(k), y, p.getZ(k)) : WHITE_UV));
-        this.fin.push(mat[1], mat[2], mat[3] ?? 0);
+      for (let k = i; k < i + 9; k += 3) {
+        const y = p[k + 1], shade = under * (0.62 + 0.38 * Math.min(1, Math.max(0, (y - 1.2) / 1.3)));
+        v[o] = p[k]; v[o + 1] = y; v[o + 2] = p[k + 2];
+        v[o + 3] = n[k]; v[o + 4] = n[k + 1]; v[o + 5] = n[k + 2];
+        if (painted) [v[o + 6], v[o + 7]] = liveryUv(face, p[k], y, p[k + 2]); else { v[o + 6] = u0; v[o + 7] = v0; }
+        v[o + 8] = c.r * shade; v[o + 9] = c.g * shade; v[o + 10] = c.b * shade;
+        v[o + 11] = rough; v[o + 12] = metal; v[o + 13] = glow;
+        o += WIDTH;
       }
     }
+    this.count = o / WIDTH;
     return this;
   }
 
@@ -86,30 +94,37 @@ export class Builder {
 
   // Slår sammen like hjørner. Egen variant av mergeVertices (som er treg): trucker bygges mens menyen er åpen.
   build() {
-    const parts = [['position', this.pos, 3], ['normal', this.nor, 3], ['uv', this.uv, 2], ['color', this.col, 3], ['fin', this.fin, 3]];
-    const count = this.pos.length / 3, size = 2 ** Math.ceil(Math.log2(count * 2 + 1)), table = new Int32Array(size).fill(-1);
-    const keys = new Int32Array(count * 14), index = new Uint32Array(count), first = [];
-    for (let i = 0; i < count; i++) {
-      let h = 17, o = i * 14;
-      for (const [, arr, n] of parts) for (let k = 0; k < n; k++) { const v = Math.round(arr[i * n + k] * 1e4); keys[o++] = v; h = Math.imul(h ^ v, 0x01000193) ^ (h >>> 13); }
-      let slot = (h ^ (h >>> 15)) & (size - 1);
-      for (; table[slot] >= 0; slot = (slot + 1) & (size - 1)) {
-        const a = first[table[slot]] * 14, b = i * 14;
-        let k = 0;
-        while (k < 14 && keys[a + k] === keys[b + k]) k++;
-        if (k === 14) break;
-      }
-      if (table[slot] < 0) { table[slot] = first.length; first.push(i); }
-      index[i] = table[slot];
-    }
+    const { v, count } = this, index = new Uint32Array(count), first = new Uint32Array(count);
+    const found = (kernels.weld ?? weld)(v, count, index, first);
     const g = new THREE.BufferGeometry();
-    for (const [name, arr, n] of parts) {
-      const out = new Float32Array(first.length * n);
-      first.forEach((i, j) => { for (let k = 0; k < n; k++) out[j * n + k] = arr[i * n + k]; });
+    for (const [name, at, n] of LAYOUT) {
+      const out = new Float32Array(found * n);
+      for (let j = 0, o = 0; j < found; j++) for (let k = 0, i = first[j] * WIDTH + at; k < n; k++) out[o++] = v[i + k];
       g.setAttribute(name, new THREE.BufferAttribute(out, n));
     }
-    return g.setIndex(new THREE.BufferAttribute(first.length < 65536 ? new Uint16Array(index) : index, 1));
+    return g.setIndex(new THREE.BufferAttribute(found < 65536 ? new Uint16Array(index) : index, 1));
   }
+}
+
+// Gir hvert hjørne nummeret til det første som er likt (index), og hvor det første av hver sort står (first). Gir antallet.
+function weld(v, count, index, first) {
+  const size = 2 ** Math.ceil(Math.log2(count * 2 + 1)), table = new Int32Array(size).fill(-1), keys = new Int32Array(count * WIDTH);
+  let found = 0;
+  for (let i = 0; i < count; i++) {
+    let h = 17;
+    const b = i * WIDTH;
+    for (let k = b; k < b + WIDTH; k++) { const q = Math.round(v[k] * 1e4); keys[k] = q; h = Math.imul(h ^ q, 0x01000193) ^ (h >>> 13); }
+    let slot = (h ^ (h >>> 15)) & (size - 1);
+    for (; table[slot] >= 0; slot = (slot + 1) & (size - 1)) {
+      const a = first[table[slot]] * WIDTH;
+      let k = 0;
+      while (k < WIDTH && keys[a + k] === keys[b + k]) k++;
+      if (k === WIDTH) break;
+    }
+    if (table[slot] < 0) { table[slot] = found; first[found++] = i; }
+    index[i] = table[slot];
+  }
+  return found;
 }
 
 export function rod(a, b, r0, r1, seg, extra = 0) {

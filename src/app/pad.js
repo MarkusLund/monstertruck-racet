@@ -1,4 +1,4 @@
-// iPhone som kontroller for en iPad med delt skjerm (?role=pad&join=ID&code=KODE). Telefonen får ikke øyeblikksbilder:
+// iPhone som kontroller for en iPad eller Apple TV med delt skjerm (?role=pad&join=ID&code=KODE). Telefonen får ikke øyeblikksbilder:
 // den sender bare input, truckvalg og piler til menyen, og viser det verten forteller (se docs/ios/flerspiller.md del 6).
 // Ingen three.js og ingen simulering her.
 import './pad.css';
@@ -18,13 +18,13 @@ const TILT_DEAD = 3, TILT_FULL = 35; // grader
 // Skjermene utenom menyen og løpet: overskrift og forklaring. `again`: det er verdt å prøve å koble til på nytt.
 const MESSAGES = {
   joining: { title: 'Kobler til …' },
-  waiting: { title: 'Venter på iPaden …' },
+  waiting: { title: 'Venter på den store skjermen …' },
   gone: { title: 'Mistet kontakten', text: 'Prøver å koble til igjen …' },
   quit: { title: 'Verten avsluttet spillet', text: 'Gå tilbake og velg spillet på nytt når verten har åpnet igjen.' },
   full: { title: 'Spillet er fullt', text: 'Du blir med når en plass blir ledig.', again: true },
   wait: { title: 'Løpet er i gang', text: 'Du blir med i neste løp.' },
-  out: { title: 'Du er tatt ut', text: 'Trykk på plassen din på iPaden for å bli med igjen.' },
-  code: { title: 'Feil kode', text: 'Gå tilbake og skriv koden som står på iPaden.' },
+  out: { title: 'Du er tatt ut', text: 'Trykk på plassen din på den store skjermen for å bli med igjen.' },
+  code: { title: 'Feil kode', text: 'Gå tilbake og skriv koden som står på den store skjermen.' },
   version: { title: 'Forskjellig versjon', text: 'Oppdater appen på begge enhetene.' },
   denied: { title: 'Får ikke bruke nettverket', text: 'Slå på «Lokalt nettverk» for Monstertruck i Innstillinger.', again: true },
   timeout: { title: 'Fikk ikke svar', text: 'Sjekk at dere er i samme rom og har Wi-Fi på.', again: true },

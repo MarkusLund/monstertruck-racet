@@ -2,6 +2,8 @@
 // Koordinater er (x, z) i three.js-verdenen sett ovenfra. Sidelengs forskyvning ("lat") er positiv mot høyre.
 // Alt her er rene funksjoner av tallstrømmen `rand`, så verten, klientene og workeren bygger samme bane fra samme frø.
 
+import * as M from './math.js';
+
 export const HALF_WIDTH = 11; // vanlig halv veibredde (bredden der det står er pts[i].hw / halfWidthAt)
 export const MIN_HALF_WIDTH = 8.5; // smaleste partier
 export const MAX_HALF_WIDTH = 13.5; // bredeste partier utenom start/mål
@@ -70,17 +72,17 @@ function roundedPolygon({ corners, radii }) {
   const dense = [];
   for (let i = 0; i < n; i++) {
     const a = corners[(i + n - 1) % n], b = corners[i], c = corners[(i + 1) % n];
-    const la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const la = M.hypot(a[0] - b[0], a[1] - b[1]), lc = M.hypot(c[0] - b[0], c[1] - b[1]);
     const ux = (a[0] - b[0]) / la, uz = (a[1] - b[1]) / la, vx = (c[0] - b[0]) / lc, vz = (c[1] - b[1]) / lc;
-    const half = Math.acos(clamp(ux * vx + uz * vz, -1, 1)) / 2; // halve vinkelen mellom kantene
-    const cut = Math.min(radii[i] / Math.tan(half), la * 0.48, lc * 0.48);
-    const r = cut * Math.tan(half);
-    const bx = ux + vx, bz = uz + vz, bl = Math.hypot(bx, bz) || 1e-9;
-    const cx = b[0] + (bx / bl) * (r / Math.sin(half)), cz = b[1] + (bz / bl) * (r / Math.sin(half));
-    const a0 = Math.atan2(b[1] + uz * cut - cz, b[0] + ux * cut - cx), a1 = Math.atan2(b[1] + vz * cut - cz, b[0] + vx * cut - cx);
-    const turn = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+    const half = M.acos(clamp(ux * vx + uz * vz, -1, 1)) / 2; // halve vinkelen mellom kantene
+    const cut = Math.min(radii[i] / M.tan(half), la * 0.48, lc * 0.48);
+    const r = cut * M.tan(half);
+    const bx = ux + vx, bz = uz + vz, bl = M.hypot(bx, bz) || 1e-9;
+    const cx = b[0] + (bx / bl) * (r / M.sin(half)), cz = b[1] + (bz / bl) * (r / M.sin(half));
+    const a0 = M.atan2(b[1] + uz * cut - cz, b[0] + ux * cut - cx), a1 = M.atan2(b[1] + vz * cut - cz, b[0] + vx * cut - cx);
+    const turn = M.atan2(M.sin(a1 - a0), M.cos(a1 - a0));
     const steps = Math.max(2, Math.ceil((Math.abs(turn) * r) / 3));
-    for (let k = 0; k <= steps; k++) dense.push([cx + r * Math.cos(a0 + (turn * k) / steps), cz + r * Math.sin(a0 + (turn * k) / steps)]);
+    for (let k = 0; k <= steps; k++) dense.push([cx + r * M.cos(a0 + (turn * k) / steps), cz + r * M.sin(a0 + (turn * k) / steps)]);
   }
   return dense;
 }
@@ -90,7 +92,7 @@ function resample(dense) {
   const cum = [0];
   for (let i = 1; i <= dense.length; i++) {
     const a = dense[i - 1], b = dense[i % dense.length];
-    cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+    cum.push(cum[i - 1] + M.hypot(b[0] - a[0], b[1] - a[1]));
   }
   const total = cum[cum.length - 1];
   const count = Math.round(total / SPACING);
@@ -135,7 +137,7 @@ function frames(raw) {
   const count = raw.length;
   return raw.map((p, i) => {
     const a = raw[(i - 1 + count) % count], b = raw[(i + 1) % count];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = M.hypot(b[0] - a[0], b[1] - a[1]);
     const tx = (b[0] - a[0]) / len, tz = (b[1] - a[1]) / len;
     return { x: p[0], z: p[1], tx, tz, nx: -tz, nz: tx, s: i * SPACING };
   });
@@ -146,7 +148,7 @@ function curvature(pts) {
   const n = pts.length;
   return Float64Array.from(pts, (p, i) => {
     const q = pts[(i + 1) % n];
-    return Math.atan2(p.tx * q.tz - p.tz * q.tx, p.tx * q.tx + p.tz * q.tz) / SPACING;
+    return M.atan2(p.tx * q.tz - p.tz * q.tx, p.tx * q.tx + p.tz * q.tz) / SPACING;
   });
 }
 
@@ -305,7 +307,7 @@ function sweeping(rand) {
   return throughPoints(flipped(rand, Array.from({ length: n }, (_, i) => {
     const ang = ((i + (rand() - 0.5) * 0.35) / n) * Math.PI * 2;
     const r = base * (i === dent ? 0.45 + rand() * 0.2 : 0.8 + rand() * 0.35);
-    return [Math.cos(ang) * r * sx, Math.sin(ang) * r * sz];
+    return [M.cos(ang) * r * sx, M.sin(ang) * r * sz];
   })));
 }
 
@@ -317,7 +319,7 @@ function ring(rand) {
   return throughPoints(flipped(rand, Array.from({ length: n }, (_, i) => {
     const ang = ((i + (rand() - 0.5) * 0.35) / n) * Math.PI * 2;
     const r = base * (0.62 + rand() * 0.6);
-    return [Math.cos(ang) * r * sx, Math.sin(ang) * r * sz];
+    return [M.cos(ang) * r * sx, M.sin(ang) * r * sz];
   })));
 }
 
@@ -329,8 +331,8 @@ function stadium(rand) {
   const p = 3 + rand() * 1.5;
   return throughPoints(flipped(rand, Array.from({ length: n }, (_, i) => {
     const ang = ((i + (rand() - 0.5) * 0.2) / n) * Math.PI * 2;
-    const c = Math.cos(ang), s = Math.sin(ang);
-    const r = (base / (Math.abs(c) ** p + Math.abs(s) ** p) ** (1 / p)) * (1 + (rand() - 0.5) * 0.24);
+    const c = M.cos(ang), s = M.sin(ang);
+    const r = (base / M.pow(M.pow(Math.abs(c), p) + M.pow(Math.abs(s), p), 1 / p)) * (1 + (rand() - 0.5) * 0.24);
     return [c * r * sx, s * r * sz];
   })));
 }
@@ -343,7 +345,7 @@ function figureEight(rand) {
   const left = 0.8 + rand() * 0.4, right = 0.8 + rand() * 0.4;
   return throughPoints(flipped(rand, Array.from({ length: n }, (_, i) => {
     const t = ((i + (rand() - 0.5) * 0.14) / n) * Math.PI * 2;
-    const c = Math.cos(t), s = Math.sin(t);
+    const c = M.cos(t), s = M.sin(t);
     const wob = 1 + (rand() - 0.5) * 0.18;
     return [A * c * (c > 0 ? right : left) * wob, B * s * c * wob];
   })));
@@ -399,7 +401,7 @@ function rhythmic(rand) {
   const fold = rand() < 0.45; // foldet bane med hårnål etter hårnål
   const base = fold ? shapeCorners(rand, 66 + rand() * 12, 1, 0.2, FOLDS) : shapeCorners(rand, 86 + rand() * 24, 1.12, 0.25);
   const corners = [];
-  const edges = base.map((a, i) => { const b = base[(i + 1) % base.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); });
+  const edges = base.map((a, i) => { const b = base[(i + 1) % base.length]; return M.hypot(b[0] - a[0], b[1] - a[1]); });
   const byLength = edges.map((_, i) => i).sort((a, b) => edges[b] - edges[a]);
   const rhythm = byLength.slice(1, rand() < 0.5 ? 2 : 3); // den lengste kanten blir start-/målstreken
   base.forEach((a, i) => {
@@ -456,7 +458,7 @@ function valid(track) {
   for (let i = 0; i < count; i += 2) {
     for (let j = i + skip; j < count;) {
       if (count - (j - i) < skip) break;
-      const d = Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z);
+      const d = M.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z);
       if (d < pts[i].hw + pts[j].hw + 2 * WALL_MARGIN + 4 && !inZone(i, j)) return false;
       j += Math.max(2, Math.floor((d - widest) / SPACING));
     }
@@ -571,11 +573,18 @@ export function pickStyle(rand) {
 }
 
 export function buildTrack(rand = null) {
+  const steps = trackSteps(rand);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+
+// Det samme i små steg, så Apple TV (uten JIT) kan lage banekortene mellom bildene. Alt et steg trenger ligger i rand og her.
+export function* trackSteps(rand = null) {
   let track = null;
   if (rand) {
     const style = pickStyle(rand);
     const { length: [min, max], minR } = STYLES[style];
     for (let tries = 0; tries < 400 && !track; tries++) {
+      yield;
       const raw = centreline(SHAPE_OF[style](rand));
       if (raw.length * SPACING < min || raw.length * SPACING > max) continue;
       const pts = frames(raw), k = curvature(pts);
@@ -595,7 +604,9 @@ export function buildTrack(rand = null) {
     track = rotated(raw, null, straightest(curvature(frames(raw)), null, false), 'rundbane', r);
     track.fallback = true;
   }
+  yield;
   placeFeatures(track, r);
+  yield;
   track.boxRows = placeBoxRows(track);
   return track;
 }
@@ -662,8 +673,8 @@ export function posAt(track, s, lat = 0) {
   const u = f - Math.floor(f);
   const x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u;
   const tx = a.tx + (b.tx - a.tx) * u, tz = a.tz + (b.tz - a.tz) * u;
-  const len = Math.hypot(tx, tz);
-  return { x: x - (tz / len) * lat, z: z + (tx / len) * lat, theta: Math.atan2(tz, tx), index: i };
+  const len = M.hypot(tx, tz);
+  return { x: x - (tz / len) * lat, z: z + (tx / len) * lat, theta: M.atan2(tz, tx), index: i };
 }
 
 // Hvor langt (meter) punktet (x, z) ligger forbi banepunkt i, målt langs banen. Regnes mot nabopunktet, så s er
@@ -729,7 +740,7 @@ export function placeCoins(track, rand = Math.random) {
     const bend = curveAt(track, s0 + 10);
     const blocked = [...surfaces.filter((f) => f.s0 < s0 + 24 && f.s1 > s0 - 4), ...wrecks.filter((w) => w.s > s0 - 6 && w.s < s0 + 26)]
       .map((o) => ('lat0' in o ? (o.lat0 + o.lat1) / 2 : o.lat));
-    let latAt = (k) => (slalom ? Math.sin(k * 1.4) * 5 : base);
+    let latAt = (k) => (slalom ? M.sin(k * 1.4) * 5 : base);
     if (blocked.length) {
       const side = blocked[0] > 0 ? -1 : 1; // den ledige siden
       if (blocked.some((lat) => Math.sign(lat) !== Math.sign(blocked[0]))) continue;
