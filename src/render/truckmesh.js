@@ -1,5 +1,5 @@
 // Truckmodellen og alt som følger den: karosseri, hjul, fjæring, flammer, skjoldboble og fly. render.js lager én aktør per
-// plass (createTruckActor: farge fra plassen, form fra modellen) og lar animateTruck stille den etter spilltilstanden hver
+// plass (createTruckActor: farge fra plassen eller utseendet, form fra modellen) og lar animateTruck stille den etter spilltilstanden hver
 // frame. Geometrien bygges i truckgeo.js og lakken i truckpaint.js. Alt er visning: fjæring, krenging og triks regnes ut fra
 // tilstanden og påvirker aldri simuleringen.
 import * as THREE from 'three';
@@ -10,15 +10,7 @@ import {
   bodyGeometry, wheelGeometry, axleGeometry, shockGeometry, linkGeometry, planeGeometry, propGeometry, liveryTexture,
   WHEEL_X, WHEEL_Y, WHEEL_Z,
 } from './truckgeo.js';
-import { modelOr } from '../sim/trucks.js';
-
-export const PLAYER_COLORS = [
-  { body: 0xe8412c, dark: 0xa82513, accent: 0xffc21a },
-  { body: 0x2f7fe8, dark: 0x1a4fa8, accent: 0xffe23a },
-  { body: 0x2fb84a, dark: 0x1b7a2e, accent: 0xd8ff3a },
-  { body: 0xf2b21a, dark: 0xb07a00, accent: 0xe8412c },
-  { body: 0xa35ae0, dark: 0x6a2fa8, accent: 0x2be0e8 },
-];
+import { FLAMES, cleanLook, colorOf, rgb } from '../sim/looks.js';
 
 export const PIVOT = 2; // høyden trucken roterer om i triks (og karosseriet om i fjæringen)
 const WHEELS = [[1, 1], [1, -1], [-1, 1], [-1, -1]]; // foran/bak, høyre/venstre
@@ -79,18 +71,27 @@ export function truckMaterial(map, envMap) {
   return mat;
 }
 
-// Turbo-flammer: to kjegler med flakkende ild, hvit innerst og oransje ytterst.
-function flameMesh() {
+// Fargene i flammene fra eksosen og utover. De er skrevet rett til skjermen (ingen fargeomregning i shaderen).
+const FIRE = [[0.75, 0.85, 1], [1, 0.62, 0.12], [1, 0.2, 0.04]];
+
+// Turbo-flammer: to kjegler med flakkende ild, hvit innerst og oransje ytterst. Flammer fra utseendet (id i FLAMES) er større, og
+// dekker litt av det bak, så fargen synes også mot lys vei og snø.
+export function flameMesh(id = null) {
+  const own = FLAMES.find((f) => f.id === id), fire = own?.colors.map(rgb) ?? FIRE, R = own ? 1.35 : 1, L = own ? 1.25 : 1;
   const cone = (z, r, len) => new THREE.CylinderGeometry(0.02, r, len, 12, 6, true).rotateZ(Math.PI / 2).translate(-3.3 - len / 2, 1.98 - PIVOT, z);
-  const parts = [cone(0.68, 0.36, 3.2), cone(-0.68, 0.36, 3.2), cone(0.68, 0.19, 1.8), cone(-0.68, 0.19, 1.8)].map((g) => g.toNonIndexed());
+  const parts = [cone(0.68, 0.36 * R, 3.2 * L), cone(-0.68, 0.36 * R, 3.2 * L), cone(0.68, 0.19 * R, 1.8 * L), cone(-0.68, 0.19 * R, 1.8 * L)].map((g) => g.toNonIndexed());
   const geo = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'uv']) {
     const size = parts[0].attributes[name].itemSize;
     geo.setAttribute(name, new THREE.Float32BufferAttribute(parts.flatMap((g) => [...g.attributes[name].array]), size));
   }
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uPower: { value: 0 } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    ...(own ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : { blending: THREE.AdditiveBlending }),
+    uniforms: {
+      uTime: { value: 0 }, uPower: { value: 0 }, uFire: { value: fire.map((c) => new THREE.Vector3(...c)) },
+      uKind: { value: id === 'regnbue' ? 2 : own ? 1 : 0 }, // 0 = vanlig ild, 1 = egen farge, 2 = regnbue
+    },
     vertexShader: `
       uniform float uTime, uPower;
       varying float vAlong, vEdge, vN;
@@ -106,13 +107,15 @@ function flameMesh() {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
-      uniform float uPower;
+      uniform float uTime, uPower, uKind;
+      uniform vec3 uFire[3];
       varying float vAlong, vEdge, vN;
       void main() {
         float a = smoothstep(-0.05, 0.12, vAlong) * pow(1.0 - vAlong, 0.9) * (0.3 + 0.7 * vEdge) * uPower * (0.85 + 0.15 * vN);
-        vec3 c = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.62, 0.12), smoothstep(0.0, 0.3, vAlong));
-        c = mix(c, vec3(1.0, 0.2, 0.04), smoothstep(0.35, 0.95, vAlong));
-        gl_FragColor = vec4(c * a * 1.9, a);
+        vec3 c = mix(uFire[0], uFire[1], smoothstep(0.0, 0.3, vAlong));
+        c = mix(c, uFire[2], smoothstep(0.35, 0.95, vAlong));
+        if (uKind > 1.5) c = clamp(abs(fract(vAlong * 1.1 - uTime * 1.6 + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+        gl_FragColor = uKind > 0.5 ? vec4(c * min(1.0, a * 1.8), a * 0.65) : vec4(c * a * 1.9, a);
       }`,
   });
   const m = new THREE.Mesh(geo, mat);
@@ -212,11 +215,17 @@ export function disposeTruckActor(m) {
   for (const mat of [m.mat, m.shade, m.flames.material, m.bubble.material, m.shadow.material]) mat.dispose();
 }
 
-// i = plassen (farge og startnummer), model = hvilken av de ti truckene (se trucks.js).
-export function createTruckActor(scene, c, i, model = i) {
-  model = modelOr(model, i);
+// Alt som bestemmer hvordan trucken på plass i ser ut. Er nøkkelen den samme, er bildet det samme.
+export function rigKey(i, model, look) {
+  const { skin, flame } = cleanLook(look);
+  return [i, model, colorOf(look, i).id, skin, flame].join(' ');
+}
+
+// i = plassen (startnummeret, og fargen når utseendet ikke har noen), model = hvilken truck (se trucks.js), look = se looks.js.
+export function createTruckActor(scene, i, model, look) {
   const { env, shadow: blob } = sharedAssets();
-  const mat = truckMaterial(liveryTexture(model, c, i + 1), env);
+  const c = colorOf(look, i), { skin, flame } = cleanLook(look);
+  const mat = truckMaterial(liveryTexture(model, c, i + 1, skin), env);
   // root: posisjon og retning → tilt: følger bakken → spin: triks → karosseri (fjærende), hjul og aksler.
   const root = new THREE.Group(), tilt = new THREE.Group(), spin = new THREE.Group();
   tilt.rotation.order = spin.rotation.order = 'ZYX';
@@ -226,7 +235,7 @@ export function createTruckActor(scene, c, i, model = i) {
   // Eget skyggemateriale: det felles i three.js husker lakkbildet til forrige truck og ville lastet det opp igjen etter et modellbytte.
   const shade = new THREE.MeshDepthMaterial();
   for (const mesh of [rig.body, rig.wheelMesh]) mesh.customDepthMaterial = shade;
-  const flames = flameMesh();
+  const flames = flameMesh(flame);
   rig.chassis.add(flames);
   const bubble = bubbleMesh();
   root.add(bubble);
@@ -247,7 +256,7 @@ export function createTruckActor(scene, c, i, model = i) {
   root.add(shadow);
   scene.add(root);
   return {
-    model, root, tilt, ...rig, flames, bubble, plane, prop, shadow, mat, shade,
+    model, key: rigKey(i, model, look), root, tilt, ...rig, flames, bubble, plane, prop, shadow, mat, shade,
     lostFor: 0, warm: 2, // de første bildene tegnes flammer og boble usynlig, så shaderne er kompilert før de trengs
     contact: new Float32Array(4), pitch: 0, roll: 0,
     s: { heave: 0, vHeave: 0, lean: 0, vLean: 0, sway: 0, vSway: 0, squash: 0, vSquash: 0 }, // fjærtilstanden

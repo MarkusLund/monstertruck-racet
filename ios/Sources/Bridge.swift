@@ -11,6 +11,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     private let finder = Finder()
     private let tilt = Tilt()
     private let haptics = Haptics()
+    private let saved = SaveCopy(defaults: .standard)
     private var browsing: [String: Any]? // siste `browse`, så letingen kan fortsette når appen kommer fram igjen
     private var p2p = false // valgt i `browse`, og gjelder også for `join` etter at siden er lastet på nytt
 
@@ -32,11 +33,12 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         }
     }
 
-    /// window.__device finnes før noe av spillet kjører.
+    /// window.__device og window.__saved finnes før noe av spillet kjører.
     private func updateScripts() {
         guard let scripts = webView?.configuration.userContentController, let json = try? JSONSerialization.data(withJSONObject: Device.info) else { return }
         scripts.removeAllUserScripts()
         scripts.addUserScript(WKUserScript(source: "window.__device = \(String(decoding: json, as: UTF8.self))", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if let source = saved.text.flatMap(SaveCopy.script) { scripts.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         #if DEBUG
         if let script = Debug.script { scripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true)) }
         #endif
@@ -61,6 +63,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
 
         switch command {
         case "ready": reset()
+        case "save": if let text = m["text"] as? String, saved.save(text) { updateScripts() } // så en ny innlasting får den nyeste
         case "host":
             client.leave()
             host.start(name: m["name"] as? String ?? "", version: version, p2p: m["p2p"] as? Bool ?? false)

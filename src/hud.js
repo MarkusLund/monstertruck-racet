@@ -47,12 +47,12 @@ function gaugeSvg() {
 
 export class PlayerHud {
   // rect: ruta i brøkdeler av skjermen. cls: 'small' (kompakt utgave), 'narrow' (meldingene under kortet), 'low' (plassering
-  // og kort nederst) og 'right' (farten til høyre).
-  constructor(parent, ti, name, rect, cls) {
+  // og kort nederst) og 'right' (farten til høyre). color: fargen til trucken.
+  constructor(parent, ti, name, rect, cls, color) {
     this.ti = ti;
     const el = document.createElement('div');
-    el.className = `vp vp${ti} c${ti} ${cls}`;
-    el.style.cssText = `left:${rect.x * 100}%;top:${rect.y * 100}%;width:${rect.w * 100}%;height:${rect.h * 100}%`;
+    el.className = `vp vp${ti} ${cls}`;
+    el.style.cssText = `--c:${color};left:${rect.x * 100}%;top:${rect.y * 100}%;width:${rect.w * 100}%;height:${rect.h * 100}%`;
     el.innerHTML = `<div class="lines"></div>
       <div class="place"><span class="pos" id="pos-${ti}"></span><span class="of"></span></div>
       <div class="card"><div class="pname"></div>

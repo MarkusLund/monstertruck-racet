@@ -3,9 +3,12 @@ import { MAX_PLAYERS } from './sim/game.js';
 import { PAD_SLOTS, KEYBOARD_SEAT, SOLO_KEYS, keyboardLayout, opensCampaign } from './input.js';
 import { EventLog } from './sim/evlog.js';
 import { createAI, LEVELS } from './sim/ai.js';
+import { createAssist } from './sim/assist.js';
 import { createBoss } from './sim/boss.js';
 import { BOSSES } from './sim/campaign.js';
+import { assignLooks, colorOf } from './sim/looks.js';
 import { newSetup, mergeSetup, raceSeed, assignTrucks, nextTruck, isTruck } from './sim/setup.js';
+import { FREE_TRUCKS } from './sim/trucks.js';
 import { readInput, takeInput } from './sim/remote.js';
 import { rumbleFor } from './rumble.js';
 import { saved, save, savedInt } from './prefs.js';
@@ -13,6 +16,7 @@ import { menuKeys, turnKeys, keysText, padMenus, openPanel, racing } from './lob
 import { clamp, IDLE } from './util.js';
 
 const NAV = { up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 } };
+const FREE_CHOICES = Array.from({ length: FREE_TRUCKS }, (_, i) => ({ wish: i, model: i }));
 const PADST_EVERY = 12; // simuleringssteg mellom hver gang kontrollerne får status (høyst 5 i sekundet)
 // Det telefonen viser som aktiv power-up.
 const powerUp = (t) => (t.stun > 0 ? 'Truffet!' : t.noWheels > 0 ? 'Uten hjul' : t.slick > 0 ? 'Sladd!' : t.plane > 0 ? 'Fly' : t.turbo > 0 ? 'Turbo!' : t.shield > 0 ? 'Skjold' : '');
@@ -27,8 +31,8 @@ export function createHost(ctx) {
     off: new Set(saved.alone === true ? ['l1'] : []), peers: new Map(), slots: [], log: new EventLog(), step: 0,
     ai: aiParam('ai', MAX_PLAYERS - 1, savedInt(saved.ai, MAX_PLAYERS - 1, 1)), lvl: aiParam('lvl', LEVELS.length - 1, savedInt(saved.lvl, LEVELS.length - 1, 1)), ais: [],
     setup: mergeSetup(newSetup(base), saved.setup), // bane og runder
-    trucks: new Map(Object.entries(saved.trucks || {})), // ønsket truck per lokal plass (nøkkel fra seatKey)
-    plan: null, boss: null, // kampanjeløpet som kjøres (se startPlan) og evnen til bossen
+    trucks: new Map(Object.entries(saved.trucks || {})), // ønsket truck per lokal plass (nøkkel fra seatKey, verdi fra choicesFor)
+    plan: null, boss: null, assists: [], // kampanjeløpet som kjøres (se startPlan), evnen til bossen og kjørehjelpen per plass
   };
 
   // Er alle fire kontrollerne (f.eks. Joy-Con) koblet til, blir tastaturet en egen spiller 5 og kontrollerne tar plass 1–4.
@@ -63,24 +67,60 @@ export function createHost(ctx) {
     return slots;
   }
 
-  // Truckene i lobbyen, i plassrekkefølge. Ingen kjører samme truck, og botene tar de som er igjen.
-  const wanted = (s) => (s.kind === 'local' ? host.trucks.get(seatKey(s)) : s.kind === 'peer' ? host.peers.get(s.id)?.truck : null) ?? null;
-  const lobbyTrucks = (slots) => assignTrucks(slots.map(wanted));
+  // Det en spiller kan bla i: de frie truckene, og på denne skjermen også dem som er vunnet i kampanjen og hver figurs «Min truck».
+  // { wish, model, look?, owner? }: wish er det som huskes for plassen, indeksen i TRUCKS eller en tekst for en «Min truck».
+  const onScreen = (s) => s.kind === 'local' || !!s.pad;
+  const choicesFor = (s) => (onScreen(s) && ctx.campaign?.choices()) || FREE_CHOICES;
+  const wishOf = (s) => (s.kind === 'local' ? host.trucks.get(seatKey(s)) : host.peers.get(s.id)?.truck);
+  const wanted = (s) => (s.kind === 'ai' ? null : choicesFor(s).find((c) => c.wish === wishOf(s)));
+  // Truckene i lobbyen, i plassrekkefølge. Ingen kjører samme truck eller har samme farge, og botene tar det som er igjen.
+  const lobbyTrucks = (slots) => assignTrucks(slots.map((s) => wanted(s)?.model));
+  const lobbyLooks = (slots) => assignLooks(slots.map((s) => wanted(s)?.look));
 
   // Den ene som spiller kampanjen: den første som er med på denne skjermen, ellers vertens egen plass. Valget står til
   // kampanjen lukkes (holdSolo), så en telefon som kobler til midt i, ikke tar over for den som spiller.
   let soloKey = null;
-  const soloSeat = () => (soloKey && seats().find((s) => seatKey(s) === soloKey)) || players().find((s) => s.kind === 'local' || s.pad) || { kind: 'local', k: 0 };
-  function holdSolo(on) { soloKey = null; if (on) soloKey = seatKey(soloSeat()); }
-  // Kampanjespilleren er alene, så alle kontrollerne her styrer trucken: det er tilfeldig hvilken av dem barnet holder.
+  const soloSeat = () => (soloKey && seats().find((s) => seatKey(s) === soloKey)) || players().find(onScreen) || { kind: 'local', k: 0 };
+  function holdSolo(on) { soloKey = mateKey = null; if (on) soloKey = seatKey(soloSeat()); }
+  // Alle kontrollerne her styrer kampanjespilleren, utenom den medspilleren har: det er tilfeldig hvilken av dem barnet holder.
+  const soloPads = () => input.pads.map((_, k) => k).filter((k) => !host.slots.some((s, i) => i > 0 && s.kind === 'local' && s.k === k));
   function soloInput(k) {
-    const all = [k, ...input.pads.flatMap((p, i) => (p && i !== k ? [i] : []))].map((i) => input.player(i)), most = (f) => Math.max(...all.map((x) => x[f]));
+    const all = [k, ...soloPads().filter((i) => input.pads[i] && i !== k)].map((i) => input.player(i)), most = (f) => Math.max(...all.map((x) => x[f]));
     return { throttle: most('throttle'), brake: most('brake'), steer: clamp(all.reduce((sum, x) => sum + x.steer, 0), -1, 1), jump: all.some((x) => x.jump) };
   }
   function soloTruck() {
     const solo = soloSeat(), slots = lobbySlots(), i = slots.findIndex((s) => s.kind !== 'ai' && seatKey(s) === seatKey(solo));
-    return i < 0 ? wanted(solo) ?? 0 : lobbyTrucks(slots)[i];
+    return i < 0 ? wanted(solo)?.model ?? 0 : lobbyTrucks(slots)[i];
   }
+
+  // Medspilleren i kampanjen: en av de andre plassene på denne skjermen, helst en med egen kontroller eller telefon. Er den borte
+  // (kontrolleren er slått av), er medspilleren ute til den er tilbake.
+  let mateKey = null;
+  function mateSeats() {
+    const solo = seatKey(soloSeat()), own = (s) => s.kind === 'peer' || !!input.pads[s.k];
+    return seats().filter((s) => onScreen(s) && seatKey(s) !== solo).sort((a, b) => own(b) - own(a));
+  }
+  const mateSeat = () => mateSeats().find((s) => seatKey(s) === mateKey) ?? null;
+  // null når ingen andre kan være med her. truck og look: det plassen har valgt i oppsettet.
+  function mate() {
+    const on = mateSeat(), seat = on ?? mateSeats()[0];
+    if (!seat) return null;
+    const want = wanted(seat);
+    return {
+      on: !!on, key: seatKey(seat), truck: want?.model ?? null, look: want?.look ?? null,
+      device: seat.kind === 'peer' ? 'Telefon' : input.pads[seat.k] ? `Kontroller ${seat.k + 1}` : keysText(riderKeys([soloSeat(), seat])[seat.k] ?? {}, '', platform.keyboard),
+    };
+  }
+  function toggleMate() {
+    const seat = mateSeats()[0]; // kontrolleren kan ha falt ut etter at knappen ble tegnet
+    mateKey = mateSeat() || !seat ? null : seatKey(seat);
+  }
+  // Tastene til den eller de to som kjører et kampanjeløp.
+  function riderKeys(list) {
+    const own = list.filter((s) => s.kind === 'local').map((s) => s.k);
+    return own.length === 1 ? { [own[0]]: SOLO_KEYS } : keyboardLayout(own, (k) => !!input.pads[k]);
+  }
+
   // Fjernspillere kan ikke endre noe mens verten står i kampanjen.
   const inSetup = () => game.state === 'menu' && !ctx.campaign?.open;
 
@@ -88,9 +128,12 @@ export function createHost(ctx) {
   function turnTruck(key, dir) {
     const slots = lobbySlots(), i = slots.findIndex((s) => s.kind !== 'ai' && seatKey(s) === key);
     if (i < 0) return;
-    const now = lobbyTrucks(slots), truck = nextTruck(now[i], dir, now.filter((_, k) => k !== i && slots[k].kind !== 'ai'));
-    if (slots[i].kind === 'peer') host.peers.get(slots[i].id).truck = truck;
-    else { host.trucks.set(key, truck); save({ trucks: Object.fromEntries(host.trucks) }); }
+    const now = lobbyTrucks(slots), taken = now.filter((_, k) => k !== i && slots[k].kind !== 'ai');
+    // Det blas i plassene i lista, for en «Min truck» kan ha samme modell som en av de andre.
+    const choices = choicesFor(slots[i]), here = (c) => c.model === now[i], mine = choices.findIndex((c) => here(c) && c.wish === wishOf(slots[i]));
+    const { wish } = choices[nextTruck(mine < 0 ? choices.findIndex(here) : mine, dir, [], choices.flatMap((c, k) => (taken.includes(c.model) ? [] : [k])))];
+    if (slots[i].kind === 'peer') host.peers.get(slots[i].id).truck = wish;
+    else { host.trucks.set(key, wish); save({ trucks: Object.fromEntries(host.trucks) }); }
     sendLobby();
   }
 
@@ -145,18 +188,20 @@ export function createHost(ctx) {
   function tellPads() {
     const pads = peersWhere(true);
     if (!pads.length) return;
-    const campaign = !!ctx.campaign?.open, solo = campaign && seatKey(soloSeat()); // kampanjeskjermene styres også med piler og OK
-    const menu = game.state === 'menu' || campaign, slots = menu ? lobbySlots() : host.slots, trucks = menu && lobbyTrucks(slots);
+    const campaign = !!ctx.campaign?.open, solo = campaign && seatKey(soloSeat()), mate = campaign && mateSeat(); // kampanjeskjermene styres også med piler og OK
+    const color = (look, slot) => colorOf(look, slot).id; // fargen følger spilleren, så telefonen må få vite den
+    const menu = game.state === 'menu' || campaign, slots = menu ? lobbySlots() : host.slots, trucks = menu && lobbyTrucks(slots), looks = menu && lobbyLooks(slots);
     for (const p of pads) {
       const slot = slots.findIndex((s) => s.kind === 'peer' && s.id === p.id), t = game.trucks[slot];
       let now;
-      if (slot < 0) now = { st: !menu ? 'wait' : host.off.has(`p${p.id}`) ? 'out' : 'full', slot };
-      else if (`p${p.id}` === solo) now = { st: 'menu', slot: 0, m: ctx.campaign.truck };
-      else if (menu) now = { st: 'menu', slot, m: trucks[slot] };
+      if (`p${p.id}` === solo) now = { st: 'menu', slot: 0, m: ctx.campaign.truck, c: color(ctx.campaign.looks[0], 0) };
+      else if (mate && `p${p.id}` === seatKey(mate)) now = { st: 'menu', slot: 1, m: ctx.campaign.mateTruck, c: color(ctx.campaign.looks[1], 1) };
+      else if (slot < 0) now = { st: !menu ? 'wait' : host.off.has(`p${p.id}`) ? 'out' : 'full', slot };
+      else if (menu) now = { st: 'menu', slot, m: trucks[slot], c: color(looks[slot], slot) };
       else {
         // «Kjør igjen» virker først etter et øyeblikk, så telefonen får ikke vite om målgangen før da.
         const st = game.state === 'finished' && game.stateTime <= 1.2 ? 'racing' : game.state;
-        now = { st, slot, m: t.model, pl: game.place(t), n: game.trucks.length, lap: game.lap(t), laps: game.laps, pu: powerUp(t) };
+        now = { st, slot, m: t.model, c: color(t.look, slot), pl: game.place(t), n: game.trucks.length, lap: game.lap(t), laps: game.laps, pu: powerUp(t) };
       }
       const text = JSON.stringify(now);
       if (text === p.told) continue;
@@ -203,34 +248,37 @@ export function createHost(ctx) {
     const planned = lobbySlots();
     if (!planned.length) return;
     host.plan = host.boss = null;
-    begin(planned, { keys: layoutFor(planned), seed: raceSeed(host.setup, game.rand), laps: host.setup.laps, models: lobbyTrucks(planned), bot: () => ({ level: host.lvl }) });
+    begin(planned, { keys: layoutFor(planned), seed: raceSeed(host.setup, game.rand), laps: host.setup.laps, models: lobbyTrucks(planned), looks: lobbyLooks(planned), bot: () => ({ level: host.lvl }) });
     for (const p of host.peers.values()) if (!p.watch && !racer(p)) ctx.net?.send({ t: 'full', to: p.id });
   }
 
-  // Et kampanjeløp: én spiller mot motstanderne i planen (planRace i sim/campaign.js, med truck og intro). Vertens eget oppsett
-  // røres ikke, og alle andre ser på.
+  // Et kampanjeløp: spilleren, og medspilleren når hen er med, mot motstanderne i planen (planRace i sim/campaign.js, med intro og
+  // riders: { truck, look, help } for hver av de to). Vertens eget oppsett røres ikke, og alle andre ser på.
   function startPlan(plan) {
-    const solo = soloSeat(), slots = [solo, ...plan.ais.map((_, k) => ({ kind: 'ai', k }))];
+    const { ais, riders } = plan, own = riders.length > 1 ? [soloSeat(), mateSeat()] : [soloSeat()], n = own.length;
     // Bossen beholder trucken sin også når spilleren har valgt den samme.
-    const models = assignTrucks([plan.truck, ...plan.ais.map((a) => a.model ?? null)]).map((m, i) => plan.ais[i - 1]?.model ?? m);
+    const models = assignTrucks([...riders, ...ais].map((r) => r.truck ?? r.model)).map((m, i) => ais[i - n]?.model ?? m);
     host.plan = plan;
-    host.boss = plan.boss && createBoss(BOSSES[plan.boss], 1 + plan.ais.findIndex((a) => a.boss));
-    begin(slots, { keys: solo.kind === 'local' ? { [solo.k]: SOLO_KEYS } : {}, seed: plan.seed, laps: plan.laps, models, bot: (k) => plan.ais[k] });
+    host.boss = plan.boss && createBoss(BOSSES[plan.boss], n + ais.findIndex((a) => a.boss));
+    begin([...own, ...ais.map((_, k) => ({ kind: 'ai', k }))], {
+      keys: riderKeys(own), seed: plan.seed, laps: plan.laps, models, looks: assignLooks([...riders, ...ais].map((r) => r.look)), helps: riders.map((r) => r.help), bot: (k) => ais[k],
+    });
     for (const p of host.peers.values()) if (!racer(p)) tellViewer(p.id);
   }
 
-  // Starter løpet med spillerne og botene i `slots`. bot(k): nivået og kjørestilen til bot k.
-  function begin(slots, { keys, seed, laps, models, bot }) {
+  // Starter løpet med spillerne og botene i `slots`. bot(k): nivået og kjørestilen til bot k. helps: kjørehjelpen per plass.
+  function begin(slots, { keys, seed, laps, models, looks, helps = [], bot }) {
     host.slots = slots;
     // Tastene ligger fast gjennom løpet, selv om en kontroller faller ut.
     input.keys = keys;
-    game.start(slots.length, seed, { laps, models });
+    game.start(slots.length, seed, { laps, models, looks });
     host.log.clear();
     host.ais = slots.map((s, i) => {
       if (s.kind !== 'ai') return null;
       const { level, style } = bot(s.k);
       return createAI(game.seed, i, level, style);
     });
+    host.assists = slots.map((_, i) => (helps[i] ? createAssist(game.seed, i, helps[i]) : null));
     const ai = countAi(slots);
     slots.forEach((s, i) => { if (s.kind === 'peer') ctx.net?.send({ t: 'assign', to: s.id, slot: i, ai }); });
   }
@@ -277,7 +325,10 @@ export function createHost(ctx) {
       if (isTruck(m.m)) { p.truck = m.m; if (game.state === 'menu') sendLobby(); }
       else if (m.d !== 1 && m.d !== -1) return;
       else if (inSetup()) turnTruck(`p${m.from}`, m.d);
-      else if (ctx.campaign?.open && seatKey(soloSeat()) === `p${m.from}`) ctx.campaign.turnTruck(m.d); // telefonen til den som spiller
+      else if (ctx.campaign?.open) { // telefonen til den som spiller, eller til medspilleren
+        if (seatKey(soloSeat()) === `p${m.from}`) ctx.campaign.turnTruck(m.d);
+        else if (mateKey === `p${m.from}`) ctx.campaign.turnMate(m.d);
+      }
     } else if (m.t === 'pad') {
       const p = host.peers.get(m.from);
       if (p && platform.ownViews) addPad(p); // bare appen har telefoner som kontrollere
@@ -330,7 +381,7 @@ export function createHost(ctx) {
 
   // Det oppsettskjermen viser hos verten.
   function hostView() {
-    const slots = lobbySlots(), trucks = lobbyTrucks(slots), keys = layoutFor(slots);
+    const slots = lobbySlots(), trucks = lobbyTrucks(slots), looks = lobbyLooks(slots), keys = layoutFor(slots);
     const device = (s) => {
       const pad = input.padInfo(s.k)?.name;
       if (s.kind === 'peer') return s.pad ? 'Telefon' : 'Egen skjerm';
@@ -346,8 +397,8 @@ export function createHost(ctx) {
     const join = platform.hostJoin({ peers: h.peers.size });
     return {
       setup: h.setup, ai: countAi(slots), maxAi: MAX_PLAYERS - players().length, lvl: h.lvl,
-      slots: slots.map((s, i) => (s.kind === 'ai' ? { kind: 'bot', name: `Bot ${s.k + 1}`, device: 'Datastyrt', truck: trucks[i] }
-        : { kind: s.kind, key: seatKey(s), name: `Spiller ${i + 1}`, device: device(s), truck: trucks[i], keys: turn(s), removable: true })),
+      slots: slots.map((s, i) => (s.kind === 'ai' ? { kind: 'bot', name: `Bot ${s.k + 1}`, device: 'Datastyrt', truck: trucks[i], look: looks[i] }
+        : { kind: s.kind, key: seatKey(s), name: `Spiller ${i + 1}`, device: device(s), truck: trucks[i], look: looks[i], owner: wanted(s)?.owner, keys: turn(s), removable: true })),
       out: seats().filter((s) => h.off.has(seatKey(s))).map((s) => ({
         key: seatKey(s), name: outName(s), hint: s.kind === 'peer' ? '' : input.pads[s.k] ? '○' : s.k ? 'P' : '',
       })),
@@ -358,6 +409,15 @@ export function createHost(ctx) {
   }
 
   // ---------- Simulering ----------
+  function inputOf(i) {
+    const s = host.slots[i];
+    if (!s) return IDLE;
+    if (s.kind === 'local') return host.plan && i === 0 ? soloInput(s.k) : input.player(s.k);
+    if (s.kind === 'ai') return host.ais[i].input(game, i); // også under nedtellingen (rakettstart)
+    const p = host.peers.get(s.id);
+    return p ? takeInput(p, performance.now()) : IDLE;
+  }
+
   let lastInputs = [IDLE, IDLE];
   function simStep() {
     input.poll();
@@ -374,12 +434,8 @@ export function createHost(ctx) {
     if (input.backPressed() && (host.plan ? racing(game) : game.state !== 'menu')) goMenu();
 
     lastInputs = game.trucks.map((_, i) => {
-      const s = host.slots[i];
-      if (!s) return IDLE;
-      if (s.kind === 'local') return host.plan ? soloInput(s.k) : input.player(s.k);
-      if (s.kind === 'ai') return host.ais[i].input(game, i); // også under nedtellingen (rakettstart)
-      const p = host.peers.get(s.id);
-      return p ? takeInput(p, performance.now()) : IDLE;
+      const x = inputOf(i);
+      return host.assists[i]?.input(game, x) ?? x;
     });
     host.boss?.step(game);
     game.step(lastInputs);
@@ -413,9 +469,9 @@ export function createHost(ctx) {
 
   const trucksWhere = (test) => host.slots.flatMap((s, i) => (test(s) ? [i] : []));
   const localTrucks = () => trucksWhere((s) => s.kind === 'local');
-  const ownTrucks = () => trucksWhere((s) => s.kind === 'local' || s.pad); // de som har rute og lyd på denne skjermen
+  const ownTrucks = () => trucksWhere(onScreen); // de som har rute og lyd på denne skjermen
   return {
-    state: host, handlers: { message: hostMessage }, act, setAi, step: simStep, again: startRace, toMenu: goMenu, startPlan, soloTruck, holdSolo, sendLobby,
+    state: host, handlers: { message: hostMessage }, act, setAi, step: simStep, again: startRace, toMenu: goMenu, startPlan, soloTruck, holdSolo, mate, toggleMate, turnTruck, sendLobby,
     menuView: () => (inSetup() ? hostView() : null),
     get setup() { return ctx.campaign?.open ? { seed: ctx.campaign.seed } : host.setup; },
     get campaign() { return host.plan; },
@@ -431,8 +487,7 @@ export function createHost(ctx) {
     firstTruck: () => host.slots.findIndex((s) => s.kind === 'local' && s.k === 0),
     // Kontrollerne som hører til en truck (null = alle truckene).
     padsFor(truck) {
-      const own = localTrucks().filter((i) => truck == null || i === truck);
-      return host.plan && own.length ? input.pads.map((_, k) => k) : own.map((i) => host.slots[i].k);
+      return localTrucks().filter((i) => truck == null || i === truck).flatMap((i) => (host.plan && i === 0 ? soloPads() : [host.slots[i].k]));
     },
   };
 }

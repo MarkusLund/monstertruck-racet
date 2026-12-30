@@ -139,7 +139,7 @@ export class GameRoom extends DurableObject {
   // Truckene i lobbyen, i plassrekkefølge: spillerne og så botene. Ingen kjører samme truck.
   trucks() { return assignTrucks([...this.playerPeers().map((p) => p.truck), ...Array(this.botCount()).fill(null)]); }
 
-  // m: ønsket fra forrige gang, d: bla til neste (1) eller forrige (-1) ledige truck.
+  // m: ønsket fra forrige gang, d: bla til neste (1) eller forrige (-1) ledige av de frie truckene.
   chooseTruck(p, { m, d }) {
     const i = this.playerPeers().indexOf(p);
     if (isTruck(m)) p.truck = m;

@@ -3,7 +3,7 @@
 import { mulberry, LAPS } from './game.js';
 import { BIOMES, biomeForSeed } from './biomes.js';
 import { pickStyle } from './track.js';
-import { TRUCKS } from './trucks.js';
+import { TRUCKS, FREE_TRUCKS } from './trucks.js';
 
 export const LAP_CHOICES = [1, 3, 5];
 export const SUGGESTIONS = 4; // så mange baneforslag vises om gangen
@@ -51,25 +51,26 @@ export function suggestSeeds({ biome, deal }) {
 }
 
 export const isTruck = (v) => isInt(v, TRUCKS.length);
+const FREE = Array.from({ length: FREE_TRUCKS }, (_, i) => i);
 
 // Fordeler truckene så ingen kjører samme. wants: ønsket truck per plass (null = samme det), i plassrekkefølge.
 // Den som står først får ønsket sitt, og de andre får trucken som hører til plassen, eller den neste ledige.
+// En bosstruck får man bare når man ønsker seg den.
 export function assignTrucks(wants) {
   const taken = new Set();
   const out = wants.map((w) => (isTruck(w) && !taken.has(w) ? (taken.add(w), w) : null));
   return out.map((m, i) => {
     if (m !== null) return m;
-    let k = i % TRUCKS.length;
-    while (taken.has(k)) k = (k + 1) % TRUCKS.length;
+    let k = i % FREE_TRUCKS;
+    while (taken.has(k)) k = (k + 1) % FREE_TRUCKS;
     taken.add(k);
     return k;
   });
 }
 
 // Neste ledige truck i retning dir (1 eller -1). others: truckene de andre spillerne har valgt.
-export function nextTruck(from, dir, others) {
-  const n = TRUCKS.length, step = dir < 0 ? n - 1 : 1;
-  let k = (from + step) % n;
-  while (k !== from && others.includes(k)) k = (k + step) % n;
-  return k;
+// allowed: truckene man kan bla i, i rekkefølge. Står man på en annen, begynner man på den første (eller den siste bakover).
+export function nextTruck(from, dir, others, allowed = FREE) {
+  const list = dir < 0 ? [...allowed].reverse() : allowed, at = list.indexOf(from) + 1;
+  return [...list.slice(at), ...list.slice(0, at)].find((k) => !others.includes(k)) ?? from;
 }

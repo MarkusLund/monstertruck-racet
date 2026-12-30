@@ -1,11 +1,11 @@
 import { fmtTime } from './stats.js';
+import { colorOf } from './sim/looks.js';
 import { terrainBiome } from './sim/terrain.js';
 import { GROUND, drawTrack } from './minimap.js';
 
 // Tilskuerpanelet midt på delt skjerm: minikart over banen, hvor mange runder som gjenstår og stillingen.
 // Vises for tilskuere (fjernspillere som ikke er med i løpet) og på vertens skjerm når den viser flere spillere.
 
-const COLORS = ['#ff6a50', '#5aa2ff', '#4fd36a', '#ffc83a', '#b678ff'];
 const LIST_EVERY = 200; // ms mellom hver gang avstandene skrives, så de kan leses
 
 export class RaceCenter {
@@ -76,7 +76,7 @@ export class RaceCenter {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(t.theta);
-      ctx.fillStyle = COLORS[t.id];
+      ctx.fillStyle = colorOf(t.look, t.id).ui;
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = size * 0.01;
       ctx.beginPath();
@@ -112,7 +112,7 @@ export class RaceCenter {
       let gap = i === 0 ? 'Leder' : laps ? `−${laps} ${laps === 1 ? 'runde' : 'runder'}` : `−${Math.round(behind)} m`;
       if (t.finished) gap = 'I mål';
       const prog = Math.round(game.progress(t) * 100);
-      return `<li class="c${t.id}"><b>${i + 1}</b><span class="nm">${name(t.id)}</span><span class="gp">${gap}</span><i style="width:${prog}%"></i></li>`;
+      return `<li style="--c:${colorOf(t.look, t.id).ui}"><b>${i + 1}</b><span class="nm">${name(t.id)}</span><span class="gp">${gap}</span><i style="width:${prog}%"></i></li>`;
     }).join('');
     if (rows !== this.listKey) { this.listKey = rows; this.list.innerHTML = rows; }
   }

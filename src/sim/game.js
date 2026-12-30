@@ -103,16 +103,20 @@ export class Game {
   }
 
   // laps: antall runder. models: hvilken truck hver plass kjører (indeks i trucks.js, standard: plassnummeret).
-  start(players = this.trucks.length, seed = null, { laps = LAPS, models = [] } = {}) {
+  // looks: farge, mønster og flammer per plass (looks.js, standard: plassens farge og truckens eget mønster).
+  start(players = this.trucks.length, seed = null, { laps = LAPS, models = [], looks = [] } = {}) {
     this.setPlayers(players);
     this.laps = laps;
     this.setModels(models);
+    this.setLooks(looks);
     this.newRace(seed);
     this.state = 'countdown';
     this.stateTime = 0;
   }
 
   setModels(models) { this.trucks.forEach((t, i) => { t.model = models[i] ?? i; }); }
+
+  setLooks(looks) { this.trucks.forEach((t, i) => { t.look = looks[i] ?? null; }); }
 
   toMenu(seed = null) {
     this.newRace(seed);

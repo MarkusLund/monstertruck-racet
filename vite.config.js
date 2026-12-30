@@ -6,7 +6,7 @@ const appEntry = (always) => ({
   transformIndexHtml: {
     order: 'pre',
     handler: (html, ctx) => (always || /[?&]app\b/.test(ctx.originalUrl || '')
-      ? html.replace('/src/web/main.js', '/src/app/main.js').replace('initial-scale=1', 'initial-scale=1, viewport-fit=cover') : html),
+      ? html.replace('/src/web/main.js', '/src/app/main.js').replace('initial-scale=1', 'initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover') : html),
   },
 });
 

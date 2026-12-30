@@ -1,4 +1,4 @@
-/* Telefonen som kontroller (pad.js). Spillerens farge (--c, fra klassen c0–c4) preger hele skjermen.
+/* Telefonen som kontroller (pad.js). Spillerens farge (--c, settes i pad.js) preger hele skjermen.
    Berøringskontrollene har stilen sin i app.css, bare større siden det ikke er noe spill bak. */
 body.app #pad { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; border: 6px solid var(--c, #59627a);
   padding: max(6px, var(--st)) max(10px, var(--sr)) max(6px, var(--sb)) max(10px, var(--sl));

@@ -21,6 +21,7 @@ src/
   input.js rumble.js                                 inndata
   sound.js engine-sound.js music.js                  lyd
   menu.js hud.js stats.js moves.js minimap.js racecenter.js records.js style.css    UI
+  campaign.js campaignscreen.js figures.js progress.js campaign.css    kampanjen (kom senere, se docs/kampanje.md)
   sim/     ai biomes evlog fences game pads powerups setup surfaces terrain track tracknames truck trucks wrecks
            version (NY i P6)
   sim/biomes/     by fjord host mane orken sno strand vulkan
@@ -80,7 +81,7 @@ Både `createHost` og `createClient` kalles alltid, uansett rolle: `state()` og 
 | `setup` (getter) | `state.setup`, eller banen i kampanjen når den er åpen | `state.setup` i lobbyen, ellers `null` |
 | `campaign` (getter) | kampanjeløpet som kjøres, ellers `null` | `{ boss }` når verten kjører et kampanjeløp, ellers `null` |
 | `bots()` | `countAi(state.slots)` | `state.ai` |
-| `views()` | alle truckene. Med `platform.ownViews`: se under | dagens `currentViews` for klienten |
+| `views()` | alle truckene. Med `platform.ownViews` og i kampanjen: se under | dagens `currentViews` for klienten |
 | `listeners()`, `throttles()` | de lokale plassene, gass for alle | egen truck |
 | `firstTruck()` | trucken til lokal plass `k === 0`, ellers -1 | `slot` når `status === 'playing'`, ellers -1 |
 | `padsFor(truck)` (`null` = alle) | dagens `own` i `feel` | `[0, 1]` for egen truck eller `null`, ellers `[]` |
@@ -101,6 +102,7 @@ Felles kode spør aldri «er dette appen?». Den kaller disse, og alt etter stre
 | `clientJoin({ cloud, room })` → HTML | lenken når `cloud`, ellers `''` | knappen «Forlat spillet» |
 | — | — | — |
 | `solo` | `true` med `?kampanje`: vert uten nett, og kampanjen åpnes med en gang | mangler |
+| `savedGame()`, `saveGame(text)` | mangler: fremgangen i kampanjen ligger bare i `localStorage` | kopien Swift har, som tekst eller `null`, og lagring av en ny |
 | `loadCampaign()`, `leaveCampaign()` | laster siden med og uten `?kampanje`. Den første er for klienter, den andre er `null` uten `solo` | mangler: klienter har ikke knappen |
 | `touch` → `input.touch` | mangler | `TouchControls` |
 | `ownViews` | mangler | `true` |

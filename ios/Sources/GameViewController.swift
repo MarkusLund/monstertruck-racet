@@ -50,6 +50,18 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
         load()
     }
 
+    /// To tomler på skjermen er ikke et knip: uten dette zoomer bildet inn og blir stående der. Siden sier det samme
+    /// (viewport og touch-action), men WebKit lager gesten på nytt for hver side, så den slås av her også.
+    private func lockZoom() {
+        let scroll = webView.scrollView
+        scroll.pinchGestureRecognizer?.isEnabled = false
+        scroll.minimumZoomScale = 1
+        scroll.maximumZoomScale = 1
+        if scroll.zoomScale != 1 { scroll.setZoomScale(1, animated: false) }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { lockZoom() }
+
     private func load() {
         webView.load(URLRequest(url: URL(string: Site.start + Debug.query)!))
     }

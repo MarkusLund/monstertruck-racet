@@ -4,6 +4,7 @@ import { open } from './helpers.js';
 // gjør det Swift ville gjort med nettmeldingene. Sider i samme nettleserkontekst når hverandre.
 // options: code (vertens kode), loss (andel raske meldinger som mistes), delay og jitter (ms, jitter bytter om
 // rekkefølgen), seed for tapene og device: navnet på enheten, så den får samme nummer hos verten etter en ny innlasting.
+// Kopien Swift tar av fremgangen ligger i sessionStorage, så den overlever en ny innlasting og at localStorage tømmes.
 export async function mockApp(page, options = {}) {
   await page.addInitScript(() => {
     window.__posts = [];
@@ -17,6 +18,8 @@ export const openApp = (page, query = '') => open(page, { query: `app${query ? `
 
 // Kjører i siden. window.__bro.lose kan settes av testen for å miste bestemte raske meldinger.
 function fakeNet({ code, loss, delay, jitter, seed, device }) {
+  const SAVED = 'monstertruck-bro-lagret';
+  window.__saved = sessionStorage.getItem(SAVED) ?? undefined;
   const channel = new BroadcastChannel('monstertruck-bro');
   const me = crypto.randomUUID(); // ny for hver innlasting, som en ny forbindelse
   const native = (type, ...args) => window.__native(type, ...args);
@@ -46,6 +49,7 @@ function fakeNet({ code, loss, delay, jitter, seed, device }) {
     },
     post(m) {
       if (m.c === 'ready' || m.c === 'leave') leave();
+      else if (m.c === 'save') sessionStorage.setItem(SAVED, m.text);
       else if (m.c === 'unhost') { leave(); queueMicrotask(() => native('hosting', false, null, null)); }
       else if (m.c === 'host') { hosting = m; queueMicrotask(() => native('hosting', true, null, code)); }
       else if (m.c === 'join') { joining = m; tell(null, { type: 'join', join: m, device }); }

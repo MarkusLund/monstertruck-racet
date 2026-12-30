@@ -4,6 +4,7 @@
 import { BIOMES, biomeForSeed } from './sim/biomes.js';
 import { buildTrack } from './sim/track.js';
 import { mulberry } from './sim/game.js';
+import { colorOf } from './sim/looks.js';
 import { trackName } from './sim/tracknames.js';
 import { GROUND, drawTrack } from './minimap.js';
 import { LAP_CHOICES, suggestSeeds } from './sim/setup.js';
@@ -17,6 +18,7 @@ export const BIOME_NAMES = { fjord: 'Fjorden', orken: 'Ørkenen', sno: 'Vinterfj
 const STYLE_NAMES = { fart: 'Fartsbane', teknisk: 'Teknisk', atter: 'Åttetall', motocross: 'Motocross', fjellpass: 'Fjellpass', rundbane: 'Rundbane' };
 const ROWS = ['biome', 'track', 'laps', 'ai', 'lvl'];
 const MAP_SIZE = 240;
+const LOOK_KEYS = ['color', 'skin', 'flame'];
 
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -148,13 +150,14 @@ export class Menu {
   }
 
   renderSlot(el, s, i) {
+    el.style.setProperty('--c', colorOf(s?.look, i).ui);
     if (!s) {
-      el.className = `slot c${i} empty`;
+      el.className = 'slot empty';
       delete el.dataset.key;
       this.part(`slot${i}`, el, '<button class="addbot" data-do="bot" data-d="1"><b>Ledig plass</b><span>Legg til en bot</span></button>');
       return;
     }
-    el.className = `slot c${i} ${s.kind}${s.me ? ' me' : ''}`;
+    el.className = `slot ${s.kind}${s.me ? ' me' : ''}`;
     el.dataset.key = s.key ?? '';
     const [prev, next] = s.keys || [];
     const pick = (d, sign, k, label) => `<button class="pick" data-do="truck" data-key="${esc(s.key)}" data-d="${d}" aria-label="${label}" title="${label}">${sign}${kbd(k)}</button>`;
@@ -162,12 +165,12 @@ export class Menu {
       : s.removable ? `<button class="x" data-do="seat" data-key="${esc(s.key)}" aria-label="Ta ut spilleren" title="Ta ut spilleren">×</button>` : '';
     const ready = s.ready === undefined ? '' : `<em class="${s.ready ? 'ready' : 'waiting'}">${s.ready ? 'Klar' : 'Venter'}</em>`;
     const truck = TRUCKS[s.truck];
-    this.part(`slot${i}`, el, `<div class="rig" data-truck="${s.truck}"></div>
+    this.part(`slot${i}`, el, `<div class="rig" data-truck="${s.truck}" data-look="${esc(LOOK_KEYS.map((k) => s.look?.[k] ?? '').join(' '))}"></div>
       <div class="info"><b>${esc(s.name)}</b><span class="dev">${esc(s.device)}</span>${ready}</div>
-      <div class="car">${s.keys ? pick(-1, '‹', prev, 'Forrige truck') : ''}<strong title="${esc(truck.blurb)}">${esc(truck.name)}</strong>${s.keys ? pick(1, '›', next, 'Neste truck') : ''}</div>${remove}`,
+      <div class="car">${s.keys ? pick(-1, '‹', prev, 'Forrige truck') : ''}<strong title="${esc(truck.blurb)}">${esc(truck.name)}${s.owner ? `<small>${esc(s.owner)}</small>` : ''}</strong>${s.keys ? pick(1, '›', next, 'Neste truck') : ''}</div>${remove}`,
     () => {
       // Portrettet hurtiglagres og er ett lerret per truck og farge, så det flyttes hit i stedet for å kopieres.
-      el.querySelector('.rig').append(truckPortrait(s.truck, i, 480, 300));
+      el.querySelector('.rig').append(truckPortrait(s.truck, i, 480, 300, s.look));
     });
   }
 

@@ -1,6 +1,6 @@
 # Kampanje for én spiller
 
-Plan, 30. desember 2026. Etappe 1 (Fjorden) er bygget, resten er plan. Koden i planen er lest på grenen `ios-app` (`4a4012c`), før etappe 1.
+Plan, 30. desember 2026. Etappe 1–4 er bygget, resten er plan. Koden i planen er lest på grenen `ios-app` (`4a4012c`), før etappe 1.
 
 ### Etappe 1: det som ble annerledes enn planen
 - **Kaptein Makrell** har fått egne tall: rakettstart hver gang, sterkt gummibånd (`rubber` 0,3 og `chase` 0,9), og han søler hvert 12. sekund i stedet for hvert 14. Det første varselet kommer etter 3 sekunder når han leder. Målt ble løpene jevnere, og modellen «Liten» vinner fortsatt 75–100 prosent på Lett og Middels.
@@ -11,6 +11,18 @@ Plan, 30. desember 2026. Etappe 1 (Fjorden) er bygget, resten er plan. Koden i p
 - **R2 åpner kampanjen** med kontroller, for L2 åpner «Spill sammen» i appen. På en Joy-Con på siden er R2 knappen folk tar for OK, så der gjelder bare `C` og klikk.
 - **En telefon som kontroller** er spilleren når den har tatt vertens plass. Pilene, OK og truckvalget på den virker i skjermene.
 - **Et kapittel om gangen:** kampanjen åpner rett på Fjorden, for kartet hører til etappe 5.
+
+### Etappe 2–4: det som ble annerledes enn planen
+- **Ingen egen bossintro.** Løpskortet for bossen er introen: replikken, særtrekket, mottrekket og de to truckene mot hverandre.
+- **Premien vises når den ikke er sett** (`profile.seen`), ikke bare rett etter løpet. Den som slo Kaptein Makrell i første utgave, og den som gikk «Hjem» fra resultatet, får se den neste gang kampanjen åpnes. En medspiller ser sin når figuren selv åpner kampanjen.
+- **Etter bossen:** resultat, premier og så kapitlet med «Du har klart Fjorden!» der «Hjem» er hovedknappen. «Hjem» står øverst til venstre på alle skjermene utenom løpskortet og garasjen.
+- **Er det flere figurer på enheten,** spør kampanjen hvem som kjører hver gang den åpnes, med den som var med sist som hovedvalg.
+- **Garasjen åpnes på det man har råd til,** ellers på truckene. `spent` brukes ikke: saldoen regnes ut fra det som er kjøpt.
+- **Kjørehjelpen tilbys etter et tap** på løpskortet. Den første gangen går «Prøv igjen» derfor innom kortet, og siden rett til løpet.
+- **Medspilleren** er en av de andre på samme skjerm, helst med egen kontroller eller telefon. Hen er figuren sin (den første av de andre, og et trykk bytter) eller «Gjest». En gjest får ingenting lagret. Bossen får fargen til plassen sin, så han er grønn når to kjører.
+- **«Min truck»** finnes for figurer som har valgt farge, mønster eller flamme. Den står etter truckene med navnet på figuren under. En telefon som kontroller blar i det samme, for trucken vises på vertens skjerm.
+- **En telefon som kontroller** får fargen til trucken sin i `padst` (`c`, id-en i `COLORS`). Fargen til andre skjermer hører til etappe 6.
+- **`rewards`** fra oppgjøret viser hva løpet ga, men skjermene bruker `unseenPrizes`.
 
 Merking: **[K]** lest i koden, **[S]** simulert i node med spillets egen simulering (metoden står i del 5), **[A]** antatt og må prøves.
 
@@ -270,13 +282,13 @@ Nøkkelen er `monstertruck.kampanje.v1`:
 ```json
 { "v": 1, "active": "k3f9", "profiles": [ {
   "id": "k3f9", "figure": "rev", "lvl": 0, "help": 1,
-  "earned": 712, "spent": 300,
+  "earned": 712,
   "events": { "fjord-1": { "stars": 3, "tries": 1, "best": 74.2 }, "fjord-4": { "stars": 3, "tries": 2, "crown": false } },
-  "owned": ["farge:rosa"],
+  "owned": ["farge:rosa"], "seen": ["truck:makrellen"],
   "look": { "truck": "makrellen", "color": "rosa", "skin": "bolger", "flame": null } } ] }
 ```
 - Vunne trucker, åpne løp og kapittelmønstre **regnes ut** fra `events`. Da kan de aldri bli uenige med stjernene.
-- Alt går bare oppover (`earned`, `spent`, stjerner, kjøpte ting). To lagringer kan derfor slås sammen med største verdi og union, uten spørsmål til barnet.
+- Alt går bare oppover (`earned`, stjerner, kjøpte ting, sette premier). To lagringer kan derfor slås sammen med største verdi og union, uten spørsmål til barnet.
 - Skriv med en gang et løp er ferdig og etter hvert kjøp. Den forrige utgaven beholdes i `…v1.forrige` og brukes hvis den nye ikke kan leses.
 - Er `v` høyere enn spillet kjenner, røres ikke lagringen, og skjermen ber om oppdatering. Hver ny versjon får en flyttefunksjon og en test med en ekte, gammel lagring.
 - Virker ikke lagring, kan man spille, men skjermen sier «Fremgangen blir ikke lagret her».
@@ -306,7 +318,7 @@ Utseende er valgfrie felt i meldinger som finnes. Eldre apper leser ikke felt de
 |---|---|
 | `truck` (klient → vert) | `look: { color, skin, flame }` ved siden av `m` |
 | `lobby`, `assign` (vert → klient) | `looks`: én per plass. Sendes også til dem som kobler til midt i et løp |
-| `padst` (vert → telefon) | `color`, så telefonen har samme farge som ruta |
+| `padst` (vert → telefon) | `c`, så telefonen har samme farge som ruta. Bygget |
 
 - **`d` (bla til neste) må på serveren holde seg til de ti frie.** Ellers ville en gammel app kunnet bla seg til en truck den ikke kan vise. Nye klienter velger selv neste blant sine egne og sender `m`.
 - Serveren sjekker at verdiene er gyldige, ikke at de er vunnet. Å låse opp noe ved å jukse skader ingen.

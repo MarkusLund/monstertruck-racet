@@ -3,35 +3,12 @@
 import * as THREE from 'three';
 import {
   LIVERY, black, steel, chrome, glass, lamp, tinted, lerp, smooth, skin, section, sweep, plate, bottomAt,
-  shell, cabin, headlights, taillights, grille, mirrors,
+  along, spike, ball, shell, cabin, headlights, taillights, namePlate, grille, mirrors,
 } from './truckparts.js';
 
 const white = tinted(0xf6f4ec, 0.35, 0.05), bone = tinted(0xf1e8cf, 0.4, 0.05), wood = tinted(0x8a5a2e, 0.7, 0), darkWood = tinted(0x553519, 0.8, 0);
 const brass = tinted(0xe0a83a, 0.2, 0.9), pupil = tinted(0x08080a, 0.12, 0.3), blue = tinted(0x1f6dff, 0.2, 0.1, 1.7), gum = tinted(0x7a1420, 0.6, 0);
 const paint = (c) => tinted(c.body, 0.26, 0.3), shade = (c) => tinted(c.dark, 0.32, 0.3);
-
-// Verdien i x langs en liste med støttepunkter [[x, verdi], …] (stigende x), mykt mellom dem.
-const along = (pts) => (x) => {
-  let k = 1;
-  while (k < pts.length - 1 && x > pts[k][0]) k++;
-  const [a, va] = pts[k - 1], [b, vb] = pts[k];
-  return va + (vb - va) * smooth(a, b, x) * 0.5 + (vb - va) * 0.5 * Math.max(0, Math.min(1, (x - a) / (b - a)));
-};
-
-// Kjegle fra a til b (tenner, pigger, horn).
-const spike = (b, from, to, r, mat, seg = 5) => {
-  const v = new THREE.Vector3(...to).sub(new THREE.Vector3(...from)), len = v.length();
-  const g = new THREE.ConeGeometry(r, len, seg).translate(0, len / 2, 0);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()));
-  b.add(g.translate(...from), mat);
-};
-const ball = (b, r, mat, x, y, z, sx = 1, sy = 1, sz = 1, seg = 12) => b.add(new THREE.SphereGeometry(r, seg, Math.ceil(seg * 0.7)).scale(sx, sy, sz).translate(x, y, z), mat);
-
-// Navneskilt bak med baklys på hver side (figurene har ingen flat bakende til navnet).
-function namePlate(b, y, half = 0.8, h = 0.42) {
-  b.bevel(0.1, h + 0.1, half * 2 + 0.1, black, -2.98, y, 0, 0.03).bevel(0.06, h, half * 2, LIVERY, -3.03, y, 0, 0.015);
-  taillights(b, -3.0, y, half + 0.2, 0.2, h - 0.06);
-}
 
 export function shark(b, c) {
   const top = along([[-3, 2.98], [-2.2, 3.12], [-0.8, 3.5], [0.6, 3.68], [1.8, 3.5], [2.7, 3.22], [3.35, 2.95]]);

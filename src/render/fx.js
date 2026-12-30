@@ -3,7 +3,9 @@ import { MAX_SPEED, driftTier } from '../sim/truck.js';
 import { deckAt } from '../sim/track.js';
 import { groundHeight, groundSlope, clearance, terrainBiome } from '../sim/terrain.js';
 import { MUD, ICE, GRAVEL, DIRT } from '../sim/surfaces.js';
+import { FLAMES, colorOf, rgb } from '../sim/looks.js';
 import { WRECK_COLORS } from './wreckmesh.js';
+import { brightness } from './truckskins.js';
 import { Skidmarks } from './skidmarks.js';
 import { WHEEL_X, WHEEL_Z } from './truckgeo.js';
 
@@ -204,10 +206,10 @@ const glowMaterial = (body) => new THREE.ShaderMaterial({
 });
 
 export class Fx {
-  constructor(scene, colors = []) {
-    this.colors = colors;
-    // Spillerfargene som lys (0..1) til gnister og stjerner.
-    this.playerRgb = colors.map((c) => [((c.body >> 16) & 255) / 255, ((c.body >> 8) & 255) / 255, (c.body & 255) / 255]);
+  constructor(scene) {
+    this.colors = []; // fargen til hver truck (se setLook)
+    this.playerRgb = []; // den samme som lys (0..1) til gnister og stjerner
+    this.fire = []; // fargene på ilden fra eksosen, eller null for vanlig ild
     const n = MAX_PARTICLES;
     // Partikkeltilstand i typede arrayer (ingen allokering per partikkel).
     this.p = {
@@ -298,6 +300,13 @@ export class Fx {
     this.partyAt = 0;
     this.winner = 0;
     this.stats = { hits: 0, bumps: 0 }; // brukes av tester
+  }
+
+  // Farge og turboflamme til truck i (kalles når aktøren bygges).
+  setLook(i, look) {
+    const c = this.colors[i] = colorOf(look, i), glow = brightness(c.body) < 0.25 ? Number(`0x${c.ui.slice(1)}`) : c.body; // svart lys synes ikke
+    this.playerRgb[i] = rgb(glow);
+    this.fire[i] = look?.flame === 'regnbue' ? PARTY.slice(0, 5) : FLAMES.find((f) => f.id === look?.flame)?.colors.slice(1).map(rgb) ?? null;
   }
 
   // Visuell tidsskala (1 normalt, lavere under sakte-film).
@@ -423,7 +432,7 @@ export class Fx {
       this.spawn(x + rnd(-1, 1), y + 1.5 + k * 0.25, z + rnd(-1, 1), rnd(-1.2, 1.2), rnd(2.5, 5), rnd(-1.2, 1.2), rnd(1.7, 2.4), rnd(1.6, 2.4), 5, [g, g, g * 1.05], 0.62, 0.6, 0.9);
     }
     this.ring(x, y, z, 18, 0.55, [1, 0.8, 0.5], 0.8);
-    const body = this.colors[id]?.body ?? 0xcc3322, dark = this.colors[id]?.dark ?? 0x772211;
+    const { body, dark } = this.colors[id] ?? colorOf(null, id);
     this.scatter(this.tires, x, y + 1.2, z, 4, 12, 15, () => 0x1b1b1f, (b) => { b.sx = b.sy = b.sz = 1.05; });
     this.scatter(this.debris, x, y + 1.2, z, PIECES - 2, 15, 19, (k) => (k % 3 ? body : dark), (b, k) => {
       b.sx = rnd(0.5, 1.6); b.sy = rnd(0.12, 0.4); b.sz = rnd(0.5, 1.3);
@@ -564,7 +573,11 @@ export class Fx {
       this.spawn(t.x + fx * ahead - fz * out, t.y + rnd(0.6, 5), t.z + fz * ahead + fx * out, -fx * 46, 0, -fz * 46, rnd(0.22, 0.34), 0.07, 0, [0.8, 0.92, 1], t.turbo > 0 ? 0.42 : 0.22, 0, 0, 0.8, STREAK);
       if (t.turbo > 0 && rolling) {
         const side = Math.random() < 0.5 ? -1 : 1;
-        this.spawn(t.x - fx * 3.6 - fz * side * 0.68, t.y + 1.95, t.z - fz * 3.6 + fx * side * 0.68, t.vx * 0.8, rnd(0, 1.5), t.vz * 0.8, rnd(0.16, 0.3), 0.45, 0.8, SPARK, 0.6, 1, 0, 1, FIRE);
+        const own = this.fire[i], x = t.x - fx * 3.6 - fz * side * 0.68, z = t.z - fz * 3.6 + fx * side * 0.68;
+        if (!own) this.spawn(x, t.y + 1.95, z, t.vx * 0.8, rnd(0, 1.5), t.vz * 0.8, rnd(0.16, 0.3), 0.45, 0.8, SPARK, 0.6, 1, 0, 1, FIRE);
+        else for (let k = 0; k < 3; k++) { // fargede glør som blir hengende som en hale bak trucken, i regnbuen farge for farge
+          this.spawn(x, t.y + 1.95, z, t.vx * rnd(0.3, 0.7) + rnd(-2, 2), rnd(0, 4), t.vz * rnd(0.3, 0.7) + rnd(-2, 2), rnd(0.35, 0.7), rnd(0.5, 0.9), -0.2, own[Math.floor(this.frame / 3 + k / 3) % own.length], 1, -3, 1, 0.5, GLOW);
+        }
       }
     }
 

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { TRUCKS } from '../src/sim/trucks.js';
 import { open, startRace, advance } from './helpers.js';
 
 test.beforeEach(async ({ page }) => {
@@ -33,10 +34,10 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe('Truckmodellen', () => {
-  // Bygger truck 0 som hver av de ti modellene og måler den.
-  const measure = (page) => page.evaluate(() => {
+  // Bygger truck 0 som hver av modellene og måler den.
+  const measure = (page) => page.evaluate((count) => {
     const { game, renderer } = window.__game, out = [];
-    for (let model = 0; model < 10; model++) {
+    for (let model = 0; model < count; model++) {
       game.trucks[0].model = model;
       for (let k = 0; k < 4; k++) window.__game.advance(1 / 60); // flammer og boble er synlige i de to første bildene
       const m = renderer.trucks[0], g = m.chassis.children[0].geometry;
@@ -57,7 +58,7 @@ test.describe('Truckmodellen', () => {
       });
     }
     return out;
-  });
+  }, TRUCKS.length);
 
   test('få tegnekall og rimelig antall trekanter for alle modellene', async ({ page }) => {
     expect(await page.evaluate(() => window.__game.renderer.trucks.length)).toBe(5);
@@ -67,10 +68,10 @@ test.describe('Truckmodellen', () => {
     }
   });
 
-  test('ti ulike karosserier med samme mål og hjulplassering', async ({ page }) => {
+  test('ulike karosserier med samme mål og hjulplassering', async ({ page }) => {
     const r = await measure(page);
-    expect(r.map((q) => q.model)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(new Set(r.map((q) => q.verts)).size).toBe(10);
+    expect(r.map((q) => q.model)).toEqual(TRUCKS.map((_, i) => i));
+    expect(new Set(r.map((q) => q.verts)).size).toBe(TRUCKS.length);
     for (const q of r) {
       expect(q.finite).toBe(true);
       expect(q.length, `modell ${q.model}`).toBeGreaterThan(5.5);

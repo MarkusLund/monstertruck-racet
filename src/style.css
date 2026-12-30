@@ -255,6 +255,7 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
 .slot em { font-size: 12.5px; font-style: normal; font-weight: 800; } .slot em.ready { color: #6df08a; } .slot em.waiting { opacity: .6; }
 .slot .car { align-self: start; display: flex; align-items: center; gap: 4px; margin-top: 3px; min-width: 0; }
 .slot .car strong { font-size: 18px; font-weight: 900; font-style: italic; white-space: nowrap; min-width: 92px; text-align: center; }
+.slot .car small { display: block; font-size: 12px; line-height: 1; font-weight: 700; font-style: normal; opacity: .75; }
 .slot.bot .car strong, .slot.peer:not(.me) .car strong { min-width: 0; text-align: left; opacity: .85; }
 .setup .pick { display: flex; align-items: center; gap: 3px; height: 28px; padding: 0 7px; border-radius: 6px; font-size: 21px; line-height: 1; font-weight: 900; background: rgba(255, 255, 255, .08); }
 .setup .pick:hover { background: rgba(255, 255, 255, .24); }

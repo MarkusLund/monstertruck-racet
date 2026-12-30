@@ -1,9 +1,9 @@
 /* Bare appen: berøringskontrollene, «Spill sammen», knappene som erstatter Enter og Esc, og plass rundt hakk og hjemstrek.
    Alt har body.app foran, så det går foran style.css uansett hvilken rekkefølge de lastes i. */
 body.app { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px);
-  touch-action: manipulation; }
+  touch-action: pan-x pan-y; } /* rulling, men aldri zoom: to tomler på skjermen er ikke et knip (`manipulation` slipper knipet gjennom) */
 body.app:not(.pads) kbd { display: none; }
-body.app button, body.app select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+body.app button, body.app select { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- Under løpet ---------- */
 body.app .vp .place { top: max(10px, var(--st)); left: max(16px, var(--sl)); }
@@ -73,6 +73,7 @@ body.app .touchhelp { display: block; }
 
 /* ---------- Kampanjen ---------- */
 body.app #campaign { padding: max(8px, var(--st)) max(14px, var(--sr)) max(8px, var(--sb)) max(14px, var(--sl)); }
+body.app #campaign :is(button, label) { touch-action: pan-x pan-y; } /* kampanjen ruller for seg selv og arver ikke forbudet mot zoom */
 
 /* ---------- Spill sammen ---------- */
 #near { position: absolute; inset: 0; z-index: 15; overflow: auto; background: #121726;

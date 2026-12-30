@@ -9,6 +9,7 @@ registerHooks({
     return next(spec, ctx);
   },
 });
+const { TRUCKS, FREE_TRUCKS } = await import('../src/sim/trucks.js');
 const { GameRoom } = await import('../server/worker.js');
 
 function fakeSocket() {
@@ -138,6 +139,43 @@ test.describe('Cloudflare-lobby (GameRoom)', () => {
     expect(b.last('lobby').trucks[1]).toBe(3);
     a.say({ t: 'go' });
     expect(room.game.trucks.map((t) => t.model).slice(0, 2)).toEqual([2, 3]);
+    stop(room);
+  });
+
+  test('blaing i lobbyen holder seg til de ti frie, begge veier', () => {
+    const room = newRoom();
+    const a = connect(room, 1), mine = () => a.last('lobby').trucks[0];
+    for (const d of [1, -1]) {
+      const seen = new Set();
+      for (let k = 0; k < FREE_TRUCKS + 3; k++) {
+        a.say({ t: 'truck', d });
+        seen.add(mine());
+        for (const m of a.last('lobby').trucks) expect(m).toBeLessThan(FREE_TRUCKS);
+      }
+      expect(seen.size).toBe(FREE_TRUCKS);
+    }
+    stop(room);
+  });
+
+  test('den som ønsker seg Makrellen, får den, og den følger med inn i løpet', () => {
+    const makrellen = TRUCKS.findIndex((t) => t.id === 'makrellen');
+    const room = newRoom();
+    const a = connect(room, 1), b = connect(room, 2);
+    room.ai = 3;
+    b.say({ t: 'truck', m: makrellen });
+    a.say({ t: 'truck', m: makrellen }); // spilleren som står først, får den
+    let { trucks } = b.last('lobby');
+    expect(trucks[0]).toBe(makrellen);
+    expect(trucks).toHaveLength(5);
+    expect(new Set(trucks).size).toBe(5);
+    for (const m of trucks.slice(1)) expect(m).toBeLessThan(FREE_TRUCKS);
+    a.say({ t: 'truck', d: 1 }); // blar videre til den første frie, så er den ledig for nummer to
+    ({ trucks } = b.last('lobby'));
+    expect(trucks[0]).toBe(0);
+    expect(trucks[1]).toBe(makrellen);
+    a.say({ t: 'go' });
+    expect(room.game.trucks.map((t) => t.model)).toEqual(trucks);
+    expect(room.game.snapshot().mo).toEqual(trucks);
     stop(room);
   });
 

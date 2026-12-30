@@ -102,6 +102,7 @@ export class Truck {
   constructor(id) {
     this.id = id;
     this.model = id; // hvilken truck fra src/sim/trucks.js som tegnes (bare utseende)
+    this.look = null; // valgt farge, mønster og flamme (src/sim/looks.js), eller null = plassens farge og truckens eget mønster
     this.score = 0;
     this.finished = false;
   }

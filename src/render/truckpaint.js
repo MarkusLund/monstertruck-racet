@@ -1,9 +1,13 @@
-// Lakkbildet til hver modell: grunnfarge fra spilleren, mønster og navn fra modellen, startnummer fra plassen.
+// Lakkbildet til hver modell: grunnfarge fra spilleren, mønster fra modellen eller utseendet (truckskins.js), navn fra modellen, startnummer fra plassen.
 import * as THREE from 'three';
 import { ATLAS, REGION } from './truckparts.js';
 import { TRUCKS } from '../sim/trucks.js';
+import { SKIN_PAINT, brightness } from './truckskins.js';
 
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+
+// Så lyse farger at hvitt oppå dem ikke kan leses.
+const isPale = (c) => brightness(c.body) > 0.72;
 
 // Flammer fra høyre mot venstre: tunger som slikker bakover fra x = x1, i lag fra ytterst til innerst.
 function flames(g, x1, y0, y1, len, colors) {
@@ -21,6 +25,18 @@ function flames(g, x1, y0, y1, len, colors) {
     g.lineTo(x1, Y(y1));
     g.fill();
   });
+}
+
+// Blanke skrå striper som får gull til å se ut som metall.
+function shine(g) {
+  for (let i = 0; i < 9; i++) {
+    const x = i * 170 - 340, grad = g.createLinearGradient(x, 0, x + 120, 60);
+    grad.addColorStop(0, 'rgba(255,244,190,0)'); grad.addColorStop(0.5, 'rgba(255,244,190,.75)'); grad.addColorStop(1, 'rgba(120,70,0,.35)');
+    g.fillStyle = grad;
+    g.beginPath();
+    for (const [dx, y] of [[0, 0], [125, 0], [125 - 400, ATLAS], [-400, ATLAS]]) g.lineTo(x + dx + 200, y);
+    g.fill();
+  }
 }
 
 function bolt(g, x, y, s, color) {
@@ -52,7 +68,7 @@ function roundel(g, n, x, y, r, c, rot = 0) {
   g.beginPath(); g.arc(x, y, r * 1.08, 0, 7); g.fill();
   g.fillStyle = '#fbfbf6';
   g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-  text(g, String(n), x - (rot ? 0 : r * 0.05), y, r * 1.55, hex(c.body), { rot, width: 0.1 });
+  text(g, String(n), x - (rot ? 0 : r * 0.05), y, r * 1.55, hex(isPale(c) ? c.dark : c.body), { rot, width: 0.1 });
 }
 
 // Vifteformet mønster på nakkekragen (sett forfra og bakfra): stråler og øyeflekker i aksentfargen.
@@ -66,7 +82,13 @@ function frill(g, c) {
   }
 }
 
+function waterline(g, w, y, c) {
+  g.fillStyle = hex(c.dark); g.fillRect(0, y, w, 280 - y);
+  g.fillStyle = '#f6f4ec'; g.fillRect(0, y, w, 7);
+}
+
 // Mønsteret per spiller. side: 640×280 sett fra høyre side (snuten til høyre), top: 640×360 med snuten til høyre.
+// hull: høyden der skroget begynner under seilet, så mønstrene også dekker baug og hekk.
 // number/roof: startnummer på siden og taket (x, y, radius), name: navnet bak (y, størrelse, største bredde).
 const PAINT = [
   {
@@ -142,7 +164,7 @@ const PAINT = [
       roundel(g, number, 180, 34, 27, c);
       text(g, 'BERSERK', 180, 84, 38, '#fff', { max: 210, stroke: hex(c.dark), width: 0.3 });
     },
-    seams: false, number: [320, 222, 26], roof: [140, 180, 30], name: [198, 34, 130],
+    hull: 114, seams: false, number: [320, 222, 26], roof: [140, 180, 30], name: [198, 34, 130],
   },
   { // Sirene: hvitt belte, gul-rød refleks og sperrebånd bak
     side(g, c) {
@@ -177,18 +199,25 @@ const PAINT = [
     fan(g, c) { frill(g, c); },
     seams: false, number: [320, 196, 27], roof: [250, 180, 40], name: [198, 34, 130], label: [186, 154, 27, 140],
   },
+  { // Makrellen: mørk bunn under hvit vannlinje, og grått dekk foran styrhuset
+    side(g, c) { waterline(g, 640, 212, c); },
+    top(g) { g.fillStyle = '#8d989c'; g.fillRect(508, 0, 132, 360); },
+    rear(g, c) { waterline(g, 360, 180, c); },
+    seams: false, number: [492, 127, 20], roof: [404, 180, 42], name: [148, 40, 200], label: [138, 147, 23, 146],
+  },
 ];
 
-// number: startnummeret (plassen + 1).
-export function liveryTexture(model, c, number) {
+// number: startnummeret (plassen + 1). skin: valgt mønster (truckskins.js), ellers truckens eget.
+export function liveryTexture(model, c, number, skin = null) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = ATLAS;
   const g = canvas.getContext('2d');
   g.fillStyle = hex(c.body);
   g.fillRect(0, 0, ATLAS, ATLAS);
+  if (c.id === 'gull') shine(g);
   g.fillStyle = '#fff';
   g.fillRect(900, 900, 124, 124); // hvit flekk for alle deler uten lakk
-  const p = PAINT[model];
+  const p = { ...PAINT[model], ...SKIN_PAINT[skin] };
   const view = (name, draw) => {
     const [x, y, w, h] = REGION[name];
     g.save();
@@ -208,8 +237,15 @@ export function liveryTexture(model, c, number) {
     g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 2.5;
     for (const x of [235, 395]) { g.beginPath(); g.moveTo(x, 135); g.lineTo(x, 270); g.stroke(); }
   };
-  const name = TRUCKS[model].name.toUpperCase();
-  const label = (x) => { if (p.label) text(g, name, x, p.label[1], p.label[2], '#fff', { max: p.label[3], stroke: hex(c.dark), width: 0.3 }); };
+  // Mønsteret på bakenden fra høyden y og ned, og på baugen til dem som har en (hull).
+  const below = (w, y = 280) => {
+    g.save();
+    g.beginPath(); g.rect(0, y, w, 280 - y); g.clip();
+    p.side(g, c);
+    g.restore();
+  };
+  const name = TRUCKS[model].name.toUpperCase(), pale = isPale(c);
+  const label = (x) => { if (p.label) text(g, name, x, p.label[1], p.label[2], pale ? hex(c.dark) : '#fff', { max: p.label[3], stroke: pale ? '#fff' : hex(c.dark), width: 0.3 }); };
   view('right', (w) => { p.side(g, c); if (p.seams !== false) seams(); grime(w); roundel(g, number, p.number[0], p.number[1], p.number[2], c); label(p.label?.[0]); });
   view('left', (w) => {
     g.save(); g.translate(w, 0); g.scale(-1, 1); p.side(g, c); if (p.seams !== false) seams(); grime(w); g.restore();
@@ -223,14 +259,16 @@ export function liveryTexture(model, c, number) {
   });
   view('rear', (w) => {
     const [y, size, max] = p.name;
+    if (skin && !p.rear) below(w, p.fan ? p.hull : 0);
     p.rear?.(g, c);
     p.fan?.(g, c, number);
     g.fillStyle = hex(c.dark); g.fillRect(0, y - size * 0.72, w, size * 1.44);
     text(g, name, w / 2, y, size, '#fff', { max });
   });
   view('front', (w) => {
+    if (skin) below(w, p.hull);
     p.fan?.(g, c, number);
-    if (model === 0) { g.fillStyle = '#ff8a12'; g.fillRect(0, 0, w, 280); } });
+    if (model === 0 && !skin) { g.fillStyle = '#ff8a12'; g.fillRect(0, 0, w, 280); } });
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;

@@ -4,12 +4,12 @@
 import './pad.css';
 import { SIM_VERSION } from '../sim/version.js';
 import { TRUCKS } from '../sim/trucks.js';
+import { colorOf } from '../sim/looks.js';
 import { saved, save, playerId } from '../prefs.js';
 import { $, clamp, setText } from '../util.js';
 import { app } from './bridge.js';
 import { TouchControls } from './touch.js';
 
-const COLOR_NAMES = ['rød', 'blå', 'grønn', 'gul', 'lilla'];
 const IN_GAP = 1000 / 30 - 2; // ms mellom `in` når noe endres (slingringsmonn for to bilder på 60 Hz)
 const IN_IDLE = 100; // ellers så ofte
 const TILT_KEY = 'monstertruck.tilt';
@@ -108,11 +108,12 @@ export function start(params) {
   function render() {
     const st = connected() ? status?.st ?? 'waiting' : link;
     const view = st === 'menu' ? 'menu' : st === 'finished' ? 'done' : driving() ? 'race' : 'message';
-    const slot = status?.slot ?? -1, truck = TRUCKS[status?.m];
+    const slot = status?.slot ?? -1, truck = TRUCKS[status?.m], color = slot >= 0 && colorOf({ color: status.c }, slot); // en eldre vert sender ikke fargen
     // Skjermen står i data-view: en klasse med samme navn som en del ville truffet delens egne velgere.
     root.dataset.view = view;
     root.className = `${slot >= 0 ? `c${slot}` : ''}${tilt ? ' tilt' : ''}`;
-    setText(q('.who b'), slot >= 0 ? `Spiller ${slot + 1} (${COLOR_NAMES[slot]})` : 'Monstertruck');
+    if (color) root.style.setProperty('--c', color.ui); else root.style.removeProperty('--c');
+    setText(q('.who b'), slot >= 0 ? `Spiller ${slot + 1} (${color.name.toLowerCase()})` : 'Monstertruck');
     setText(q('.who span'), truck && view !== 'menu' ? truck.name : '');
     setText(q('[data-pad="leave"]'), link === 'on' || link === 'gone' ? '‹ Forlat' : '‹ Tilbake');
     q('[data-pad="tilt"]').setAttribute('aria-pressed', tilt);

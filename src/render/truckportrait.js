@@ -1,13 +1,16 @@
 // Portretter av truckene til menyen: trekvart forfra, gjennomsiktig bakgrunn, samme kamera for alle modellene så de kan sammenlignes.
 // Alt tegnes med én egen WebGL-kontekst (opprettes ved første bruk) og kopieres til vanlige 2D-lerreter, som hurtiglagres.
 import * as THREE from 'three';
-import { PIVOT, PLAYER_COLORS, buildRig, disposeRig, sharedAssets, standStill, truckMaterial } from './truckmesh.js';
+import { PIVOT, buildRig, disposeRig, flameMesh, rigKey, sharedAssets, standStill, truckMaterial } from './truckmesh.js';
 import { liveryTexture } from './truckgeo.js';
+import { cleanLook, colorOf } from '../sim/looks.js';
+import { MAX_PLAYERS } from '../sim/game.js';
 import { modelOr } from '../sim/trucks.js';
 
-const MAX = 120; // portretter i hurtiglageret (rommer alle modeller og farger i to størrelser)
+const MAX = 8e6; // piksler i hurtiglageret (32 MB): et par garasjesider med det store portrettet. En iPhone lukker siden om den bruker for mye
 const FOV = 21.4;
 const cache = new Map();
+let pixels = 0; // i hurtiglageret
 let studio = null;
 
 function openStudio() {
@@ -30,10 +33,10 @@ function openStudio() {
   return { renderer, scene, camera, mat };
 }
 
-function draw(model, color, width, height) {
+function draw(model, slot, width, height, look) {
   if (studio?.renderer.getContext().isContextLost()) { studio.renderer.dispose(); studio = null; }
   studio ??= openStudio();
-  const { renderer, scene, camera, mat } = studio, c = PLAYER_COLORS[color];
+  const { renderer, scene, camera, mat } = studio, c = colorOf(look, slot), { skin, flame } = cleanLook(look);
   const aspect = width / height;
   camera.aspect = aspect;
   camera.position.set(12.5, 5.6, 10.2);
@@ -44,8 +47,14 @@ function draw(model, color, width, height) {
 
   const spin = new THREE.Group();
   spin.position.y = PIVOT;
-  mat.map = liveryTexture(model, c, color + 1);
-  standStill(buildRig(spin, c, model, mat), 0.45);
+  mat.map = liveryTexture(model, c, slot + 1, skin);
+  const rig = buildRig(spin, c, model, mat), fire = flame && flameMesh(flame);
+  standStill(rig, 0.45);
+  if (fire) { // valgte flammer vises, ellers står trucken med motoren av
+    fire.material.uniforms.uPower.value = 1;
+    fire.material.uniforms.uTime.value = 0.625; // regnbuen begynner på rødt ved eksosen
+    rig.chassis.add(fire);
+  }
   scene.add(spin);
   renderer.setSize(width, height, false);
   renderer.render(scene, camera);
@@ -56,18 +65,25 @@ function draw(model, color, width, height) {
   scene.remove(spin);
   disposeRig(spin);
   mat.map.dispose();
+  fire?.material.dispose();
   return out;
 }
 
 // Samme argumenter gir samme lerret hver gang: skal det vises to steder samtidig, må det kopieres.
-export function truckPortrait(model, colorIndex, width = 320, height = 200) {
-  const color = PLAYER_COLORS[colorIndex] ? colorIndex : 0, m = modelOr(model, color), w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
-  const key = `${m} ${color} ${w} ${h}`;
+// slot er plassen (startnummeret, og fargen når look ikke har noen).
+export function truckPortrait(model, slot, width = 320, height = 200, look = null) {
+  const i = slot >= 0 && slot < MAX_PLAYERS ? slot : 0, m = modelOr(model, i), w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
+  const key = `${rigKey(i, m, look)} ${w} ${h}`;
   let out = cache.get(key);
   if (!out) {
-    out = draw(m, color, w, h);
-    if (cache.size >= MAX) cache.delete(cache.keys().next().value);
+    out = draw(m, i, w, h, look);
     cache.set(key, out);
+    pixels += w * h;
+    for (const [old, c] of cache) { // de eldste først, men aldri det nye
+      if (pixels <= MAX || c === out) break;
+      cache.delete(old);
+      pixels -= c.width * c.height;
+    }
   }
   return out;
 }

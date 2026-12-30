@@ -1,5 +1,5 @@
 // Byggeklossene til truckene: finish, plass i lakkbildet, Builder (samler alt til én geometri) og delene som går igjen
-// (skall, kupé, skjermer, understell, lykter). Karosseriene står i truckgeo.js og truckfigures.js.
+// (skall, kupé, skjermer, understell, lykter). Karosseriene står i truckgeo.js, truckfigures.js og truckbosses.js.
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -180,6 +180,23 @@ export function plan({ y, xf, xr, w, wf = w, r = 0.14, bow = 0.06 }) {
 export const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+// Verdien i x langs en liste med støttepunkter [[x, verdi], …] (stigende x), mykt mellom dem.
+export const along = (pts) => (x) => {
+  let k = 1;
+  while (k < pts.length - 1 && x > pts[k][0]) k++;
+  const [a, va] = pts[k - 1], [b, vb] = pts[k];
+  return va + (vb - va) * smooth(a, b, x) * 0.5 + (vb - va) * 0.5 * Math.max(0, Math.min(1, (x - a) / (b - a)));
+};
+
+// Kjegle fra a til b (tenner, pigger, horn).
+export const spike = (b, from, to, r, mat, seg = 5) => {
+  const v = new THREE.Vector3(...to).sub(new THREE.Vector3(...from)), len = v.length();
+  const g = new THREE.ConeGeometry(r, len, seg).translate(0, len / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()));
+  b.add(g.translate(...from), mat);
+};
+export const ball = (b, r, mat, x, y, z, sx = 1, sy = 1, sz = 1, seg = 12) => b.add(new THREE.SphereGeometry(r, seg, Math.ceil(seg * 0.7)).scale(sx, sy, sz).translate(x, y, z), mat);
+
 const ARCH_R = 1.52, SILL = 1.86; // hjulbuens radius og terskelhøyden
 export function bottomAt(x) {
   const dx = Math.min(Math.abs(x - WHEEL_X), Math.abs(x + WHEEL_X));
@@ -277,6 +294,12 @@ export function taillights(b, x, y, z, w = 0.2, h = 0.42) {
     b.bevel(0.1, h + 0.08, w + 0.08, black, x, y, s * z, 0.03);
     b.box(0.05, h, w, tail, x - 0.05, y, s * z);
   }
+}
+
+// Navneskilt bak med baklys på hver side (figurene har ingen flat bakende til navnet).
+export function namePlate(b, y, half = 0.8, h = 0.42) {
+  b.bevel(0.1, h + 0.1, half * 2 + 0.1, black, -2.98, y, 0, 0.03).bevel(0.06, h, half * 2, LIVERY, -3.03, y, 0, 0.015);
+  taillights(b, -3.0, y, half + 0.2, 0.2, h - 0.06);
 }
 
 export function grille(b, x, y, h, half, bars = 4, mat = chrome) {

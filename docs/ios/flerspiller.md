@@ -142,7 +142,7 @@ La telefonen være en vanlig `peer` med `pad: true`. Da virker plasser, valg av 
 | `pad` | telefon → vert | pålitelig | `{v:1}` rett etter `hello`: jeg er kontroller, ikke send `snap` |
 | `in` (utvidet) | telefon → vert | rask | `{k, th, st, br, jp, jn}`: `k` løpenummer, `jn` antall hopptrykk så langt |
 | `nav` | telefon → vert | pålitelig | `{d:'up'\|'down'\|'left'\|'right'\|'ok'\|'back'}` i menyen |
-| `padst` | vert → telefon | pålitelig | ved endring, høyst 5/s: `{st, slot, pl, n, lap, laps, pu}` (`pu` = aktiv power-up) |
+| `padst` | vert → telefon | pålitelig | ved endring, høyst 5/s: `{st, slot, m, c, pl, n, lap, laps, pu}` (`m` = truck, `c` = farge-id fra `sim/looks.js`, plassens farge når den mangler, `pu` = aktiv power-up) |
 | `buzz` | vert → telefon | rask | `{s, w, ms}` fra `rumbleFor` |
 | `bye` | begge | pålitelig | `{why:'bg'\|'quit'\|'kick'}` |
 
@@ -168,6 +168,7 @@ JS → Swift, `postMessage({c, …})`. Nytt er merket med +.
 | + `leave` / + `kick` | – / `id` |
 | `send` | `to` (null = alle), `fast`, `text`, + `not` (liste som utelates) |
 | `settings`, `awake`, `haptic`, `pads`, `rumble` | som i `native.js` og `main.js` |
+| + `save` | `text`: hele lagringen av kampanjen (JSON-objekt, høyst 64 KiB), sendt hver gang den er skrevet |
 
 Swift → JS, `window.__native(type, …)`:
 
@@ -179,6 +180,8 @@ Swift → JS, `window.__native(type, …)`:
 | + `joinfail` | `code` \| `full` \| `version` \| `denied` \| `timeout` |
 | `peer`, `data`, `fast` | `id, open` / `from, text` / antall med rask kanal |
 | + `link` | `{rtt, loss, p2p}` hvert sekund, til feilsøking |
+
+Siste `save` tas vare på i `UserDefaults` og ligger i `window.__saved` (tekst) før siden kjører, også etter en ny innlasting. For stor eller ugyldig tekst lagres ikke, og `ready` sletter ikke kopien.
 
 - **Aldri sett nettverkstekst inn i en JS-streng.** Bruk `callAsyncJavaScript(_:arguments:in:in:)`, ellers kan en annen enhet kjøre kode i webvisningen.
 - `from` settes av Swift ut fra forbindelsen, aldri fra meldingen. Ta bare imot bro-meldinger fra hovedrammen og appens egne filer.

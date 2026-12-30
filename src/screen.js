@@ -1,13 +1,13 @@
 // Alt på skjermen utenom 3D-bildet og selve menyen: HUD-en i rutene, tilskuerpanelet, resultatene og klientens ventetekst.
 import { layoutViews } from './render/render.js';
 import { BOSSES } from './sim/campaign.js';
+import { colorOf } from './sim/looks.js';
 import { submitTime } from './records.js';
 import { RaceCenter } from './racecenter.js';
 import { PlayerHud } from './hud.js';
 import { fmtTime } from './stats.js';
 import { $, esc, setText, setClass } from './util.js';
 
-const COLORS = ['#ff6a50', '#5aa2ff', '#4fd36a', '#ffc83a', '#b678ff'];
 const COLOR_NAMES = ['rød', 'blå', 'grønn', 'gul', 'lilla'];
 
 // side: verten eller klienten, den som gjelder på denne maskinen. client trengs alltid, for tilskuere og ventetekstene.
@@ -20,6 +20,9 @@ export function createScreen(ctx, side, client) {
     if (i >= first && boss) return BOSSES[boss].name;
     return i >= first ? `Bot ${i - first + 1}` : `Spiller ${i + 1}`;
   }
+
+  // Fargen til en truck i alt som vises: den spilleren har valgt, ellers plassens.
+  const colorAt = (i) => colorOf(game.trucks[i]?.look, i).ui;
 
   const viewsEl = $('views'), stageEl = $('stage'), introEl = $('intro'), centerEl = $('racecenter');
   const raceCenter = new RaceCenter(centerEl);
@@ -36,7 +39,7 @@ export function createScreen(ctx, side, client) {
       const cls = [views.length > 2 && 'small', (views.length === 2 || views.length === 5) && 'narrow', cross && r.y > 0 && 'low', cross && r.x > 0 && r.y === 0 && 'right'];
       // Kortet eller plasseringen i en øverste rute kan havne midt på skjermen, der appen har knappene sine.
       if (r.y === 0 && r.w < 1) cls.push(r.x < 0.5 && r.x + r.w >= 0.5 && 'midcard', r.x <= 0.5 && r.x + r.w > 0.5 && 'midplace');
-      return new PlayerHud(viewsEl, ti, truckName(ti), r, cls.filter(Boolean).join(' '));
+      return new PlayerHud(viewsEl, ti, truckName(ti), r, cls.filter(Boolean).join(' '), colorAt(ti));
     });
   }
 
@@ -52,7 +55,7 @@ export function createScreen(ctx, side, client) {
     // Minikart og stilling midt på skjermen: alltid for tilskuere, og på vertens delte skjerm.
     const center = spec || (role === 'host' && views.length > 1);
     const showCenter = center && live;
-    const key = `${views.join()}|${game.trucks.length}|${center}|${truckName(game.trucks.length - 1)}`;
+    const key = `${views.map((i) => `${i} ${colorAt(i)}`).join()}|${game.trucks.length}|${center}|${truckName(game.trucks.length - 1)}`;
     if (key !== viewsKey) { viewsKey = key; buildViews(views, center); }
     if (stageEl.className !== showState) {
       setClass(stageEl, showState);
@@ -77,6 +80,7 @@ export function createScreen(ctx, side, client) {
       joinText = view.bar ?? '';
       ctx.menu.render(view);
       game.setModels(view.slots.map((v) => v.truck)); // truckene på startstreken bak menyen er de som er valgt
+      game.setLooks(view.slots.map((v) => v.look));
     }
     else ctx.menu.toggleHelp(false);
     ctx.campaign?.render();
@@ -99,7 +103,7 @@ export function createScreen(ctx, side, client) {
     if (lastKey === rk) return;
     lastKey = rk;
     $('winner-text').textContent = `${truckName(game.winner)} vant!`;
-    $('winner-text').style.color = COLORS[game.winner];
+    $('winner-text').style.color = colorAt(game.winner);
     $('winner-time').textContent = `Tid: ${fmtTime(game.finishTime)}`;
     const rec = side.campaign ? {} : submitTime(game.seed, game.finishTime, game.laps); // kampanjeløp er ikke med i rekordene
     let recText = '';
@@ -112,7 +116,7 @@ export function createScreen(ctx, side, client) {
     $('result-scores').innerHTML = game.order().map((t, i) => {
       const s = stats.trucks[t.id] || { tricks: 0, wrecks: 0, style: 0, best: null };
       const fast = s.best !== null && s.best === fastest && game.trucks.length > 1;
-      return `<tr class="c${t.id}${i ? '' : ' first'}" style="--n:${i}"><td>${i + 1}.</td><td class="who">${truckName(t.id)}</td><td id="res-score-${t.id}">${esc(t.score)}</td>
+      return `<tr class="${i ? '' : 'first'}" style="--n:${i};--c:${colorAt(t.id)}"><td>${i + 1}.</td><td class="who">${truckName(t.id)}</td><td id="res-score-${t.id}">${esc(t.score)}</td>
         <td id="res-tricks-${t.id}">${esc(s.tricks)}</td><td id="res-wrecks-${t.id}">${esc(s.wrecks)}</td><td class="style">${esc(s.style)}</td>
         <td class="${fast ? 'fast' : ''}">${s.best === null ? '–' : fmtTime(s.best)}${fast ? '<small>raskest</small>' : ''}</td></tr>`;
     }).join('');

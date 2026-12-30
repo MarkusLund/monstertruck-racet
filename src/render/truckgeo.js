@@ -1,4 +1,5 @@
-// Geometrien til truckene, bygget i kode: de fem bilene, hjul, hjuloppheng og lekeflyet. Figurene står i truckfigures.js.
+// Geometrien til truckene, bygget i kode: de fem bilene, hjul, hjuloppheng og lekeflyet. Figurene står i truckfigures.js,
+// og bosstruckene i truckbosses.js.
 // Alle delene av et karosseri slås sammen til én geometri med ett materiale: vertex-farge, «finish» per hjørne (ruhet, metall,
 // glød) og et lakkbilde (truckpaint.js) i én tekstur.
 // Lokale akser: +x fremover, +y opp, +z til høyre. Bakken er y = 0 og hjulene står i (±WHEEL_X, WHEEL_Y, ±WHEEL_Z).
@@ -8,6 +9,7 @@ import {
   shell, cabin, flares, undercarriage, lightBar, headlights, taillights, grille, mirrors,
 } from './truckparts.js';
 import { shark, longship, fireEngine, locomotive, dino } from './truckfigures.js';
+import { trawler } from './truckbosses.js';
 
 export { WHEEL_X, WHEEL_Y, WHEEL_Z } from './truckparts.js';
 export { liveryTexture } from './truckpaint.js';
@@ -193,6 +195,7 @@ const BODIES = [
   { build: fireEngine, flare: 1.4, mat: chrome },
   { build: locomotive, bar: false },
   { build: dino, bar: false },
+  { build: trawler },
 ];
 
 export function bodyGeometry(model, colors) {
@@ -217,6 +220,7 @@ const RIMS = [
   () => ({ n: 10, w: 0.12, ring: tinted(0xf4f5f7, 0.35, 0.2) }),
   (accent) => ({ n: 12, w: 0.07, spoke: accent, dish: [0x1b1c20, 0.35, 0.7] }),
   () => ({ n: 4, w: 0.24, spoke: bone, dish: [0x3a3128, 0.7, 0.1] }),
+  () => ({ n: 8, w: 0.1, spoke: tinted(0xe0a83a, 0.25, 0.8), ring: tinted(0xf4f5f7, 0.35, 0.2), dish: [0x17324a, 0.5, 0.3] }), // ratt
 ];
 
 // Ett hjul med ytterside mot +z.

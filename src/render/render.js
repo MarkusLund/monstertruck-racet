@@ -12,10 +12,8 @@ import { ChaseCam } from './chasecam.js';
 import { AdaptiveQuality } from './quality.js';
 import { Countdown3D } from './countdown.js';
 import { Fx } from './fx.js';
-import { PLAYER_COLORS, createTruckActor, disposeTruckActor, animateTruck } from './truckmesh.js';
+import { rigKey, createTruckActor, disposeTruckActor, animateTruck } from './truckmesh.js';
 import { modelOr } from '../sim/trucks.js';
-
-export { PLAYER_COLORS };
 
 const VIEWS = 5;
 const INTRO = 1.4; // sekunder på slutten av nedtellingen der kameraet svinger inn bak trucken
@@ -91,7 +89,7 @@ export class Renderer {
     this.scene.matrixWorldAutoUpdate = false; // regnes én gang per bilde i draw(), ikke én gang per spillerskjerm
     this.sky = new Sky(this.renderer, this.scene, this.gfx.cloudLight);
     this.countdown = new Countdown3D();
-    this.fx = new Fx(this.scene, PLAYER_COLORS);
+    this.fx = new Fx(this.scene);
     this.props = new Props(this.scene);
     this.cameras = Array.from({ length: VIEWS }, () => new THREE.PerspectiveCamera(60, 1, 0.8, 9000));
     this.chase = this.cameras.map((c) => new ChaseCam(c));
@@ -174,14 +172,17 @@ export class Renderer {
     this.world.add(this.wrecks.group);
   }
 
-  // Truckene lages en gang og gjenbrukes mellom løp. Bare den som har byttet modell bygges på nytt.
+  // Truckene lages en gang og gjenbrukes mellom løp. Bare den som har byttet modell eller utseende bygges på nytt.
   buildActors(game) {
-    PLAYER_COLORS.forEach((c, i) => {
-      const old = this.trucks[i], t = game.trucks[i], model = t ? modelOr(t.model, i) : old?.model ?? i;
-      if (old?.model === model) return;
-      this.trucks[i] = createTruckActor(this.scene, c, i, model);
+    for (let i = 0; i < VIEWS; i++) {
+      const old = this.trucks[i], t = game.trucks[i];
+      if (old && !t) continue;
+      const model = modelOr(t?.model, i), look = t?.look;
+      if (old?.key === rigKey(i, model, look)) continue;
+      this.trucks[i] = createTruckActor(this.scene, i, model, look);
+      this.fx.setLook(i, look);
       if (old) disposeTruckActor(old); // etter at den nye er laget, så de deler kompilerte shadere
-    });
+    }
   }
 
   resize(cssW, cssH) {
