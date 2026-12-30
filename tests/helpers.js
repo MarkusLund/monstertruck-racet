@@ -43,6 +43,13 @@ export async function open(page, { manual = true, seed = TEST_SEED, query = '' }
 export const state = (page) => page.evaluate(() => window.__game.state());
 export const advance = (page, s) => page.evaluate((s) => window.__game.advance(s), s);
 
+// I sanntid begynner spillet i hovedmenyen: Enter på «Raskt løp», og så på START.
+export async function startLive(page) {
+  await page.keyboard.press('Enter');
+  await page.locator('#menu').waitFor();
+  await page.keyboard.press('Enter');
+}
+
 // Start from the menu with Enter and skip the countdown.
 // Som standard fjernes item-bokser og ramper så fysikktestene er forutsigbare (quiet: false beholder dem).
 export async function startRace(page, { quiet = true } = {}) {

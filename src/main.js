@@ -11,6 +11,8 @@ import { renderMoves } from './moves.js';
 import { Menu } from './menu.js';
 import { createCampaign } from './campaign.js';
 import { CampaignScreen } from './campaignscreen.js';
+import { Help } from './help.js';
+import { createHome } from './home.js';
 import { createHost } from './host.js';
 import { createClient } from './client.js';
 import { createScreen } from './screen.js';
@@ -23,6 +25,8 @@ const HTML = {
   menu: (act) => new Menu($('menu'), act),
   campaign: (act, settle) => new CampaignScreen($('campaign'), act, settle),
   screen: createScreen,
+  help: () => new Help($('help')),
+  home: createHome,
   soundPanel: (sound, blocked) => new SoundPanel($('stage'), sound, blocked),
 };
 
@@ -58,7 +62,7 @@ export function start(platform, params) {
   resize();
 
   // Delene deler dette objektet. Begge rollene lages alltid (testkrokene leser begge), og `side` er den som gjelder her.
-  const ctx = { platform, params, manual, room, role, watch, base, game, input, renderer, sound, stats, net: null, menu: null, campaign: null, toast: null, ui: { ...HTML, ...platform.ui }, emit: raceEvents };
+  const ctx = { platform, params, manual, room, role, watch, base, game, input, renderer, sound, stats, net: null, menu: null, help: null, campaign: null, home: null, toast: null, refresh: null, ui: { ...HTML, ...platform.ui }, emit: raceEvents };
   const host = createHost(ctx), client = createClient(ctx), side = role === 'host' ? host : client;
 
   // Alt som skal reagere på hendelsene fra simuleringen, likt hos verten (etter hvert steg) og hos en klient (per øyeblikksbilde).
@@ -85,11 +89,17 @@ export function start(platform, params) {
   ctx.net = platform.connect(role, side.handlers, watch ? null : playerId());
   platform.watchGfx?.((gfx) => renderer.setGfx(gfx)); // appen: varme og strømsparing underveis
   ctx.menu = ctx.ui.menu(side.act);
-  if (role === 'host') ctx.campaign = createCampaign(ctx, host); // kjøres alltid på maskinen selv
+  ctx.help = ctx.ui.help(ctx);
+  if (role === 'host') {
+    ctx.campaign = createCampaign(ctx, host); // kjøres alltid på maskinen selv
+    ctx.home = ctx.ui.home(ctx, host);
+    if (!platform.solo && (!manual || params.has('hjem'))) ctx.home.toggle(true); // testene begynner rett i oppsettet
+  }
   const screen = ctx.ui.screen(ctx, side, client);
   ctx.toast = screen.toast;
-  ctx.soundPanel = ctx.ui.soundPanel(sound, () => platform.overlay?.open);
-  platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu, restart: () => ctx.campaign?.restart() });
+  ctx.refresh = screen.refresh;
+  ctx.soundPanel = ctx.ui.soundPanel(sound, () => platform.overlay?.open || ctx.help.open);
+  platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu, restart: () => ctx.campaign?.restart(), setup: () => ctx.home?.toggle(false) });
 
   // Banen bak menyen følger valget. Å bygge en bane tar litt tid, så vi venter til markøren har stått stille et øyeblikk.
   const PREVIEW_WAIT = platform.previewWait ?? 350; // ms (Infinity: banen bak menyen byttes aldri)
@@ -145,7 +155,7 @@ export function start(platform, params) {
     const views = side.views();
     const { menuFps, raceFps, raceFpsMany } = renderer.gfx;
     cap = game.state === 'menu' ? menuFps : views.length > 2 ? raceFpsMany : raceFps;
-    if (!manual) renderer.adaptQuality(now, cap ? 1000 / cap : 0);
+    if (!manual) renderer.adaptQuality(now, platform.frameTime?.(cap) ?? (cap ? 1000 / cap : 0));
     const smooth = !manual && role === 'host' && game.state !== 'menu';
     if (smooth) interp.apply(game, acc / DT);
     try { renderer.draw(game, dt, clock, views); } finally { if (smooth) interp.restore(); }

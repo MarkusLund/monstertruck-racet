@@ -12,7 +12,7 @@ const COLOR_NAMES = ['rød', 'blå', 'grønn', 'gul', 'lilla'];
 
 // side: verten eller klienten, den som gjelder på denne maskinen. client trengs alltid, for tilskuere og ventetekstene.
 export function createScreen(ctx, side, client) {
-  const { platform, role, watch, game, stats } = ctx;
+  const { platform, role, watch, game, stats, renderer } = ctx;
 
   // AI-trucks ligger sist, så de siste truckene er Bot 1, Bot 2 ... En boss er alene mot spilleren og har sitt eget navn.
   function truckName(i) {
@@ -44,7 +44,7 @@ export function createScreen(ctx, side, client) {
   }
 
   const trackName = () => game.track.name || 'Ny bane';
-  const MENU_EVERY = 100, PANEL_EVERY = 33; // ms mellom hver gang menyen og minikartet oppdateres
+  const MENU_EVERY = 100, PANEL_EVERY = 33; // ms mellom hver gang menyen og minikartet oppdateres (refresh: menyen i neste bilde)
   let lastKey = '', menuAt = -Infinity, centerAt = -Infinity;
   // Kalles for hvert bilde. Bare det som følger trucken oppdateres hver gang, resten sjeldnere (force: alt nå).
   function update(views = side.views(), now = performance.now(), force = true) {
@@ -73,18 +73,27 @@ export function createScreen(ctx, side, client) {
     if (force || now - menuAt >= MENU_EVERY) { menuAt = now; updatePanels(views, spec, playing, showState); }
   }
 
+  // Ruta trucken skal stå i på menyskjermene, som andeler av bildet, eller null når skjermen ikke har en (data-hero).
+  function showroom() {
+    const el = [$('home'), $('menu')].find((x) => !x.classList.contains('hidden'))?.querySelector('[data-hero]');
+    const r = el?.getBoundingClientRect(), all = stageEl.getBoundingClientRect();
+    return r?.width && r.height ? { x: (r.left - all.left) / all.width, y: (r.top - all.top) / all.height, w: r.width / all.width, h: r.height / all.height } : null;
+  }
+
   // Alt som bare endrer seg når noen gjør et valg eller løpet skifter fase: menyer og resultater.
   function updatePanels(views, spec, playing, showState) {
     const view = side.menuView();
-    $('menu').classList.toggle('hidden', !view);
+    $('menu').classList.toggle('hidden', !view || !!ctx.home?.open);
+    ctx.home?.render();
     if (view) {
       joinText = view.bar ?? '';
       ctx.menu.render(view);
       game.setModels(view.slots.map((v) => v.truck)); // truckene på startstreken bak menyen er de som er valgt
       game.setLooks(view.slots.map((v) => v.look));
     }
-    else ctx.menu.toggleHelp(false);
+    else { ctx.help.toggle(false); ctx.menu.show('hub'); } // neste gang begynner den i løpet, med markøren på START
     ctx.campaign?.render();
+    renderer.setShowroom?.(showroom());
     const results = showState === 'finished' && !(ctx.campaign && side.campaign); // kampanjen har sin egen resultatskjerm
     $('results').classList.toggle('hidden', !results);
     $('client-panel').classList.toggle('hidden', role !== 'client' || showState !== 'menu' || !!view);
@@ -156,5 +165,5 @@ export function createScreen(ctx, side, client) {
     toastTimer = setTimeout(() => el.classList.remove('show'), 1400);
   }
 
-  return { update, truckName, toast, note: (note) => huds.find((h) => h.ti === note.truck)?.show(note) };
+  return { update, truckName, toast, refresh: () => { menuAt = -Infinity; }, note: (note) => huds.find((h) => h.ti === note.truck)?.show(note) };
 }

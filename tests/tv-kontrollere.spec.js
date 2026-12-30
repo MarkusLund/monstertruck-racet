@@ -1,16 +1,16 @@
 import { test, expect } from '@playwright/test';
-import { mockApp, openApp } from './app-helpers.js';
+import { becomeHost, mockApp, openApp } from './app-helpers.js';
 import { advance } from './helpers.js';
 
 // Styringen på Apple TV (src/tv/remote.js, pads.js, keys.js og platform.js), uten nettleser: det Swift melder, og hva spillet får av det.
 // Den siste delen er vertens regler for telefoner og fjernkontroll sammen, i en vanlig nettleser.
-let posts, shown, listeners, platform, input, remote, clock, Input, create, keys, menuMod;
+let posts, shown, listeners, platform, input, remote, clock, Input, create, keys;
 const native = (type, ...args) => window.__native(type, ...args);
 const last = (c) => posts.filter((m) => m.c === c).at(-1);
 
 test.beforeAll(async () => {
   posts = []; shown = {}; listeners = {};
-  globalThis.__n = { show: (part, json) => { shown[part] = JSON.parse(json); }, image() {} };
+  Object.assign(globalThis.__n ??= {}, { show: (part, json) => { shown[part] = JSON.parse(json); }, image() {} }); // modulene holder på det første objektet
   globalThis.window ??= { // broen tar vare på den ved første import
     webkit: { messageHandlers: { monstertruck: { postMessage: (m) => posts.push(m) } } },
     addEventListener: (type, fn) => (listeners[type] ||= []).push(fn),
@@ -20,7 +20,6 @@ test.beforeAll(async () => {
   ({ createPlatform: create } = await import('../src/tv/platform.js'));
   ({ Input } = await import('../src/input.js'));
   keys = await import('../src/tv/keys.js');
-  menuMod = await import('../src/tv/menu.js');
 });
 
 const said = [];
@@ -210,10 +209,10 @@ test.describe('fjernkontrollen i løpet', () => {
 test.describe('kontrollere', () => {
   test('knappene vises som på kontrolleren, og OK er den GameController kaller A', () => {
     const want = {
-      DualSense: { ok: '✕', back: '○', truck: '□', deal: '△', again: '☰', campaign: 'R2' },
-      Xbox: { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '☰', campaign: 'RT' },
-      'Pro Controller': { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '+', campaign: 'ZR' },
-      Kontroller: { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '☰', campaign: 'RT' },
+      DualSense: { ok: '✕', back: '○', truck: '□', deal: '△', again: '☰', leave: 'L2' },
+      Xbox: { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '☰', leave: 'LT' },
+      'Pro Controller': { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '+', leave: 'ZL' },
+      Kontroller: { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '☰', leave: 'LT' },
     };
     for (const [type, signs] of Object.entries(want)) {
       names([0, type]);
@@ -377,22 +376,13 @@ test.describe('hjelpen og menyen', () => {
       }
     }
   });
+});
 
-  test('knappen for fjernkontrollen kan nås og trykkes i oppsettet, og OK på den starter ikke løpet', () => {
-    names([0, 'DualSense']);
-    send(pad(0, 'DualSense'));
-    const calls = [], m = new menuMod.TvMenu(new Proxy({}, { get: (_, what) => (...a) => calls.push([what, ...a]) }), platform);
-    m.view = { out: [], campaign: true, keys: platform.keys, slots: [{ key: 'l0', kind: 'local', keys: 'x' }] };
-    m.paint = () => {};
-    m.row = 'tools';
-    expect(m.tools().map((t) => t.id)).toEqual(['campaign', 'remote', 'help', 'sound']);
-    m.nav({ dx: 1, dy: 0 });
-    expect(m.confirm()).toBe(true);
-    expect(calls).toEqual([]);
-    expect(m.tools().find((t) => t.id === 'remote').text).toBe('Kjør uten fjernkontrollen');
-    m.row = 'biome';
-    expect(m.confirm()).toBe(false);
-  });
+test('bildetiden følger skjermen: et tak på 30 bilder er 25 på en skjerm i 50 Hz', () => {
+  const at = (hz, cap) => { globalThis.__n.refresh = () => 1000 / hz; return Math.round(platform.frameTime(cap) * 10) / 10; };
+  expect([at(60, 0), at(60, 30), at(59.94, 30), at(50, 0), at(50, 30)]).toEqual([16.7, 33.3, 33.4, 20, 40]);
+  delete globalThis.__n.refresh;
+  expect(Math.round(platform.frameTime(0))).toBe(17);
 });
 
 test.describe('telefon og fjernkontroll sammen', () => {
@@ -403,9 +393,7 @@ test.describe('telefon og fjernkontroll sammen', () => {
     await host.setViewportSize({ width: 640, height: 360 });
     await mockApp(host);
     await openApp(host);
-    await host.locator('[data-tap="near"]').click();
-    await host.locator('[data-near="share"]').click();
-    await host.locator('[data-near="close"]').click();
+    await becomeHost(host);
     await advance(host, 0.05);
     await host.evaluate((driven) => { window.__game.input.touch.driven = driven; }, driven);
     const phone = await context.newPage();
@@ -430,12 +418,6 @@ test.describe('telefon og fjernkontroll sammen', () => {
   test('den som kjører med fjernkontrollen beholder plassen når en telefon blir med', async ({ context }) => {
     const { host, phone } = await setup(context, true);
     expect(await host.evaluate(() => window.__game.host.off.has('l0'))).toBe(false);
-    // Står markøren på en knapp øverst, trykker telefonen på den. Ellers starter løpet.
-    await host.evaluate(() => { window.__game.menu.confirm = () => { window.__trykket = true; return true; }; });
-    await phone.locator('.menu [data-nav="ok"]').tap();
-    await host.waitForFunction(() => window.__trykket);
-    expect(await host.evaluate(() => window.__game.game.state)).toBe('menu');
-    await host.evaluate(() => { window.__game.menu.confirm = () => false; });
     await phone.locator('.menu [data-nav="ok"]').tap();
     await host.waitForFunction(() => window.__game.game.state === 'countdown');
     expect((await people(host)).sort()).toEqual(['local', 'peer']);

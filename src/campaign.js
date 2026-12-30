@@ -345,6 +345,11 @@ export function createCampaign(ctx, host) {
     get truck() { return truck(); },
     get mateTruck() { return lineup().riders[1]?.truck; },
     get looks() { return lineup().riders.map((r) => r.look); }, // til telefonene
+    // Stjernene og figuren til den som spilte sist, til hovedmenyen.
+    get summary() {
+      const worlds = worldMap(progress.profile), sum = (k) => worlds.reduce((n, w) => n + w[k], 0);
+      return { stars: sum('stars'), maxStars: sum('maxStars'), figure: figureOf(progress.profile)?.figure ?? null };
+    },
     get seed() { return seed ?? nextUp().seed; }, // banen bak skjermene
     get mission() { return at?.mission ?? null; }, // til HUD-en
     nav(dir, confirm, back) { if (ready()) screen.nav(dir, confirm, back); },

@@ -1,0 +1,134 @@
+/* Oppsettet: løpet (hub), banevalget og reglene. Startstreken ligger bak. Alt skaleres med skriftstørrelsen, så de samme målene
+   gjelder fra liggende iPhone til stor skjerm. Plass til hakket i appen står i app.css. */
+.setup { position: absolute; inset: 0; z-index: 10; overflow: auto; display: flex; flex-direction: column; gap: .6em; padding: clamp(8px, 2.4vh, 32px) clamp(14px, 3vw, 56px);
+  font-size: clamp(14px, min(1.7vw, 3.8vh), 23px); line-height: 1.2; background: linear-gradient(rgba(9, 12, 20, .72), rgba(9, 12, 20, .08) 26% 62%, rgba(9, 12, 20, .72)); }
+.setup:not([data-page="hub"]) { background: rgba(9, 12, 20, .84); }
+.setup.hidden, .setup .hidden { display: none; }
+.setup button { min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 6px; background: var(--plate); color: #fff; font: inherit; font-weight: 800; text-align: left; cursor: pointer; transition: transform .12s; }
+.setup button:hover:enabled { background: #2a3350; }
+.setup button:active:enabled { transform: scale(.98); }
+.setup button:disabled { cursor: default; }
+.setup kbd { min-width: 22px; margin-left: 4px; padding: 1px 6px; font-size: max(11.5px, .6em); font-style: normal; text-align: center; vertical-align: middle; background: rgba(255, 255, 255, .16); color: #fff; box-shadow: none; }
+.setup button:focus-visible, .setup:not(.pointer) .at:not(.who, .row, .biomes, .tracks) { outline: 3px solid #fff; outline-offset: 3px; }
+/* Bakken på et banekort eller et miljø, med kartet eller bildet oppå. */
+.setup :is(.view, .biome i, .track i) { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 5px; font-style: normal; font-weight: 900; line-height: 1; color: var(--sun);
+  background: radial-gradient(var(--in, #35406a), var(--out, #1c2238)); }
+.setup :is(.view, .biome i, .track i) > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.setup :is(.b-fjord, .b-fjord i) { --in: #8cc4ee; --out: #4c8fc4; } .setup :is(.b-orken, .b-orken i) { --in: #f9dcae; --out: #dd9d58; } .setup :is(.b-sno, .b-sno i) { --in: #a9c6e2; --out: #6488b0; }
+.setup :is(.b-strand, .b-strand i) { --in: #7fdcec; --out: #2f9fc0; } .setup :is(.b-vulkan, .b-vulkan i) { --in: #7a2c22; --out: #33121a; } .setup :is(.b-host, .b-host i) { --in: #f2d2a4; --out: #c58a4e; }
+.setup :is(.b-mane, .b-mane i) { --in: #23264a; --out: #080a18; } .setup :is(.b-by, .b-by i) { --in: #46308e; --out: #1b1144; }
+
+/* Øverst: tilbake til venstre, og hvor man er. */
+.setup .top { display: flex; align-items: center; gap: .8em; }
+.setup h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; padding-bottom: .1em; font-size: 1.7em; line-height: 1.1; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 .06em 0 #a86f00; }
+.setup .back:not(.hidden) { display: flex; align-items: center; gap: .3em; padding: 0 1em 0 .5em; }
+.setup .icon { flex: none; width: 1.5em; height: 1.5em; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.tools { display: flex; gap: 6px; }
+.setup .tools button { padding: 0 .9em; font-size: max(13px, .8em); font-weight: 700; white-space: nowrap; }
+.setup .deal { padding: 0 1em; white-space: nowrap; }
+
+/* Løpet: trucken eller spillerne til venstre, og banen, reglene og START til høyre. */
+.hub { --side: 16.5em; flex: 1; min-height: 0; display: grid; gap: .6em 1em; grid-template: "who map" minmax(0, 1fr) "who sum" auto "foot start" auto / minmax(0, 1fr) var(--side); }
+.hub.bare .who { grid-row: 1 / 4; } .hub.bare .foot { display: none; }
+.who { grid-area: who; min-height: 0; }
+#lobby { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: .4em; }
+.slot.empty { display: none; }
+.slot b, .slot strong { font-weight: 900; }
+
+/* Alene: den ekte trucken gjennom feltet, og navnet på en skrå plate i spillerfargen. */
+.slot.alone { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: .3em; }
+.alone .rig { order: -1; flex: 1; align-self: stretch; }
+.alone .car { width: 100%; height: max(52px, 2.9em); display: flex; align-items: stretch; justify-content: center; gap: .5em; }
+.alone strong { flex: 0 1 9em; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: .1em .8em; background: linear-gradient(100deg, transparent .5em, color-mix(in srgb, var(--c) 68%, #10131a) calc(.5em + 1px) calc(100% - .5em - 1px), transparent calc(100% - .5em));
+  font-size: 1.7em; font-style: italic; line-height: 1.1; text-align: center; white-space: nowrap; }
+.setup .alone .pick { display: flex; align-items: center; justify-content: center; min-width: max(56px, 3em); font-size: 1.1em; }
+.alone .info b { display: none; }
+.alone .info { height: max(17px, 1.3em); } .alone .dev { display: block; padding: .1em .8em; border-radius: 99px; background: rgba(15, 19, 30, .66); font-size: max(12px, .8em); font-weight: 600; }
+.slot small { display: block; font-size: max(11.5px, .5em); line-height: 1.1; font-weight: 700; font-style: normal; opacity: .85; }
+.setup:not(.pointer) .who.at .alone strong { outline: 3px solid #fff; outline-offset: 3px; }
+.setup:not(.pointer) .who.at .slot:not(.alone) { box-shadow: 0 0 0 3px #fff; }
+
+/* Flere: én rad per spiller, med portrettet på en skrå plate i fargen. */
+.slot:not(.alone, .empty) { flex: 0 1 5.4em; min-height: 44px; display: grid; grid-template: "rig name ready prev next out" minmax(0, 1fr) "rig truck ready prev next out" minmax(0, 1fr) / clamp(3.4em, 17%, 7.5em) minmax(0, 1fr) auto auto auto auto; column-gap: 4px; align-items: center; overflow: hidden; border-radius: 6px; background: var(--plate); }
+.slot:not(.alone) .rig { grid-area: rig; align-self: stretch; position: relative; margin-right: .3em; background: linear-gradient(105deg, color-mix(in srgb, var(--c) 72%, #10131a) 86%, transparent 86.5%); }
+.setup .rig canvas, .bot canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .45)); }
+.slot:not(.alone) .info { grid-area: name; align-self: end; display: flex; align-items: baseline; gap: .4em; min-width: 0; white-space: nowrap; }
+.slot:not(.alone) .info b { font-size: max(13px, .9em); color: var(--c); }
+.slot:not(.alone) .dev { overflow: hidden; text-overflow: ellipsis; font-size: max(11px, .72em); opacity: .8; }
+.slot:not(.alone) .car { display: contents; }
+.slot:not(.alone) strong { grid-area: truck; align-self: start; overflow: hidden; text-overflow: ellipsis; padding-right: .2em; font-size: 1.1em; font-style: italic; line-height: 1.15; white-space: nowrap; }
+.slot:not(.alone) small { display: inline; margin-left: .5em; }
+.setup .slot:not(.alone) .pick { display: flex; align-items: center; justify-content: center; min-width: max(44px, 3em); min-height: max(44px, 2.8em); background: rgba(255, 255, 255, .08); }
+.slot:not(.alone) .pick kbd { margin-left: 1px; }
+.pick[data-d="-1"] { grid-area: prev; } .pick[data-d="1"] { grid-area: next; }
+.setup .slot .pick:hover { background: #39425f; }
+.setup .x { grid-area: out; text-align: center; font-size: 1.3em; background: none; opacity: .6; } .setup .x:hover { opacity: 1; }
+.slot em { grid-area: ready; margin-right: .5em; padding: .25em .7em; border-radius: 99px; font-size: max(12px, .85em); font-style: normal; font-weight: 900; }
+.slot em.ready { background: #2f9a50; } .slot em.waiting { background: #39425f; }
+.alone em { display: none; }
+
+/* Banen og reglene: det som er valgt, og hele feltet er knappen. */
+.field { position: relative; }
+.field .what { min-width: 0; display: flex; flex-direction: column; gap: .1em; white-space: nowrap; }
+.field .what > * { overflow: hidden; text-overflow: ellipsis; padding-right: .15em; }
+.field .what b { font-size: 1.2em; font-weight: 900; font-style: italic; }
+.field .what span { font-size: max(12.5px, .85em); font-weight: 600; opacity: .85; }
+.field em { padding: .3em .7em; border-radius: 4px; background: #39425f; font-size: max(12px, .8em); font-style: normal; font-weight: 800; }
+.field.map { grid-area: map; display: grid; grid-template: "view view" minmax(0, 1fr) "what em" auto / minmax(0, 1fr) auto; gap: .4em .6em; align-items: center; align-self: end; height: 100%; max-height: 17em; }
+.field .view { grid-area: view; align-self: stretch; border-radius: 6px 6px 0 0; font-size: clamp(64px, 6em, 130px); }
+.field.map .what { padding: 0 0 .5em .8em; } .field.map em { margin: 0 .8em .5em 0; }
+.field.sum { grid-area: sum; display: grid; grid-template: "laps laps em" auto "bots pics pics" auto / auto minmax(0, 1fr) auto; gap: .3em .5em; align-content: space-between; align-items: center; padding: .55em .8em; }
+.field.sum .what { display: contents; } .field.sum b { grid-area: laps; } .field.sum .what span { grid-area: bots; } .field.sum em { grid-area: em; justify-self: end; }
+#bots { grid-area: pics; justify-content: end; min-width: 0; min-height: 1.6em; display: flex; gap: 2px; }
+.bot { position: relative; flex: 0 1 auto; width: 2.4em; height: 1.6em; background: linear-gradient(100deg, transparent .3em, color-mix(in srgb, var(--c) 60%, #10131a) calc(.3em + 1px) calc(100% - .3em - 1px), transparent calc(100% - .3em)); }
+
+/* Nederst: hvordan de andre blir med, og START med målflagg i kanten. */
+.foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: .4em .6em; min-width: 0; }
+#join { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .1em .8em; font-size: max(12.5px, .8em); line-height: 1.35; } #join:empty { display: none; } #join b { color: var(--sun); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+#out { display: flex; flex-wrap: wrap; gap: 6px; } #out:empty { display: none; }
+.setup .outseat { padding: 0 1em; font-size: max(13px, .85em); font-weight: 600; white-space: nowrap; } .outseat b { font-weight: 900; }
+.setup #go { margin-left: auto; padding: 0 1em; white-space: nowrap; }
+.setup #start { grid-area: start; position: relative; min-height: max(56px, 2.9em); padding: .2em .6em .2em calc(48px + .6em); overflow: hidden; background: var(--sun); color: #10131a; font-size: 1.6em; font-weight: 900; font-style: italic; text-align: center; white-space: nowrap; }
+.setup #start:hover:enabled { background: #ffe45c; }
+.setup #start kbd { background: #10131a; font-size: 13px; }
+.setup #start:is(:disabled, .calm) { padding: .2em .6em; background: #39425f; color: #fff; font-size: 1.2em; }
+
+/* Velg bane: miljøene øverst og banekortene under. Raden markøren står på har en hvit strek. */
+.choose, .rules { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: .8em; }
+.setup .choose button { background: none; }
+.biomes, .tracks { padding: .4em; border-radius: 8px; }
+.setup:not(.pointer) :is(.biomes, .tracks, .row).at { box-shadow: 0 0 0 3px #fff; }
+.biomes { display: flex; gap: .5em; }
+.setup .biome { flex: 1 1 auto; display: flex; flex-direction: column; font-size: max(11.5px, .75em); text-align: center; white-space: nowrap; }
+.biome i { height: clamp(46px, 9.5vh, 100px); margin-bottom: .3em; font-size: 2.4em; }
+.biome.on, .track.on { color: var(--sun) !important; } .biome.on i, .track.on i { outline: 3px solid var(--sun); }
+.setup .choose button:hover:enabled { background: none; } .setup .choose button:hover i { filter: brightness(1.12); }
+/* Kortene deler radene, så kartene er like høye også når et navn trenger to linjer. */
+.tracks { flex: 0 1 20em; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) repeat(3, auto); gap: 0 .8em; }
+.setup .track { grid-row: span 4; display: grid; grid-template-rows: subgrid; min-width: 0; }
+.track i { min-height: 0; font-size: 4em; }
+.track > :is(b, span) { overflow: hidden; text-overflow: ellipsis; }
+.track > b { margin-top: .35em; -webkit-hyphens: auto; hyphens: auto; hyphenate-limit-chars: auto 5 5; } .track > span { white-space: nowrap; }
+.track b { font-weight: 900; font-style: italic; line-height: 1.1; }
+.track span { font-size: max(12px, .8em); font-weight: 600; color: #fff; opacity: .8; }
+
+/* Reglene: tre rader med store knapper. */
+.row { width: 100%; max-width: 46em; margin: 0 auto; flex: 0 1 7em; min-height: 56px; display: grid; grid-template-columns: 9em minmax(0, 1fr); align-items: center; padding: .5em; border-radius: 8px; background: var(--plate); }
+.row h2 { margin: 0; padding-left: .5em; font-size: 1.15em; font-weight: 900; font-style: italic; }
+.row.dim { opacity: .45; }
+.seg { align-self: stretch; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .4em; }
+.setup .seg button { background: rgba(255, 255, 255, .1); text-align: center; font-size: 1.3em; font-weight: 900; }
+.setup .seg button:hover:enabled { background: #39425f; }
+.setup .seg button.on, .setup .seg button.on:hover { background: var(--sun); color: #10131a; }
+.setup .seg button:disabled { opacity: .28; }
+
+/* Liggende iPhone: bare det viktigste på kortene. */
+@media (max-height: 560px) { .setup .rec, .outseat span, .slot:has(em) .dev { display: none; } #lobby { gap: 3px; } }
+/* Stående iPad og smale vinduer: trucken øverst, og banen og reglene ved siden av hverandre. */
+@media (max-aspect-ratio: 1/1) {
+  .setup { font-size: clamp(14px, 2.3vw, 24px); }
+  .hub { grid-template: "who who" minmax(0, 1fr) "foot foot" auto "map sum" 7.5em "map start" auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .hub.bare .who { grid-area: 1 / 1 / 3 / 3; } .bot { width: 3.9em; height: 2.6em; }
+  .biomes { flex-wrap: wrap; } .setup .biome { flex-basis: 17%; }
+  .tracks { flex: 0 1 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 9em auto auto auto; } .setup .track { margin-bottom: 1em; }
+}

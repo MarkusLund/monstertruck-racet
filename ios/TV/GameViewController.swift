@@ -31,7 +31,7 @@ final class GameViewController: GCEventViewController {
         view.addSubview(overlay.view)
         overlay.didMove(toParent: self)
 
-        game = Game(layer: canvas.layer, globals: ["__device": Device.info])
+        game = Game(layer: canvas.layer, globals: ["__device": Device.info.merging(["calm": UIAccessibility.isReduceMotionEnabled]) { $1 }])
         bridge.emit = { [weak self] in self?.game.emit($0, values: $1) }
         // tvOS går bare ut av appen når UIKit får tilbake-knappen, så øverst i menyen slipper vi trykkene fram dit.
         bridge.changedHome = { [weak self] in self?.controllerUserInteractionEnabled = $0 }

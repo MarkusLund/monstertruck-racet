@@ -8,7 +8,7 @@ import { newSetup, mergeSetup, isTruck } from './sim/setup.js';
 import { SIM_VERSION } from './sim/version.js';
 import { lerpSnapshot } from './net.js';
 import { saved, save, savedInt } from './prefs.js';
-import { menuKeys, turnKeys, keysText, padMenus, openPanel, racing } from './lobby.js';
+import { menuKeys, moveMenu, turnKeys, keysText, startText, padMenus, openPanel, racing } from './lobby.js';
 import { clamp, IDLE } from './util.js';
 
 const IN_GAP = 1000 / 30 - 2; // ms mellom `in` fra appen (slingringsmonn for to bilder på 60 Hz)
@@ -86,6 +86,7 @@ export function createClient(ctx) {
 
   // Banen og truckene i lobbyen. Er rommet nytt og vi er først inn, legger vi inn valgene fra sist.
   function lobbySetup(m) {
+    ctx.refresh?.();
     client.setup = m.set ? mergeSetup(newSetup(), m.set) : null;
     client.trucks = Array.from({ length: client.n }, (_, i) => (isTruck(m.trucks?.[i]) ? m.trucks[i] : i));
     if (client.picked && client.slot !== null) { client.picked = false; save({ me: client.trucks[client.slot] }); }
@@ -107,6 +108,7 @@ export function createClient(ctx) {
     start: () => ctx.net?.send({ t: 'ready' }),
     go: () => ctx.net?.send({ t: 'go' }),
     campaign: platform.loadCampaign,
+    leave: platform.leave,
   };
   function sendAi() { ctx.net?.send({ t: 'ai', n: client.ai, lvl: client.lvl }); save({ ai: client.ai, lvl: client.lvl }); }
 
@@ -118,10 +120,8 @@ export function createClient(ctx) {
     if (key('KeyV')) act.lvl((client.lvl + 1) % LEVELS.length);
     const d = turnKeys(input, SOLO_KEYS) || pads.map((p) => p.truck).find(Boolean);
     if (d) act.truck(null, d);
-    if (cloudLobby()) {
-      if (input.confirmPressed()) act.start();
-      if (key('KeyS')) act.go();
-    }
+    if (cloudLobby() && key('KeyS')) act.go();
+    moveMenu(ctx);
   }
 
   // Det samme hos en fjernspiller: i en nettlobby (Cloudflare) kan alle endre oppsettet, og på samme nett starter verten.
@@ -129,12 +129,12 @@ export function createClient(ctx) {
     const { rdy, slot, n } = client, humans = n - client.ai;
     const mine = slot !== null && !!rdy?.[slot], pad = input.padInfo(0) || input.padInfo(1);
     return {
-      setup: client.setup, ai: client.ai, maxAi: MAX_PLAYERS - humans, lvl: client.lvl, out: [],
+      title: rdy && room !== 'main' ? `Rom ${room}` : 'Spill sammen', setup: client.setup, ai: client.ai, maxAi: MAX_PLAYERS - humans, lvl: client.lvl, out: [],
       slots: client.trucks.map((truck, i) => (i >= humans ? { kind: 'bot', name: `Bot ${i - humans + 1}`, device: 'Datastyrt', truck }
         : { kind: 'peer', me: i === slot, key: `p${i}`, name: i === slot ? `Spiller ${i + 1} (deg)` : `Spiller ${i + 1}`, device: i !== slot ? '' : keysText(SOLO_KEYS, pad?.name, platform.keyboard), truck, keys: i !== slot ? null : pad ? ['', '□'] : SOLO_KEYS.turn, ready: rdy ? !!rdy[i] : undefined })),
       join: platform.clientJoin({ cloud: !!rdy, room }),
-      start: !rdy ? 'Verten starter løpet' : humans <= 1 ? 'START <kbd>Enter</kbd> <kbd>✕</kbd>' : mine ? 'Vent litt likevel <kbd>Enter</kbd>' : 'Jeg er klar <kbd>Enter</kbd> <kbd>✕</kbd>',
-      waiting: !rdy, go: !!rdy && humans > 1, campaign: act.campaign ? { pad: false } : null,
+      start: !rdy ? 'Verten starter løpet' : startText(ctx, humans <= 1 ? 'START' : mine ? 'Vent litt' : 'Jeg er klar'),
+      waiting: !rdy, calm: mine && humans > 1, go: !!rdy && humans > 1,
     };
   }
 
@@ -163,7 +163,7 @@ export function createClient(ctx) {
     else if (ctx.net && inLobby()) clientMenu();
     else if (ctx.net && !watch && client.status === 'playing' && game.state === 'finished') {
       if (input.confirmPressed(false)) ctx.net.send({ t: 'start' });
-      else if (input.menuBack()) ctx.net.send({ t: 'menu' }); // tilbake til oppsettet, for alle i rommet
+      else if (input.menuBack(false)) ctx.net.send({ t: 'menu' }); // tilbake til oppsettet, for alle i rommet
     }
     const inp = clientInput();
     lastInputs = [{ throttle: inp.th, steer: inp.st }];

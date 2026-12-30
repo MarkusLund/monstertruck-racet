@@ -2,12 +2,15 @@
 import { gfxFor } from '../app/gfx.js';
 import { app, NativeNet, teamName } from '../app/native.js';
 import { TvCampaignScreen } from './campaignscreen.js';
+import { TvHelp } from './help.js';
+import { createTvHome } from './home.js';
 import { helpRows, keysFor } from './keys.js';
 import { TvMenu } from './menu.js';
 import { asPad, TvPads } from './pads.js';
 import { Remote } from './remote.js';
 import { createTvScreen } from './screen.js';
 import { TvSoundPanel } from './soundpanel.js';
+import { TvTogether } from './together.js';
 import { show } from './ui.js';
 
 const EVERY_OTHER = 30; // bilder i sekundet med tre eller flere ruter: JavaScript uten JIT rekker ikke 60
@@ -54,12 +57,17 @@ export function createPlatform() {
     bridge,
     touch: remote,
     ownViews: true, // spillere med egen skjerm får ikke en rute her
+    // Tiden mellom to bilder når alt går som det skal. Skjermen kan gå i 50 Hz, og da er et tak på 30 bilder i praksis 25: spillet må
+    // ikke tro at det henger etter og senke oppløsningen.
+    frameTime(cap) { const ms = globalThis.__n?.refresh?.() || 1000 / 60; return Math.ceil(1000 / (cap || 60) / ms - 0.25) * ms; },
     previewWait: Infinity, // å bygge en bane tar sekunder
     // Mens banen bygges står JavaScript stille, så Swift må vite på forhånd at tilbake ikke skal gå ut av appen.
     gfx: gfx(window.__device, () => { show('loading', true); remote.home(false); }),
     say() {}, // beskjed øverst på skjermen: (tekst, ms). Settes av screen.js
     get keys() { return keysFor(device()); },
     get help() { return helpRows(latest === 'remote' && bridge.latest ? { pad: bridge.latest } : device(), remote.kinds); },
+    overlay: null, // «Spill sammen»
+    get racing() { return !!now.live; },
     // Knappen i oppsettet som tar fjernkontrollen med eller ut når andre også er med, eller null.
     remoteSeat({ slots, act }) {
       const own = slots.find((s) => s.key === 'l0'), others = slots.some((s) => s.kind !== 'bot' && s.key !== 'l0');
@@ -80,7 +88,8 @@ export function createPlatform() {
       return net;
     },
     mount(parts) { input = parts.input; share(); },
-    hostJoin: ({ peers }) => ({ menu: { code, peers, name: net.room }, bar: code ? `Bli med fra iPhone: ${code}` : '' }),
+    // Koden står i løpet når noen skal spille sammen, og ellers bare i «Spill sammen» og i panelet i midten av delt skjerm.
+    hostJoin: ({ peers, together }) => ({ menu: together ? { code: code ?? '', peers } : null, bar: code ? `Bli med fra iPhone: ${code}` : '' }),
     // Fra screen.js i hvert bilde. who(k): navnet på spilleren som har kontroller k. color(k): fargen på trucken. quit(): avslutter løpet.
     update(state) {
       if (now.live !== state.live) asked = -Infinity;
@@ -99,8 +108,11 @@ export function createPlatform() {
       menu: (act) => new TvMenu(act, platform),
       campaign: (act, settle) => new TvCampaignScreen(act, settle),
       screen: createTvScreen,
-      soundPanel: (sound) => new TvSoundPanel(sound),
+      soundPanel: (sound) => new TvSoundPanel(sound, platform),
+      help: () => new TvHelp(platform),
+      home: createTvHome,
     },
   };
+  platform.overlay = new TvTogether(platform, () => ({ name: net.room, code: code ?? '', problem: problem ? PROBLEMS[problem] ?? '' : '', pads: bridge.list.map((p) => p.name) }));
   return platform;
 }

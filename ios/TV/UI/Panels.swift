@@ -90,7 +90,7 @@ private struct SoundPanel: View {
         ZStack {
             Color(hex: 0x080a10).opacity(0.6)
             VStack(alignment: .leading, spacing: 26) {
-                Text("Lyd").font(.camp(54, .name)).foregroundStyle(Camp.sun)
+                Text(sound.title.text).font(.camp(54, .name)).foregroundStyle(Camp.sun)
                 level("music", "Musikk", sound.on.bool ? "\(sound.music.int) %" : "Av")
                 level("fx", "Motorer og effekter", "\(sound.fx.int) %")
                 HStack(spacing: 26) {
@@ -136,14 +136,14 @@ private struct Help: View {
                 HStack {
                     Text("Slik spiller du").font(.camp(58, .name)).foregroundStyle(Camp.sun)
                     Spacer()
-                    HStack(spacing: 12) { Text("Lukk"); Cap(help.keys.back.text) }.font(.camp(28))
+                    Hints(list: help.hints)
                 }
                 (Text("Først i mål vinner. ") + Text("?").foregroundStyle(Camp.sun) + Text("-boksene gir power-ups, og tett bak en annen truck får du slipstream.")).font(.camp(28))
                 HStack(alignment: .top, spacing: 50) {
                     table
                     VStack(alignment: .leading, spacing: 16) {
                         tip("gamecontroller.fill", "Flere spillere", "Koble til opptil fire kontrollere i Innstillinger på Apple TV. Hver av dem får sin egen rute.")
-                        tip("iphone.gen3", "Telefonen som kontroller", phone)
+                        tip("iphone.gen3", "Telefonen som kontroller", "Åpne spillet på en iPhone eller iPad. Koden står under «Spill sammen» i hovedmenyen.")
                     }
                 }
                 Spacer(minLength: 0)
@@ -151,12 +151,6 @@ private struct Help: View {
             }
             .padding(.horizontal, 80).padding(.vertical, 60)
         }
-    }
-
-    private var phone: String {
-        let code = help.join.code.text
-        guard !code.isEmpty else { return "Åpne spillet på en iPhone eller iPad på samme Wi-Fi. Da kan den bli med her." }
-        return "Åpne spillet på en iPhone eller iPad på samme Wi-Fi. Velg «Spill sammen» og \(help.join.name.text), skriv \(code), og trykk «Bruk som kontroller»."
     }
 
     private var table: some View {

@@ -10,7 +10,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 let screens, sent, calls, screen;
 
 test.beforeAll(async () => {
-  globalThis.__n = { show: (part, json) => { sent = JSON.parse(json); }, image() {} };
+  Object.assign(globalThis.__n ??= {}, { show: (part, json) => { sent = JSON.parse(json); }, image() {} }); // modulene holder på det første objektet
   globalThis.requestAnimationFrame = () => 0; // portrettene tegnes ikke her
   screens = await import('../src/tv/campaignscreen.js');
 });

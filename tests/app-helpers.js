@@ -1,4 +1,4 @@
-import { open } from './helpers.js';
+import { advance, open } from './helpers.js';
 
 // Later som siden kjører i appen. Meldingene spillet sender til Swift havner i window.__posts, og FakeNet (under)
 // gjør det Swift ville gjort med nettmeldingene. Sider i samme nettleserkontekst når hverandre.
@@ -15,6 +15,46 @@ export async function mockApp(page, options = {}) {
 
 // Åpner appen i testmodus (/?manual=1&app&…), med samme frø og AI-valg som `open`.
 export const openApp = (page, query = '') => open(page, { query: `app${query ? `&${query}` : ''}` });
+
+// Åpner for andre gjennom hovedmenyen, som en spiller ville gjort, og går videre til oppsettet.
+export async function becomeHost(page) {
+  await page.evaluate(() => window.__game.home.toggle(true));
+  await page.locator('[data-home="together"]').click();
+  await page.locator('[data-near="host"]').click();
+  await page.locator('[data-near="race"]').click();
+}
+
+export const native = (page, ...args) => page.evaluate((args) => window.__native(...args), args);
+export const posts = (page, c) => page.evaluate((c) => window.__posts.filter((m) => m.c === c), c);
+export const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+// I appen kommer kontrollerne fra Swift. `down` er knappene som holdes (null: ingen kontroller).
+export async function pad(page, down = []) {
+  await native(page, 'pads', down ? [{ slot: 0, id: 'DualSense', a: [0, 0, 0, 0], b: Array.from({ length: 17 }, (_, i) => +down.includes(i)) }] : []);
+  await advance(page, 0.05);
+  await frames(page);
+}
+export const press = async (page, btn) => { await pad(page, [btn]); await pad(page); };
+
+// Alt som treffes av `selectors` og vises, skal ligge innenfor skjermen uten å dekke hverandre.
+export const layout = (page, selectors) => page.evaluate((selectors) => {
+  const boxes = [...document.querySelectorAll(selectors)].filter((e) => e.checkVisibility({ opacityProperty: false }))
+    .map((e) => ({ name: e.id || e.className || e.textContent.trim().slice(0, 20), r: e.getBoundingClientRect(), e }));
+  const bad = [];
+  for (const [i, a] of boxes.entries()) {
+    if (a.r.left < -0.5 || a.r.top < -0.5 || a.r.right > innerWidth + 0.5 || a.r.bottom > innerHeight + 0.5) bad.push(`${a.name} utenfor`);
+    if (a.e.matches('button, select') && (a.r.width < 43.5 || a.r.height < 43.5)) bad.push(`${a.name} for liten ${a.r.width | 0}x${a.r.height | 0}`);
+    for (const b of boxes.slice(i + 1)) {
+      if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
+      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      // Gass, hopp og brems er runde, så bare sirklene teller.
+      const round = a.e.matches('.tb') && b.e.matches('.tb');
+      const apart = round && Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) >= (a.r.width + b.r.width) / 2;
+      if (w > 1 && h > 1 && !apart) bad.push(`${a.name} dekker ${b.name}`);
+    }
+  }
+  return bad;
+}, selectors);
 
 // Kjører i siden. window.__bro.lose kan settes av testen for å miste bestemte raske meldinger.
 function fakeNet({ code, loss, delay, jitter, seed, device }) {

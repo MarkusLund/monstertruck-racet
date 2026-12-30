@@ -8,7 +8,7 @@ Plan, 30. desember 2026. Etappe 1–5 og 7 er bygget. Etappe 6 (utseende over ne
 - **Velger spilleren bossens truck**, kjører begge den. Fargene er forskjellige.
 - **Målet står i introen** under nedtellingen, for eksempel «Ta 15 mynter for to stjerner, 30 mynter for tre», og mot bossen navnet hans og mottrekket.
 - **Fjernspillere** får en ny tilstand i `lobby` (`campaign`) mens verten står i skjermene, og feltet `camp: { boss }` når de ser på, så bossen har navnet sitt også der. En eldre app viser «Et løp pågår» og «Bot 1».
-- **R2 åpner kampanjen** med kontroller, for L2 åpner «Spill sammen» i appen. På en Joy-Con på siden er R2 knappen folk tar for OK, så der gjelder bare `C` og klikk.
+- **Kampanjen åpnes fra hovedmenyen** (`docs/hovedmeny.md`) eller med `C`. R2 åpnet den før, men gjør det ikke lenger.
 - **En telefon som kontroller** er spilleren når den har tatt vertens plass. Pilene, OK og truckvalget på den virker i skjermene.
 - **Et kapittel om gangen:** kampanjen åpner rett på Fjorden, for kartet hører til etappe 5.
 

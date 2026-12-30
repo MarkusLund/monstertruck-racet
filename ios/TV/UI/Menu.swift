@@ -1,230 +1,246 @@
 import SwiftUI
 
-/// Oppsettskjermen: spillerne øverst, så miljø, bane og innstillinger, og start nede til høyre. Startstreken ligger bak.
+/// Løpet, på tre sider: trucken eller spillerne med banen, reglene og START, og sidene der banen og reglene velges.
 struct MenuView: View {
     let store: Store
     var body: some View {
-        let menu = store["menu"]
+        let menu = store["menu"], page = menu.page.text
         ZStack {
             if menu.exists {
-                LinearGradient(colors: [Camp.night.opacity(0.86), Camp.night.opacity(0.5), Camp.night.opacity(0.9)], startPoint: .top, endPoint: .bottom)
-                VStack(spacing: 14) {
-                    Header(menu: menu)
-                    HStack(spacing: 14) { ForEach(0..<5, id: \.self) { i in Slot(store: store, slot: menu.slots[i], on: menu.row.text == "truck", keys: menu.keys) } }.frame(height: 246)
-                    Biomes(menu: menu)
-                    Tracks(store: store, menu: menu)
-                    HStack(alignment: .bottom, spacing: 30) {
-                        VStack(spacing: 10) {
-                            Choice(title: "Runder", id: "laps", menu: menu)
-                            Choice(title: "Boter", id: "ai", menu: menu)
-                            Choice(title: "Vanskelighet", id: "lvl", menu: menu)
+                shade(page)
+                VStack(spacing: 0) {
+                    PageHead(title: menu.title.text, hints: menu.hints)
+                    Group {
+                        switch page {
+                        case "track": TrackPage(store: store, at: menu.at.text, state: menu.track)
+                        case "rules": RulesPage(store: store, at: menu.at.text, state: menu.rules)
+                        default: Hub(store: store, at: menu.at.text, state: menu.hub)
                         }
-                        VStack(spacing: 14) { Join(join: menu.join); Start(menu: menu) }.frame(width: 620)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id(page).transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)), removal: .opacity))
                 }
                 .padding(.horizontal, 80).padding(.vertical, 60)
             }
         }
-        .frame(width: 1920, height: 1080).font(.camp(26)).foregroundStyle(.white).lineLimit(1)
+        .frame(width: 1920, height: 1080).font(.camp(28)).foregroundStyle(.white).lineLimit(1)
+        .animation(.easeOut(duration: 0.22), value: page)
+    }
+
+    // I løpet er trucken fri, og på undersidene er den bare en bakgrunn.
+    @ViewBuilder private func shade(_ page: String) -> some View {
+        if page == "hub" {
+            LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: Camp.night.opacity(0.9), location: 0.85)], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(stops: [.init(color: Camp.night.opacity(0.8), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.62), .init(color: Camp.night.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
+        } else { Camp.night.opacity(0.86) }
     }
 }
 
-private struct Header: View {
-    let menu: JSON
+// MARK: Løpet
+
+private struct Hub: View {
+    let store: Store, at: String, state: JSON
     var body: some View {
-        HStack(spacing: 16) {
-            (Text("MONSTERTRUCK").foregroundStyle(Camp.sun) + Text("-RACET")).font(.camp(54, .name)).fixedSize().shadow(color: Camp.ink, radius: 0, y: 5)
-            Spacer(minLength: 20)
-            ForEach(menu.tools.list, id: \.id.text) { tool in
-                let main = tool.id.text == "campaign"
-                HStack(spacing: 10) { Text(tool["text"].text).font(.camp(28, main ? .name : .bold)); Cap(tool.key.text) }
-                    .foregroundStyle(main ? Camp.sun : .white).padding(.horizontal, 22).frame(height: 56)
-                    .background(Camp.plate, in: .rect(cornerRadius: 14))
-                    .overlay { if main { RoundedRectangle(cornerRadius: 14).strokeBorder(Camp.sun, lineWidth: 3) } }
-                    .campMark(menu.row.text == "tools" && menu.tool.text == tool.id.text, radius: 14, grow: 1.05)
+        let players = state.players.list
+        HStack(alignment: .bottom, spacing: 60) {
+            VStack(spacing: 26) {
+                Spacer(minLength: 0)
+                if players.count == 1 { solo(players[0]) } else { many(players) }
+                tools
             }
+            .frame(maxWidth: .infinity)
+            VStack(spacing: 26) {
+                if state.join.exists { join }
+                track
+                rules
+                MainButton(title: state.ready.bool ? "START" : "Ingen er med ennå", ready: state.ready.bool, on: at == "start")
+            }
+            .frame(width: 600)
         }
-        .frame(height: 66)
-    }
-}
-
-private struct Slot: View {
-    let store: Store, slot: JSON, on: Bool, keys: JSON
-    var body: some View {
-        if slot.exists { player } else {
-            VStack(spacing: 4) { Text("Ledig plass").font(.camp(30, .heavy)); Text("Koble til en kontroller").font(.camp(24)) }
-                .opacity(0.6).frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Camp.plate.opacity(0.55), in: .rect(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.25), style: StrokeStyle(lineWidth: 3, dash: [12, 10])) }
-        }
+        .padding(.top, 24)
     }
 
-    private var player: some View {
-        let color = slot["color"].color, mark = on && slot.driver.bool
-        return VStack(alignment: .leading, spacing: 0) {
-            Drawn(store: store, key: slot.rig.text).padding(.top, 2).frame(maxWidth: .infinity).frame(height: 148).shadow(color: .black.opacity(0.4), radius: 5, y: 5)
-                .background { LinearGradient(colors: [color.opacity(0.85), color.opacity(0.5)], startPoint: .top, endPoint: .bottom).background(Camp.ink) }
-                .overlay { if mark { HStack { arrow("chevron.left"); Spacer(); arrow("chevron.right") }.padding(.horizontal, 8) } }
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    Text(slot.truck.text).font(.camp(32, .name))
-                    if slot.owner.exists { Text(slot.owner.text).font(.camp(24)).opacity(0.75) }
-                    Spacer(minLength: 0)
-                    if slot.turns.bool, !slot.bot.bool { Cap(keys.truck.text, size: 22) }
+    /// Alene: navnet på trucken under den ekte trucken på startstreken.
+    private func solo(_ player: JSON) -> some View {
+        let on = at == "truck"
+        return HStack(spacing: 34) {
+            arrow("chevron.left", on)
+            VStack(spacing: 0) {
+                HStack(spacing: 14) {
+                    Text(player.truck.text).font(.camp(66, .name))
+                    if player.owner.exists { Text(player.owner.text).font(.camp(28)).opacity(0.8) }
                 }
-                HStack(spacing: 8) {
-                    Text(slot.name.text).font(.camp(26, .heavy)).foregroundStyle(color).layoutPriority(1)
-                    Text(slot.device.text).font(.camp(24)).opacity(0.75).minimumScaleFactor(0.8)
+                Text(state.blurb.text).font(.camp(28)).opacity(0.9)
+            }
+            .frame(maxWidth: .infinity)
+            arrow("chevron.right", on)
+        }
+        .padding(.horizontal, 24).frame(width: 860, height: 140)
+        .background(Camp.plate, in: .rect(cornerRadius: 24)).lifted(on, radius: 24)
+    }
+    private func arrow(_ name: String, _ on: Bool) -> some View {
+        CampIcon(name, size: 40).foregroundStyle(on ? Camp.ink : .white).frame(width: 70, height: 84).background(on ? Camp.sun : .white.opacity(0.12), in: .rect(cornerRadius: 16))
+    }
+
+    /// Flere: et kort til hver. De bytter truck hver for seg, og derfor er markøren på alle kortene.
+    private func many(_ players: [JSON]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 26), count: 2), spacing: 26) {
+            ForEach(players, id: \.id.text) { PlayerCard(store: store, player: $0, arrows: at == "truck").frame(height: 225).lifted(at == "truck", radius: 18, grow: 1.02) }
+        }
+    }
+
+    @ViewBuilder private var tools: some View {
+        if !state.tools.list.isEmpty {
+            HStack(spacing: 20) {
+                ForEach(state.tools.list, id: \.id.text) { tool in
+                    HStack(spacing: 12) { Text(tool["text"].text).font(.camp(26, .heavy)); Cap(tool.key.text) }
+                        .padding(.horizontal, 28).frame(height: 64).background(Camp.plate, in: .capsule).lifted(at == "tools" && state.tool.text == tool.id.text, radius: 32)
                 }
             }
-            .padding(.horizontal, 16).frame(maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Camp.plate).clipShape(.rect(cornerRadius: 14))
-        .campMark(mark, radius: 14, grow: 1.02)
     }
-    private func arrow(_ name: String) -> some View { CampIcon(name, size: 34).foregroundStyle(Camp.ink).frame(width: 46, height: 60).background(.white, in: .rect(cornerRadius: 10)) }
-}
 
-/// En rad med valg. Raden markøren står på er lysere og har den gule kanten fra nettutgaven, og det valgte har den hvite ringen.
-private struct Row<Content: View>: View {
-    let on: Bool, height: CGFloat
-    @ViewBuilder let content: Content
-    var body: some View {
-        HStack(spacing: 20) { content }.padding(.leading, 28).padding(.trailing, 20).frame(maxWidth: .infinity).frame(height: height)
-            .background { UnevenRoundedRectangle(bottomTrailingRadius: 14, topTrailingRadius: 14).fill(on ? Color(hex: 0x2a3454) : Camp.plate) }
-            .overlay(alignment: .leading) { if on { Camp.sun.frame(width: 9) } }
+    private var join: some View {
+        HStack(spacing: 18) {
+            CampIcon("iphone.gen3", size: 38).foregroundStyle(Camp.sun)
+            Text(state.join.peers.int > 0 ? "\(state.join.peers.int) med telefon" : "Kode til telefoner").font(.camp(28, .heavy)).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            Text(state.join.code.text).font(.system(size: 44, weight: .heavy, design: .monospaced)).foregroundStyle(Camp.sun).fixedSize()
+        }
+        .padding(.horizontal, 26).frame(height: 84).background(Camp.plate, in: .rect(cornerRadius: 20))
     }
-}
 
-private struct Biomes: View {
-    let menu: JSON
-    static let looks: [String: (UInt32, UInt32)] = [
-        "fjord": (0x8cc4ee, 0x3f8a4c), "orken": (0xf6cf94, 0xc8762f), "sno": (0x7ea6cf, 0xf3f8fc), "strand": (0x45bfd8, 0xf0d79a),
-        "vulkan": (0x43181a, 0xea5a1e), "host": (0xecc08a, 0xad4d18), "mane": (0x080a18, 0xa3a5b2), "by": (0x2b1b66, 0xff4fa3),
-    ]
-    var body: some View {
-        let on = menu.row.text == "biome", tiles = menu.biome.tiles.list
-        Row(on: on, height: 94) {
-            VStack(alignment: .leading, spacing: -2) {
-                Text("Miljø").font(.camp(24)).opacity(0.75)
-                Text(menu.biome.name.text).font(.camp(34, .name)).foregroundStyle(Camp.sun)
+    private var track: some View {
+        let track = state.track
+        return VStack(spacing: 0) {
+            Group { if track.inner.exists { TrackMap(store: store, state: track) } else { Scene(biome: track.biome.text, mark: 150) } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+            field(track.name.text, track.info.text).padding(.horizontal, 28).frame(height: 116)
+        }
+        .frame(maxHeight: 460).background(Camp.plate).clipShape(.rect(cornerRadius: 20)).lifted(at == "track", radius: 20)
+    }
+
+    private var rules: some View {
+        HStack(spacing: 10) {
+            field(state.rules.name.text, state.rules.info.text)
+            ForEach(state.bots.list, id: \.id.text) { bot in
+                Drawn(store: store, key: bot.rig.text).frame(width: 74, height: 54).background(bot["color"].color.opacity(0.75), in: .rect(cornerRadius: 10))
             }
-            .frame(width: 300, alignment: .leading)
-            HStack(spacing: 14) {
-                ForEach(tiles.indices, id: \.self) { i in
-                    let chosen = i == menu.biome.at.int
-                    Group {
-                        if let look = Self.looks[tiles[i].text] {
-                            Canvas { g, size in
-                                g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: look.0)))
-                                g.fill(Path { p in p.addLines([CGPoint(x: 0, y: size.height * 0.62), CGPoint(x: size.width, y: size.height * 0.46), CGPoint(x: size.width, y: size.height), CGPoint(x: 0, y: size.height)]) }, with: .color(Color(hex: look.1)))
-                            }
-                        } else { Color(hex: 0x3a4670).overlay { Text("?").font(.camp(42, .heavy)).foregroundStyle(Camp.sun) } }
+        }
+        .padding(.horizontal, 28).frame(height: 124).background(Camp.plate, in: .rect(cornerRadius: 20)).lifted(at == "rules", radius: 20)
+    }
+
+    private func field(_ name: String, _ info: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(name).font(.camp(38, .name)).minimumScaleFactor(0.6)
+            Text(info).font(.camp(26)).opacity(0.8).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// En spiller: trucken, navnet på den, og hva spilleren styrer med.
+struct PlayerCard: View {
+    let store: Store, player: JSON, arrows: Bool
+    var body: some View {
+        let color = player["color"].color
+        VStack(spacing: 0) {
+            Drawn(store: store, key: player.rig.text).padding(6).frame(maxWidth: .infinity, maxHeight: .infinity).shadow(color: .black.opacity(0.4), radius: 5, y: 5)
+                .background { LinearGradient(colors: [color.opacity(0.9), color.opacity(0.55)], startPoint: .top, endPoint: .bottom).background(Camp.ink) }
+                .overlay { if arrows { HStack { arrow("chevron.left"); Spacer(); arrow("chevron.right") }.padding(.horizontal, 12) } }
+            HStack(spacing: 10) {
+                Text(player.name.text).font(.camp(26, .heavy)).foregroundStyle(color).layoutPriority(1)
+                Text(player.truck.text).font(.camp(28, .name)).layoutPriority(1)
+                Spacer(minLength: 0)
+                if arrows { Text(player.device.text).font(.camp(24)).opacity(0.75).minimumScaleFactor(0.7) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 18).frame(height: 58).background(Camp.card)
+        }
+        .clipShape(.rect(cornerRadius: 18))
+    }
+    private func arrow(_ name: String) -> some View { CampIcon(name, size: 32).foregroundStyle(Camp.ink).frame(width: 50, height: 66).background(Camp.sun, in: .rect(cornerRadius: 12)) }
+}
+
+// MARK: Velg bane
+
+private struct TrackPage: View {
+    let store: Store, at: String, state: JSON
+    var body: some View {
+        VStack(spacing: 56) {
+            HStack(spacing: 18) {
+                ForEach(state.biome.tiles.list, id: \.name.text) { tile in
+                    let i = state.biome.tiles.list.firstIndex { $0.name.text == tile.name.text }, chosen = i == state.biome.at.int
+                    VStack(spacing: 16) {
+                        Scene(biome: tile.id.text).frame(height: 140).clipShape(.rect(cornerRadius: 16)).chosen(chosen, on: at == "biome", radius: 16)
+                        Text(tile.name.text).font(.camp(25, .heavy)).minimumScaleFactor(0.7).foregroundStyle(chosen ? Camp.sun : .white).zIndex(2) // over skyggen fra kortet
                     }
-                    .clipShape(.rect(cornerRadius: 10)).chosen(chosen, on: on, radius: 10)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 62)
+            HStack(alignment: .top, spacing: 26) {
+                card(0, name: "Overraskelse", info: "Ny bane hver gang", record: "") { Scene(biome: "", mark: 150) }
+                ForEach(state.cards.list.indices, id: \.self) { i in
+                    let track = state.cards[i]
+                    card(i + 1, name: track.name.text, info: track.info.text, record: track.record.text) { TrackMap(store: store, state: track) }
+                }
+                VStack(spacing: 8) { CampIcon("chevron.right", size: 44); Text("Nye").font(.camp(26, .heavy)) }.opacity(at == "track" ? 1 : 0.5).frame(width: 70, height: 310)
+            }
         }
+    }
+
+    private func card(_ i: Int, name: String, info: String, record: String, @ViewBuilder picture: () -> some View) -> some View {
+        let chosen = i == state.at.int
+        return VStack(alignment: .leading, spacing: 2) {
+            picture().frame(height: 310).clipShape(.rect(cornerRadius: 18)).chosen(chosen, on: at == "track", radius: 18).padding(.bottom, 18)
+            Group {
+                Text(name).font(.camp(32, .name)).minimumScaleFactor(0.6).foregroundStyle(chosen ? Camp.sun : .white)
+                Text(info).font(.camp(25)).minimumScaleFactor(0.7)
+                Text(record).font(.camp(25)).opacity(0.7)
+            }
+            .zIndex(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private extension View {
-    /// Det valgte har gul ring, og den hvite markøren i tillegg når raden er i bruk.
-    @ViewBuilder func chosen(_ chosen: Bool, on: Bool, radius: CGFloat) -> some View {
-        overlay { if chosen { RoundedRectangle(cornerRadius: radius).strokeBorder(Camp.sun, lineWidth: 5) } }.campMark(chosen && on, radius: radius, grow: 1.04)
+    /// Det valgte har gul ring, og løftes med markøren når raden er i bruk.
+    func chosen(_ chosen: Bool, on: Bool, radius: CGFloat) -> some View {
+        overlay { if chosen { RoundedRectangle(cornerRadius: radius).strokeBorder(Camp.sun, lineWidth: 6) } }.lifted(chosen && on, radius: radius, grow: 1.07)
     }
 }
 
-private struct Tracks: View {
-    let store: Store, menu: JSON
+// MARK: Regler
+
+private struct RulesPage: View {
+    let store: Store, at: String, state: JSON
     var body: some View {
-        let on = menu.row.text == "track", track = menu.track, cards = track.cards.list
-        Row(on: on, height: 244) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Bane").font(.camp(24)).opacity(0.75)
-                Text(track.name.text).font(.camp(34, .name)).foregroundStyle(Camp.sun).minimumScaleFactor(0.7)
-                Text(track.info.text).font(.camp(24)).minimumScaleFactor(0.8)
-                Text(track.record.text).font(.camp(24)).opacity(0.75)
+        VStack(spacing: 28) {
+            choice("Runder", "laps")
+            choice("Motstandere", "ai")
+            choice("Vanskelighet", "lvl")
+            HStack(spacing: 24) {
+                ForEach(state.bots.list, id: \.id.text) { PlayerCard(store: store, player: $0, arrows: false).frame(width: 330) }
+                if state.bots.list.isEmpty { Text("Ingen motstandere. Da er det bare dere og klokka.").font(.camp(30)).opacity(0.75) }
             }
-            .frame(width: 300, alignment: .leading)
-            HStack(spacing: 14) {
-                card(0) { RadialGradient(colors: [Color(hex: 0x3a4670), Color(hex: 0x1c2238)], center: .center, startRadius: 0, endRadius: 150).overlay { Text("?").font(.camp(110, .heavy)).foregroundStyle(Camp.sun) } } text: { Text("Overraskelse") }
-                ForEach(cards.indices, id: \.self) { i in
-                    card(i + 1) { TrackMap(store: store, state: cards[i]) } text: { Text(cards[i].name.text) }
-                }
-                VStack(spacing: 6) { CampIcon("chevron.right", size: 40); Text("Nye").font(.camp(24)); Cap(menu.keys.deal.text) }.opacity(on ? 1 : 0.6).frame(width: 64)
-            }
+            .frame(height: 190).padding(.top, 14)
         }
+        .frame(width: 1480)
     }
 
-    private func card(_ i: Int, @ViewBuilder picture: () -> some View, @ViewBuilder text: () -> some View) -> some View {
-        let chosen = i == menu.track.at.int
-        return VStack(spacing: 14) {
-            picture().clipShape(.rect(cornerRadius: 12)).chosen(chosen, on: menu.row.text == "track", radius: 12)
-            text().font(.camp(24, .name)).minimumScaleFactor(0.7).foregroundStyle(chosen ? Camp.sun : .white).frame(height: 32)
-        }
-        .padding(.top, 18).padding(.bottom, 6).frame(maxWidth: .infinity)
-    }
-}
-
-private struct Choice: View {
-    let title: String, id: String, menu: JSON
-    var body: some View {
-        let on = menu.row.text == id, choice = menu[id], options = choice.options.list
-        Row(on: on, height: 66) {
-            Text(title).font(.camp(28, .heavy)).frame(width: 220, alignment: .leading)
-            HStack(spacing: 12) {
+    private func choice(_ title: String, _ id: String) -> some View {
+        let on = at == id, choice = state[id], options = choice.options.list
+        return HStack(spacing: 24) {
+            Text(title).font(.camp(42, .name)).frame(width: 330, alignment: .leading)
+            HStack(spacing: 18) {
                 ForEach(options.indices, id: \.self) { i in
                     let chosen = i == choice.at.int, shut = choice.max.exists && i > choice.max.int
-                    Text(options[i].text).font(.camp(28, .heavy)).foregroundStyle(chosen ? Camp.ink : .white).frame(maxWidth: .infinity).frame(height: 46)
-                        .background(chosen ? Camp.sun : .white.opacity(0.1), in: .rect(cornerRadius: 10)).opacity(shut ? 0.28 : 1)
-                        .campMark(chosen && on, radius: 10, grow: 1.02)
+                    Text(options[i].text).font(.camp(42, .heavy)).foregroundStyle(chosen ? Camp.ink : .white).frame(maxWidth: .infinity).frame(height: 104)
+                        .background(chosen ? Camp.sun : Color(hex: 0x2b3042), in: .rect(cornerRadius: 16)).opacity(shut ? 0.3 : 1).lifted(chosen && on, radius: 16)
                 }
             }
             .opacity(choice.dim.bool ? 0.4 : 1)
         }
-    }
-}
-
-private struct Join: View {
-    let join: JSON
-    var body: some View {
-        let code = join.code.text, peers = join.peers.int
-        HStack(spacing: 18) {
-            CampIcon("iphone.gen3", size: 44).foregroundStyle(Camp.sun)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Bli med fra iPhone").font(.camp(28, .heavy))
-                Text(peers > 0 ? "\(peers) er koblet til" : "Åpne spillet der, og skriv koden").font(.camp(24)).opacity(0.8).minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: 0)
-            if !code.isEmpty { Text(code).font(.system(size: 42, weight: .heavy, design: .monospaced)).foregroundStyle(Camp.sun).fixedSize() }
-        }
-        .padding(.horizontal, 20).frame(height: 92).background(Camp.plate, in: .rect(cornerRadius: 14))
-    }
-}
-
-private struct Start: View {
-    let menu: JSON
-    var body: some View {
-        let ready = menu.ready.bool
-        HStack(spacing: 18) {
-            Text(ready ? "START" : "Ingen er med ennå").font(.camp(ready ? 58 : 36, .name))
-            if ready { Cap(menu.keys.ok.text, size: 30, dark: true) }
-        }
-        .foregroundStyle(ready ? Camp.ink : .white).frame(maxWidth: .infinity).padding(.leading, 60).frame(height: 104)
-        .background(ready ? Camp.sun : Camp.button)
-        .overlay(alignment: .leading) { Flag().frame(width: 72) } // målflagget i kanten
-        .clipShape(.rect(cornerRadius: 14))
-    }
-
-    private struct Flag: View {
-        var body: some View {
-            Canvas { g, size in
-                for y in 0..<6 { for x in 0..<4 {
-                    g.fill(Path(CGRect(x: x * 18, y: y * 18, width: 18, height: 18)), with: .color((x + y) % 2 == 0 ? Camp.ink : .white))
-                } }
-            }
-        }
+        .padding(.leading, 40).padding(.trailing, 24).frame(height: 152).background(on ? Color(hex: 0x232b47) : Camp.plate, in: .rect(cornerRadius: 22))
     }
 }

@@ -28,8 +28,8 @@ export const isSingle = (kind) => /joy-?con \((l|r)\)$/i.test(kind);
 export function keysFor(device) {
   if (device === 'keyboard') return { ok: 'Enter', back: 'Esc', truck: 'E', campaign: 'C', help: 'H', deal: 'R', again: 'R' };
   if (device === 'remote') return { ok: 'Klikk', back: 'Tilbake', truck: 'playpause', remote: true };
-  const { signs, kind, name } = device.pad;
-  return { ok: signs[0], back: signs[1], truck: signs[2], deal: signs[3], again: signs[9], ...(name !== 'Joy-Con' && { campaign: signs[7] }), ...(isSingle(kind) && { single: true }) };
+  const { signs, kind } = device.pad;
+  return { ok: signs[0], back: signs[1], truck: signs[2], deal: signs[3], leave: signs[6], again: signs[9], ...(isSingle(kind) && { single: true }) };
 }
 
 // Hva fjernkontrollene her kan: berøring med ring (2. generasjon og nyere), bare berøring (1. generasjon), eller bare piler.

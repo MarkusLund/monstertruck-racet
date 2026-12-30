@@ -312,7 +312,7 @@ test.describe('Lydnivå', () => {
   test('panelet i menyen: tast og knapp, og piltaster og Enter når ikke menyen', async ({ page }) => {
     await open(page);
     await advance(page, 0.05);
-    const menu = () => page.evaluate(() => [window.__game.menu.row, window.__game.menu.view.setup.biome, window.__game.menu.view.ai]);
+    const menu = () => page.evaluate(() => [window.__game.menu.page, window.__game.menu.at, window.__game.menu.view.setup.biome, window.__game.menu.view.ai]);
     const before = await menu();
     await page.keyboard.press('KeyL');
     await expect(panel(page)).toBeVisible();
@@ -331,13 +331,16 @@ test.describe('Lydnivå', () => {
     await page.keyboard.press('Escape');
     await expect(panel(page)).toBeHidden();
 
-    await page.getByRole('button', { name: 'Lyd' }).click();
+    const home = (on) => page.evaluate((on) => window.__game.home.toggle(on), on);
+    await home(true);
+    await page.getByRole('button', { name: 'Innstillinger' }).click();
     await expect(panel(page)).toBeVisible();
     await page.getByRole('button', { name: /Ferdig/ }).click();
     await expect(panel(page)).toBeHidden();
     await page.keyboard.press('KeyL');
     await page.mouse.click(5, 5);
     await expect(panel(page)).toBeHidden();
+    await home(false);
     await page.keyboard.press('KeyL');
     await page.keyboard.press('KeyL');
     await expect(panel(page)).toBeHidden();
@@ -425,7 +428,8 @@ test.describe('Lydnivå', () => {
         return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 43.5;
       }));
 
-      await page.getByRole('button', { name: 'Lyd' }).tap();
+      await page.evaluate(() => window.__game.home.toggle(true));
+      await page.getByRole('button', { name: 'Innstillinger' }).tap();
       await expect(panel(page)).toBeVisible();
       expect(await fits()).toBe(true);
       await drag('#level-music', 0.95, 0.3);
@@ -433,6 +437,7 @@ test.describe('Lydnivå', () => {
       await page.getByRole('button', { name: 'Ferdig' }).tap();
       await expect(panel(page)).toBeHidden();
 
+      await page.evaluate(() => window.__game.home.toggle(false));
       await startRace(page);
       await page.locator('#soundbtn').tap();
       await expect(panel(page)).toBeVisible();

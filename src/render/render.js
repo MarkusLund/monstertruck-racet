@@ -9,6 +9,7 @@ import { Sky } from './sky.js';
 import { Props } from './propmesh.js';
 import { Wrecks } from './wreckmesh.js';
 import { ChaseCam } from './chasecam.js';
+import { Showroom } from './showroom.js';
 import { AdaptiveQuality } from './quality.js';
 import { Countdown3D } from './countdown.js';
 import { Fx } from './fx.js';
@@ -94,6 +95,7 @@ export class Renderer {
     this.props = new Props(this.scene);
     this.cameras = Array.from({ length: VIEWS }, () => new THREE.PerspectiveCamera(60, 1, 0.8, 9000));
     this.chase = this.cameras.map((c) => new ChaseCam(c));
+    this.showroom = new Showroom();
     this.camReady = false;
     this.trucks = [];
     this.world = null;
@@ -175,10 +177,11 @@ export class Renderer {
   }
 
   // Truckene lages en gang og gjenbrukes mellom løp. Bare den som har byttet modell eller utseende bygges på nytt.
-  buildActors(game) {
+  // only: bare denne vises (utstillingen), så de andre som finnes får vente til de trengs.
+  buildActors(game, only = null) {
     for (let i = 0; i < VIEWS; i++) {
       const old = this.trucks[i], t = game.trucks[i];
-      if (old && !t) continue;
+      if (old && (!t || (only !== null && i !== only))) continue;
       const model = modelOr(t?.model, i), look = t?.look;
       if (old?.key === rigKey(i, model, look)) continue;
       this.trucks[i] = createTruckActor(this.scene, i, model, look);
@@ -283,12 +286,19 @@ export class Renderer {
     return { x, y: h - Math.round((r.y + r.h) * h) + bottom, w: Math.max(1, vw), h: Math.max(1, vh) };
   }
 
+  // Ruta trucken skal stå i på menyskjermene: { x, y, w, h } som andeler av hele bildet (y ned), eller null for det vanlige kameraet.
+  setShowroom(rect) { this.showroom.set(rect); }
+
   // views: hvilke trucker som får en egen skjerm (standard: alle). En fjernspiller viser bare sin egen.
   draw(game, dt, time, views = game.trucks.map((_, i) => i)) {
-    this.buildActors(game);
+    const { renderer, scene, showroom } = this, wasShown = showroom.on;
+    if (showroom.turn(game) && views.length > 1) views = views.slice(0, 1); // utstillingen er ett bilde
+    const shown = views[0];
+    this.buildActors(game, showroom.on ? shown : null);
     this.setDetail(views.length);
     this.buildWorld(game.track, game.seed);
-    const { renderer, scene } = this;
+    const pose = showroom.on ? showroom.place(game.track, game.trucks[shown], this.trucks[shown], this.sunDir, dt) : null;
+    if (wasShown !== showroom.on) this.trucks[shown].fresh = true; // trucken er snudd på flekken, så fjæringen begynner på nytt
     const snap = !this.camReady;
     this.camReady = true;
     const rects = layoutViews(views.length).map((r) => this.rect(r));
@@ -298,10 +308,15 @@ export class Renderer {
 
     this.trucks.forEach((m, i) => { m.root.visible = i < game.trucks.length; });
     game.trucks.forEach((t, i) => {
-      const moved = animateTruck(this.trucks[i], t, i, game, { time, dt, snap });
+      const moved = animateTruck(this.trucks[i], pose && i === shown ? pose : t, i, game, { time, dt, snap });
       this.chase[i].update(t, game.track, dt, { snap: snap || moved, aspect, small: views.length > 2, intro });
       this.fx.applyCamera(this.cameras[i], i, time);
     });
+    if (pose) {
+      showroom.update(this.cameras[shown], aspect, dt);
+      if (showroom.landed) this.fx.landing(pose, pose.y, 0.4, shown); // støv fra hjulene (ristingen når ikke dette kameraet)
+    }
+    else if (wasShown) this.cameras.forEach((c) => c.clearViewOffset());
     this.fx.update(game, dt);
     this.scenery.update(dt);
     this.sky.update(dt);
@@ -316,12 +331,14 @@ export class Renderer {
       const { w, h } = rects[k], cam = this.cameras[ti];
       cam.aspect = w / h;
       cam.updateProjectionMatrix();
-      this.aimShadow(game.trucks[ti], this.chase[ti].angle);
+      if (pose) this.aimShadow(pose, showroom.angle + Math.PI);
+      else this.aimShadow(game.trucks[ti], this.chase[ti].angle);
       this.scenery.view(cam.position, this.range);
       // En truck helt inntil kameraet ville dekket bildet for den som kjører foran den.
       const { angle } = this.chase[ti], fx = Math.cos(angle), fz = Math.sin(angle);
       const hidden = this.trucks.filter((m, i) => {
         if (i === ti || !m.root.visible) return false;
+        if (pose) return true; // i utstillingen står trucken alene
         const dx = game.trucks[i].x - cam.position.x, dz = game.trucks[i].z - cam.position.z, ahead = dx * fx + dz * fz;
         return ahead > -4 && ahead < NEAR_HIDE && Math.abs(dz * fx - dx * fz) < 4.5;
       });

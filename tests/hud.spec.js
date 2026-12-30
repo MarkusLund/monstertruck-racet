@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockGamepads, open, startRace, advance, state, teleport } from './helpers.js';
+import { mockGamepads, open, startLive, startRace, advance, state, teleport } from './helpers.js';
 import { RaceStats, trickName, fmtTime } from '../src/stats.js';
 import { Interpolator } from '../src/interp.js';
 import { rumbleFor } from '../src/rumble.js';
@@ -109,7 +109,7 @@ test.describe('Interpolering mellom steg', () => {
 
   test('i sanntid beveger trucken seg mellom stegene, og simuleringen er uendret', async ({ page }) => {
     await open(page, { manual: false });
-    await page.keyboard.press('Enter');
+    await startLive(page);
     await page.waitForFunction(() => window.__game.game.state === 'racing', null, { timeout: 60_000 });
     await page.keyboard.down('KeyW');
     const r = await page.evaluate(() => new Promise((resolve) => {
@@ -205,7 +205,7 @@ test.describe('HUD', () => {
     for (const w of ['Drift', 'Hopp-drift', 'Triks', 'Knus vrak', 'Rakettstart']) await expect(page.locator('#help .moves')).toContainText(w);
     for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
       await page.setViewportSize(size);
-      for (const el of ['#start', '#menu > .top h1', '[data-row="lvl"]', '#lobby .slot:last-child']) await expect(page.locator(el)).toBeInViewport({ ratio: 1 });
+      for (const el of ['#start', '#title', '.field.map', '.field.sum', '#lobby .slot[data-key="l1"]']) await expect(page.locator(el)).toBeInViewport({ ratio: 1 });
     }
   });
 

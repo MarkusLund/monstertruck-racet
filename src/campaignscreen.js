@@ -498,7 +498,7 @@ export class CampaignScreen {
 }
 
 // Knappen som ligger nærmest i retningen. Det som ligger rett fram går alltid foran det som ligger på skrå.
-function nearest(now, items, dx, dy) {
+export function nearest(now, items, dx, dy) {
   const a = now.getBoundingClientRect();
   let best = null, least = Infinity;
   for (const b of items) {

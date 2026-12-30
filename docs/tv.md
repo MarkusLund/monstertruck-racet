@@ -14,15 +14,31 @@ tvOS har ingen WKWebView. Appen kjører derfor den samme JavaScript-koden i Java
 
 | Fabrikk | Erstatter | Metoder resten av spillet bruker |
 |---|---|---|
-| `menu(act)` | `Menu` (`src/menu.js`) | `act`, `view`, `helpOpen`, `toggleHelp(on)`, `nav({ dx, dy })`, `deal()`, `render(view)`, og bare her: `confirm()` (true når markøren står på en knapp med egen handling, ellers starter løpet) og `hide()` |
+| `home(ctx, host)` | `createHome` (`src/home.js`) | `on`, `open`, `together`, `toggle(on)`, `nav`, `render()`, og `hero` (ruta til 3D-trucken) |
+| `menu(act)` | `Menu` (`src/menu.js`) | `act`, `view`, `page`, `show(side)`, `nav({ dx, dy, key }, confirm, back)`, `deal()`, `render(view, covered)`, og bare her `hero` og `hide()` |
+| `help(ctx)` | `Help` (`src/help.js`) | `open`, `toggle(on)`, `nav` |
 | `campaign(act, settle)` | `CampaignScreen` (`src/campaignscreen.js`) | `open`, `nav({ dx, dy }, confirm, back)`, `render(view)` |
-| `screen(ctx, side, client)` | `createScreen` (`src/screen.js`) | `update(views, now, force)`, `truckName(i)`, `toast(text)`, `note(note)` |
+| `screen(ctx, side, client)` | `createScreen` (`src/screen.js`) | `update(views, now, force)`, `refresh()`, `truckName(i)`, `toast(text)`, `note(note)` |
 | `soundPanel(sound)` | `SoundPanel` (`src/soundpanel.js`) | `open`, `toggle(on)`, `nav({ dx, dy }, confirm, back)`, `render()` |
 
-- `show(part, state)` (`src/tv/ui.js`) sender tilstanden til en del når den er endret. `null` = vises ikke. Delene er `menu`, `help`, `hud` (rutene, sjelden), `live` (tallene i HUD-en, opptil 30 ganger i sekundet), `center`, `intro`, `results`, `toast`, `notes`, `sound`, `campaign`, `loading` (banen bygges) og `error`. «live» går til `Live` i `Store.swift`, der hvert tall observeres for seg.
+«Spill sammen» er `platform.overlay` (`src/tv/together.js`), som i appen.
+
+- `show(part, state)` (`src/tv/ui.js`) sender tilstanden til en del når den er endret. `null` = vises ikke. Delene er `home`, `menu`, `together`, `help`, `hud` (rutene, sjelden), `live` (tallene i HUD-en, opptil 30 ganger i sekundet), `center`, `intro`, `results`, `toast`, `notes`, `sound`, `campaign`, `loading` (banen bygges) og `error`. «live» går til `Live` i `Store.swift`, der hvert tall observeres for seg.
 - `image(key, draw)` sender et lerret (portrett, banekart) én gang. De eldste slippes når de tar over 100 MB. Tilstanden viser til det med navnet.
 - SwiftUI henter alt fra `Store` (`ios/TV/UI/Store.swift`): `store["menu"]` er en `JSON`-verdi, og `store.images[key]` er et bilde. Visningene har ingen knapper og ikke noe fokus fra UIKit. All styring går gjennom `Input` i JS, så kontrollere og telefoner virker likt.
 - Skjermen er alltid 1920×1080 punkter. Alt som skal leses holdes 80 punkter fra sidene og 60 fra topp og bunn (kanten kan være skjult på en TV), utenom HUD-en i delt skjerm.
+
+## Menyene
+Kartet og reglene er de samme som i `docs/hovedmeny.md`: velg spillmodus først, og én ting per skjerm. Dette er annerledes på Apple TV:
+
+- **Sofaavstand:** ingen tekst er under 24 punkter, og alt som kan velges er stort og har god luft rundt seg.
+- **Hovedmenyen** har de tre spillmodusene på rad under trucken, og innstillinger og hjelp under dem. En rad er lett å sveipe i.
+- **Markøren går dit man peker** og stopper i kanten. Det den står på løftes fram med hvit ring (`lifted` i `Style.swift`), og det valgte er gult.
+- **Ingen tilbakeknapp på skjermen.** Tilbake er en knapp på fjernkontrollen, og hintene øverst til høyre (`Hints`) sier hva knappene gjør, med tegnene til det som er i bruk.
+- **Tilbake fra en underside** går til feltet man kom fra. OK går til START.
+- **«Spill sammen»** har ingen valg, for TV-en er alltid vert. Den viser koden, kontrollerne og hvem som er med. Koden står også i løpet når noen skal spille sammen.
+- **Én spiller** ser den ekte 3D-trucken i løpet. Er det flere, har hver et kort.
+- Banekart og portretter lages i små steg mellom bildene (`ready` og `work` i `src/tv/menu.js`, `trackSteps` i `src/sim/track.js`), så ingen side stopper opp.
 
 ## Styring
 Swift sender bare det som er nede. Hva det betyr bestemmes i `src/tv/`, og prøves uten TV i `tests/tv-kontrollere.spec.js`.
@@ -31,14 +47,25 @@ Swift sender bare det som er nede. Hva det betyr bestemmes i `src/tv/`, og prøv
 - **Fjernkontroller** (`Remote.swift` → `src/tv/remote.js`): meldingen `remote` er `[x, y, ringX, ringY, ok, play, menu]`. x og y er fingeren, ringX og ringY er piler og klikk på ringen. Siri Remote kommer fra GameController. TV-ens egen fjernkontroll (HDMI-CEC eller infrarødt) kommer som `UIPress`, også når `controllerUserInteractionEnabled` er av.
 - I menyene er fjernkontrollen et tastatur: sveip eller pil = piltast, klikk = Enter, tilbake = Esc, spill/pause = `KeyE` (neste truck).
 - I løpet er den `input.touch`: gassen går av seg selv, finger, ring og piler svinger, klikk hopper, og spill/pause eller ned er brems og rygg. Klikket som gir rakettstart hopper først når det har vært sluppet etter GO.
-- **Hvem fjernkontrollen styrer:** spiller 1 når ingen har kontroller. Er det kontrollere eller telefoner her, gir den ingen egen truck før noen velger «Kjør med fjernkontrollen også» øverst i oppsettet (`remoteSeat`). Kjørte noen med den i forrige løp (`driven`), beholder den plassen når en telefon blir med.
-- **Tilbake ut av appen** krever at UIKit får trykket. JS melder `home` når oppsettskjermen er øverst, og da slås `controllerUserInteractionEnabled` på. Den må meldes av før en bane bygges, for da står JavaScript stille. I løpet må tilbake eller ☰ trykkes to ganger.
+- **Hvem fjernkontrollen styrer:** spiller 1 når ingen har kontroller. Er det kontrollere eller telefoner her, gir den ingen egen truck før noen velger «Kjør med fjernkontrollen også» under spillerne i løpet (`remoteSeat`). Kjørte noen med den i forrige løp (`driven`), beholder den plassen når en telefon blir med.
+- **Tilbake ut av appen** krever at UIKit får trykket. JS melder `home` når hovedmenyen er øverst, og da slås `controllerUserInteractionEnabled` på. Den må meldes av før en bane bygges, for da står JavaScript stille. I løpet må tilbake eller ☰ trykkes to ganger.
 - `GCSupportsMultipleMicroGamepads` må være `true` i Info.plist, ellers får vi ikke ringen på Siri Remote 2. generasjon og nyere.
 - Et Bluetooth-tastatur sender tastene med navnene nettleseren bruker, og styrer spiller 1. `platform.typing` er true når det var det siste som ble brukt. `platform.keyboard` er alltid false, så det gir ingen spiller 2.
 - **Telefon som kontroller** er det samme som mot en iPad (`Host.swift`, `src/app/pad.js`). I to simulatorer på samme Mac må telefonen startes med `-direkte 127.0.0.1:24900` hvis noe på Mac-en stopper TLS på LAN-adressen. Da viser telefonen «Feil kode» selv om koden er riktig.
 
 ## Farten
-Tallene er fra en M3 Max uten JIT. En Apple TV er flere ganger tregere, og ingenting er målt på en ekte ennå.
+Målt 31.12.2026 på en Apple TV 4K fra 2017 (A10X, tvOS 26.6), den svakeste spillet støtter, på en skjerm i 50 Hz:
+
+| Hva | Bilder i sekundet | Lengste stans |
+|---|---|---|
+| Menyene (tak på 30, som blir 25 på 50 Hz) | 25 | 0,08 s i «Velg bane», 0,24 s når trucken byttes |
+| Løp, én spiller, 1920×1080 | 50 av 50 | 0,02 s |
+| Løp, fire ruter, 1920×1080 | 22 av 25 | 0,1 s |
+| Fra START til nedtellingen | – | 1,8 s (skjermen «Bygger banen») |
+
+Skjermen kan gå i 50 Hz. `platform.frameTime` gir tiden mellom bildene som faktisk er mulig, ellers tror `AdaptiveQuality` at spillet henger etter og senker oppløsningen.
+
+Tallene under er fra en M3 Max uten JIT.
 
 | Del | Tid |
 |---|---|

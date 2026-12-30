@@ -71,6 +71,7 @@ static id parse(const std::string &s) { return [NSJSONSerialization JSONObjectWi
     set(_js, n, "query", str(_js, Game.query.UTF8String));
     set(_js, n, "globals", json(_js, _globals));
     def<[]() -> double { return CACurrentMediaTime() * 1000; }>(_js, n, "now");
+    def<[]() -> double { Game *g = running; return g ? g->_link.duration * 1000 : 0; }>(_js, n, "refresh"); // ms mellom bildene på skjermen: 16,7 på 60 Hz og 20 på 50 Hz
     def<[](std::string s) { NSLog(@"SPILL %s", s.c_str()); }>(_js, n, "log");
     def<[](std::string s) { NSDictionary *m = parse(s); Game *g = running; dispatch_async(dispatch_get_main_queue(), ^{ if (g.onPost && m) g.onPost(m); }); }>(_js, n, "post");
     def<[](std::string part, std::string s) { NSString *p = @(part.c_str()); id state = parse(s); Game *g = running; dispatch_async(dispatch_get_main_queue(), ^{ if (g.onShow) g.onShow(p, state == NSNull.null ? nil : state); }); }>(_js, n, "show");

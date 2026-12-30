@@ -1,4 +1,4 @@
-// Lydpanelet på Apple TV, med samme styring som src/soundpanel.js: opp og ned flytter markøren, sidelengs endrer nivået, og
+// Innstillingene på Apple TV (i et løp er det bare lyden, og da heter de «Lyd»), med samme styring som src/soundpanel.js: opp og ned flytter markøren, sidelengs endrer nivået, og
 // bekreft trykker på knappene. Tegnes i ios/TV/UI/Panels.swift.
 import { show } from './ui.js';
 
@@ -6,9 +6,7 @@ const STEP = 5; // prosent per trykk
 const ITEMS = ['music', 'fx', 'toggle', 'done'];
 
 export class TvSoundPanel {
-  static current = null; // det ene panelet, som menyen åpner
-
-  constructor(sound) { this.sound = sound; this.open = false; this.at = 0; TvSoundPanel.current = this; }
+  constructor(sound, platform) { this.sound = sound; this.platform = platform; this.open = false; this.at = 0; }
 
   toggle(on = !this.open) {
     this.open = on;
@@ -32,6 +30,6 @@ export class TvSoundPanel {
 
   render() {
     const { levels, musicOn } = this.sound;
-    show('sound', this.open ? { at: ITEMS[this.at], music: Math.round(levels.music * 100), fx: Math.round(levels.fx * 100), on: musicOn } : null);
+    show('sound', this.open ? { title: this.platform.racing ? 'Lyd' : 'Innstillinger', at: ITEMS[this.at], music: Math.round(levels.music * 100), fx: Math.round(levels.fx * 100), on: musicOn } : null);
   }
 }

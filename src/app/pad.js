@@ -45,7 +45,8 @@ const MARKUP = `<div id="pad">
       <button data-nav="up" aria-label="Opp">▲</button><button data-nav="left" aria-label="Venstre">◀</button>
       <button data-nav="down" aria-label="Ned">▼</button><button data-nav="right" aria-label="Høyre">▶</button>
     </div>
-    <button data-nav="ok" class="main">Start</button>
+    <button data-nav="back">Tilbake</button>
+    <button data-nav="ok" class="main">OK</button>
   </section>
   <section class="race"><p class="place"><b></b><span></span></p><p class="lap"></p><p class="power"></p></section>
   <section class="done"><p class="place"><b></b><span></span></p><button data-nav="ok" class="main">Kjør igjen</button><button data-nav="back">Bytt bane eller truck</button></section>

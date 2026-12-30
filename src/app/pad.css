@@ -20,7 +20,7 @@ body.app #pad { position: relative; flex: 1; min-height: 0; display: flex; flex-
 #pad .message h2 { font-size: 34px; font-weight: 900; font-style: italic; }
 #pad .message p { max-width: 30em; font-size: 17px; }
 
-#pad[data-view="menu"] .menu { display: grid; grid-template: "truck truck" 1fr "arrows ok" auto / auto 1fr; gap: 10px 24px; padding-top: 8px; }
+#pad[data-view="menu"] .menu { display: grid; grid-template: "truck truck truck" 1fr "arrows back ok" auto / auto auto 1fr; gap: 10px 16px; padding-top: 8px; }
 #pad .truck { grid-area: truck; display: flex; align-items: stretch; gap: 10px; min-height: 0; }
 #pad .truck button { width: 84px; font-size: 40px; }
 #pad .truck p { flex: 1; display: flex; flex-direction: column; justify-content: center; border-radius: 10px; background: var(--c, #59627a); color: #10131a; text-align: center; }
@@ -28,7 +28,7 @@ body.app #pad { position: relative; flex: 1; min-height: 0; display: flex; flex-
 #pad .truck span { font-size: 15px; font-weight: 700; }
 #pad .arrows { grid-area: arrows; display: grid; grid-template-areas: ". up ." "left down right"; grid-template-columns: repeat(3, 68px); grid-auto-rows: 52px; gap: 6px; }
 #pad [data-nav="up"] { grid-area: up; } #pad [data-nav="left"] { grid-area: left; } #pad [data-nav="down"] { grid-area: down; } #pad [data-nav="right"] { grid-area: right; }
-#pad .menu .main { grid-area: ok; font-size: 32px; font-style: italic; }
+#pad .menu [data-nav="back"] { grid-area: back; } #pad .menu .main { grid-area: ok; font-size: 32px; font-style: italic; }
 
 /* Plasseringen står øverst i midten, over tomrommet mellom styreputa og pedalene. */
 #pad .race { flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; text-shadow: 0 3px 0 rgba(0, 0, 0, .45); }

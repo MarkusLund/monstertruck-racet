@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { open, mockGamepads, advance, state } from './helpers.js';
 
-// Lobbyen på startskjermen: klikk tar spillere ut og med, og legger til eller fjerner boter.
+// Lobbyen på startskjermen: klikk tar spillere ut og med. Antallet boter velges i reglene.
 const players = (page) => page.locator('#lobby .slot:not(.bot, .empty)');
 const out = (page) => page.locator('#out .outseat');
-const bots = (page) => page.locator('#lobby .slot.bot');
+const bots = (page) => page.locator('#bots .bot'); // stripa med portretter
 
-test('klikk tar spillere ut og med, og legger til og fjerner boter', async ({ page }) => {
+test('klikk tar spillere ut og med, og botene velges i reglene', async ({ page }) => {
   await open(page, { query: 'ai=1' });
   await expect(players(page)).toHaveCount(2);
   await expect(bots(page)).toHaveCount(1);
@@ -22,14 +22,13 @@ test('klikk tar spillere ut og med, og legger til og fjerner boter', async ({ pa
   await expect(out(page)).toHaveCount(0);
   await expect(players(page)).toHaveCount(2);
 
-  // Klikk på en bot fjerner den, og klikk på en ledig plass legger til en.
-  await bots(page).first().locator('.x').click();
-  await expect(bots(page)).toHaveCount(0);
-  await expect(page.locator('[data-row=\"ai\"] .on')).toHaveText('0');
-  await page.locator('#lobby .addbot').first().click();
-  await page.locator('#lobby .addbot').first().click();
+  // Botene har ingen knapper her: antallet velges ett sted.
+  await expect(page.locator('#bots button, #lobby .bot')).toHaveCount(0);
+  await page.locator('[data-to="rules"]').click();
+  await page.locator('[data-do="ai"][data-i="2"]').click();
+  await page.locator('.back').click();
   await expect(bots(page)).toHaveCount(2);
-  await expect(page.locator('[data-row=\"ai\"] .on')).toHaveText('2');
+  await expect(page.locator('.field.sum')).toContainText('2 motstandere');
 
   await page.keyboard.press('Enter');
   await advance(page, 0.05);

@@ -11,6 +11,7 @@ g.innerHeight = n.height;
 g.performance = { now: n.now };
 const say = (...a) => n.log(a.map((x) => (x?.stack ? `${x}\n${x.stack}` : typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' '));
 g.console = { log: say, info: say, warn: say, error: say, debug() {} };
+g.matchMedia = () => ({ matches: !!g.__device?.calm }); // «Reduser bevegelse» i innstillingene på Apple TV
 g.location = { search: n.query, pathname: '/', hash: '', protocol: 'app:', host: 'tv', href: '' };
 g.history = { replaceState() {} };
 g.navigator = { userAgent: 'AppleTV' };
@@ -262,7 +263,7 @@ Object.assign(doc, {
   body: {
     classList: { add() {}, remove() {}, toggle() {} },
     // Bare ?debug legger noe her: tallene vises av SwiftUI og går til loggen.
-    appendChild(el) { Object.defineProperty(el, 'textContent', { set(t) { n.show('debug', JSON.stringify(t)); n.log(t.replaceAll('\n', ' · ')); } }); },
+    appendChild(el) { return Object.defineProperty(el, 'textContent', { set(t) { n.show('debug', JSON.stringify(t)); n.log(t.replaceAll('\n', ' · ')); } }); },
   },
   getElementById: (id) => (id === 'game' ? screen : null),
   createElement: () => new Canvas(),

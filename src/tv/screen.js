@@ -10,6 +10,7 @@ import { biomeForSeed } from '../sim/biomes.js';
 import { BOSSES } from '../sim/campaign.js';
 import { colorOf } from '../sim/looks.js';
 import { SAMPLES } from '../music-instruments.js';
+import { openPanel } from '../lobby.js';
 import { fmtTime } from '../stats.js';
 import { image, show } from './ui.js';
 
@@ -63,7 +64,7 @@ class TvHud {
 for (const name of ['update', 'rocketWarning']) TvHud.prototype[name] = PlayerHud.prototype[name];
 
 export function createTvScreen(ctx, side) {
-  const { game, stats } = ctx;
+  const { game, stats, renderer } = ctx;
 
   // AI-trucks ligger sist, så de siste truckene er Bot 1, Bot 2 ... En boss er alene mot spilleren og har sitt eget navn.
   function truckName(i) {
@@ -135,7 +136,7 @@ export function createTvScreen(ctx, side) {
       ctx.platform.stage?.(live);
       liveAt = hudAt = centerAt = menuAt = -Infinity;
     }
-    ctx.platform.update({ live, going: state === 'racing', top: state === 'menu' && !ctx.menu.helpOpen && !ctx.soundPanel?.open && !ctx.campaign?.open, who, color, quit: side.toMenu });
+    ctx.platform.update({ live, going: state === 'racing', top: state === 'menu' && !!ctx.home && openPanel(ctx) === ctx.home, who, color, quit: side.toMenu });
     if (!live && cold.length && !force) ctx.sound.music?.kit.sample(cold.pop());
     if (live) {
       const key = `${game.seed}|${views.map((i) => `${i} ${colorAt(i)}`).join()}|${game.trucks.length}|${truckName(game.trucks.length - 1)}|${mission?.type}`;
@@ -158,13 +159,17 @@ export function createTvScreen(ctx, side) {
   // ---------- Menyen, introen og resultatene ----------
   function updatePanels(state, live) {
     const view = side.menuView(), { keys } = ctx.platform;
+    if (live) ctx.platform.overlay.toggle(false);
+    ctx.home?.render();
     if (view) {
       join = view.bar ?? '';
-      ctx.menu.render({ ...view, keys });
+      ctx.menu.render({ ...view, keys }, !!ctx.home?.open);
+      if (ctx.platform.overlay.open) ctx.platform.overlay.render(ctx.menu.players.map((s, i) => ctx.menu.slot(s, i)));
       game.setModels(view.slots.map((v) => v.truck)); // truckene på startstreken bak menyen er de som er valgt
       game.setLooks(view.slots.map((v) => v.look));
-    } else { ctx.menu.hide(); ctx.menu.toggleHelp(false); }
+    } else { ctx.menu.hide(); if (ctx.help.open) ctx.help.toggle(false); }
     ctx.campaign?.render();
+    renderer.setShowroom(ctx.home?.open ? ctx.home.hero : view ? ctx.menu.hero : null); // 3D-trucken bak menyene
     if (!live) for (const part of ['hud', 'live', 'center']) show(part, null);
     const boss = side.campaign?.boss;
     show('intro', state !== 'countdown' ? null : {
@@ -217,5 +222,5 @@ export function createTvScreen(ctx, side) {
   }
   ctx.platform.say = toast;
 
-  return { update, truckName, toast, note };
+  return { update, truckName, toast, note, refresh: () => { menuAt = -Infinity; } };
 }

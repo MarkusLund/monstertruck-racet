@@ -90,7 +90,9 @@ struct RootView: View {
         ZStack {
             HudView(store: store)
             MenuView(store: store)
+            HomeView(store: store)
             CampaignView(store: store)
+            TogetherView(store: store)
             PanelsView(store: store)
             if store["debug"].exists { // ?debug
                 Text(store["debug"].text).font(.system(size: 20, design: .monospaced)).foregroundStyle(.green)

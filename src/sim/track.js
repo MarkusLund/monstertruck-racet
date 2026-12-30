@@ -573,11 +573,18 @@ export function pickStyle(rand) {
 }
 
 export function buildTrack(rand = null) {
+  const steps = trackSteps(rand);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+
+// Det samme i små steg, så Apple TV (uten JIT) kan lage banekortene mellom bildene. Alt et steg trenger ligger i rand og her.
+export function* trackSteps(rand = null) {
   let track = null;
   if (rand) {
     const style = pickStyle(rand);
     const { length: [min, max], minR } = STYLES[style];
     for (let tries = 0; tries < 400 && !track; tries++) {
+      yield;
       const raw = centreline(SHAPE_OF[style](rand));
       if (raw.length * SPACING < min || raw.length * SPACING > max) continue;
       const pts = frames(raw), k = curvature(pts);
@@ -597,7 +604,9 @@ export function buildTrack(rand = null) {
     track = rotated(raw, null, straightest(curvature(frames(raw)), null, false), 'rundbane', r);
     track.fallback = true;
   }
+  yield;
   placeFeatures(track, r);
+  yield;
   track.boxRows = placeBoxRows(track);
   return track;
 }

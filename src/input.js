@@ -70,8 +70,8 @@ function hatDir(pad) {
   return { x, y };
 }
 
-// R2 åpner kampanjen fra menyen. En Joy-Con på siden har R2 på knappen til høyre, som er lett å ta for «OK», så der gjør den ikke det.
-export const opensCampaign = (pad) => !!pad && !isRawPad(pad) && !/joy-?con/i.test(pad.id || '');
+// Kontrollerne fra UDP-broen (web/joycon.js) har ikke ○, så i menyene er bremseknappen «tilbake» der.
+const brakeIsBack = (pad) => /UDP-bro/.test(pad.id || '');
 
 const CONFIRM_KEYS = new Set(['Enter', 'NumpadEnter', 'Space']);
 
@@ -255,16 +255,20 @@ export class Input {
     return false;
   }
 
-  // Flytting i menyen: piltaster, d-pad og venstre stikke på alle kontrollerne. dy er positiv nedover, dx mot høyre.
+  // Flytting i menyen: piltaster, d-pad og venstre stikke på alle kontrollerne. dy er positiv nedover, dx mot høyre, og pad er
+  // plassen til kontrolleren som flyttet (-1: tastaturet).
   menuNav() {
     const key = (c) => (this.pressed.has(c) ? 1 : 0);
-    let dx = key('ArrowRight') - key('ArrowLeft'), dy = key('ArrowDown') - key('ArrowUp');
+    let dx = key('ArrowRight') - key('ArrowLeft'), dy = key('ArrowDown') - key('ArrowUp'), pad = -1;
     for (const [idx, edges] of this.padEdges) {
       const stick = this.sticks.get(idx);
-      dx += (edges.has(BTN_DPAD_RIGHT) ? 1 : 0) - (edges.has(BTN_DPAD_LEFT) ? 1 : 0) + (stick?.dx || 0);
-      dy += (edges.has(BTN_DPAD_DOWN) ? 1 : 0) - (edges.has(BTN_DPAD_UP) ? 1 : 0) + (stick?.dy || 0);
+      const x = (edges.has(BTN_DPAD_RIGHT) ? 1 : 0) - (edges.has(BTN_DPAD_LEFT) ? 1 : 0) + (stick?.dx || 0);
+      const y = (edges.has(BTN_DPAD_DOWN) ? 1 : 0) - (edges.has(BTN_DPAD_UP) ? 1 : 0) + (stick?.dy || 0);
+      if (x || y) pad = this.padSlots.indexOf(idx);
+      dx += x;
+      dy += y;
     }
-    return { dx: Math.sign(dx), dy: Math.sign(dy) };
+    return { dx: Math.sign(dx), dy: Math.sign(dy), pad };
   }
 
   // Knappene spiller k trykket på kontrolleren sin i menyen. Kontrollere uten standard mapping har andre
@@ -272,10 +276,10 @@ export class Input {
   menuPad(k) {
     const pad = this.pads[k], edges = pad && this.padEdges.get(pad.index);
     if (!edges) return {};
-    const has = (b) => !isRawPad(pad) && edges.has(b);
+    const has = (b) => !isRawPad(pad) && edges.has(b), brake = has(BTN_L2), bridged = brakeIsBack(pad);
     return {
       truck: (edges.has(BTN_SQUARE) || has(BTN_R1) ? 1 : 0) - (has(BTN_L1) ? 1 : 0),
-      leave: has(BTN_CIRCLE), deal: has(BTN_TRIANGLE), help: has(BTN_SHARE), campaign: opensCampaign(pad) && edges.has(BTN_R2),
+      back: has(BTN_CIRCLE), brakeBack: bridged && brake, leave: !bridged && brake, deal: has(BTN_TRIANGLE), help: has(BTN_SHARE),
     };
   }
 
@@ -288,9 +292,10 @@ export class Input {
     return this.pressed.has('Escape');
   }
 
-  // Tilbake fra resultatskjermen eller hjelpen. Under løpet er det bare Esc som teller, så ingen avbryter ved et uhell.
-  menuBack() {
-    return this.backPressed() || this.pads.some((_, k) => this.menuPad(k).leave);
+  // Tilbake i menyene og fra resultatskjermen. Under løpet er det bare Esc som teller, så ingen avbryter ved et uhell.
+  // brake: bremseknappen teller på kontrollerne uten ○ (ikke rett etter målgang, da bremser folk fortsatt).
+  menuBack(brake = true) {
+    return this.backPressed() || this.pads.some((_, k) => { const p = this.menuPad(k); return p.back || (brake && p.brakeBack); });
   }
 
   padInfo(i) {

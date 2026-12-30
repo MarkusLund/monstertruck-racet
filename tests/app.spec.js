@@ -7,9 +7,9 @@ test('appen starter alene mot en bot uten delt skjerm og uten JS-feil', async ({
   page.on('pageerror', (e) => errors.push(e.message));
   await mockApp(page);
   await openApp(page, 'ai=1');
-  await expect(page.locator('#lobby .slot:not(.empty)')).toHaveCount(2);
+  await expect(page.locator('#lobby .slot:not(.empty)')).toHaveCount(1);
   await expect(page.locator('#lobby .slot.local .dev')).toHaveText('Styrer på skjermen');
-  await expect(page.locator('#join [data-tap="near"]')).toHaveText('Spill sammen');
+  await expect(page.locator('#join')).toHaveText(''); // ingen andre er med
 
   await startRace(page);
   expect((await state(page)).trucks).toHaveLength(2);

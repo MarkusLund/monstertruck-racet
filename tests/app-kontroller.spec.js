@@ -1,11 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { mockApp, openApp } from './app-helpers.js';
+import { becomeHost, mockApp, openApp, posts } from './app-helpers.js';
 import { advance, state } from './helpers.js';
 import { TRUCKS } from '../src/sim/trucks.js';
 
 const SHOTS = process.env.SHOTS;
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
-const posts = (page, c) => page.evaluate((c) => window.__posts.filter((m) => m.c === c), c);
 const sent = async (page, t) => (await posts(page, 'send')).map((m) => ({ ...JSON.parse(m.text), not: m.not, fast: m.fast })).filter((m) => m.t === t);
 const hostWait = (host, fn, arg) => host.waitForFunction(fn, arg, { timeout: 60_000 });
 const PHONE = { width: 844, height: 390 }, SMALL = { width: 640, height: 360 }, IPAD = { width: 1180, height: 820 };
@@ -23,9 +22,7 @@ async function newPage(context, size) {
 }
 
 async function share(host) {
-  await host.locator('[data-tap="near"]').click();
-  await host.locator('[data-near="share"]').click();
-  await host.locator('[data-near="close"]').click(); // ellers går tastene til panelet
+  await becomeHost(host);
   await advance(host, 0.05);
 }
 
@@ -112,13 +109,14 @@ test('to telefoner og en iPad: meny fra telefonen, løp til mål og en gang til'
   await expect(host.locator('.slot .dev').first()).toHaveText('Telefon');
   expect(await sent(a, 'pad')).toEqual([expect.objectContaining({ v: 1 })]);
 
-  // Trucken velges på telefonen, og pilene styrer vertens meny (to ned til «Runder», én mot venstre).
+  // Trucken velges på telefonen, og pilene styrer vertens meny: opp fra START til reglene, og én mot venstre på «Runder».
   const before = await a.locator('.truck b').textContent();
   await a.locator('[data-truck="1"]').tap();
   await expect(a.locator('.truck b')).not.toHaveText(before);
   const laps = await host.evaluate(() => window.__game.host.setup.laps);
-  for (const d of ['down', 'down', 'left']) await b.locator(`[data-nav="${d}"]`).tap();
+  for (const d of ['up', 'ok', 'left']) await b.locator(`.menu [data-nav="${d}"]`).tap();
   await hostWait(host, (n) => window.__game.host.setup.laps < n, laps);
+  await b.locator('.menu [data-nav="back"]').tap(); // til løpet igjen, med markøren på START
   await advance(host, 0.3);
   await shot(a, 'telefon-meny');
   await shot(host, 'ipad-2-meny');

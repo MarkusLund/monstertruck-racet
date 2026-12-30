@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Monstertruck-racet</title>
   <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="/src/home.css" />
+  <link rel="stylesheet" href="/src/menu.css" />
   <link rel="stylesheet" href="/src/campaign.css" />
 </head>
 <body>
@@ -19,44 +21,51 @@
 
       <div id="menu" class="setup hidden">
         <header class="top">
-          <h1>MONSTERTRUCK<span>-RACET</span></h1>
+          <button class="back" data-do="back"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5L7.5 12l7.5 7.5"/></svg><span id="backlabel"></span></button>
+          <h1 id="title"></h1>
+          <button class="deal" data-do="deal">Nye forslag <kbd>R</kbd> <kbd>△</kbd></button>
           <div class="tools">
-            <button data-do="campaign">Kampanje <kbd>C</kbd> <kbd class="pad hidden">R2</kbd></button>
-            <button data-do="help">Slik spiller du <kbd>H</kbd></button>
+            <button data-do="campaign">Kampanje <kbd>C</kbd></button>
+            <button data-help="toggle">Hjelp <kbd>H</kbd></button>
             <button data-sound="toggle">Lyd <kbd>L</kbd></button>
           </div>
         </header>
 
-        <section class="who">
-          <h2>Hvem kjører?</h2>
-          <div id="lobby">
-            <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
+        <section class="hub" data-page="hub">
+          <div class="who" data-item="truck">
+            <div id="lobby">
+              <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
+            </div>
           </div>
-          <div id="out"></div>
+          <button class="field map" data-item="track" data-do="open" data-to="track"></button>
+          <button class="field sum" data-item="rules" data-do="open" data-to="rules"></button>
+          <div class="foot">
+            <div id="join"></div>
+            <div id="out"></div>
+            <button id="go" class="hidden" data-do="go">Start nå <kbd>S</kbd></button>
+          </div>
+          <button id="start" data-item="start" data-do="start"></button>
         </section>
 
-        <section class="race">
-          <div class="row" data-row="biome"><h2>Miljø</h2><div class="opts biomes"></div></div>
-          <div class="row" data-row="track">
-            <h2>Bane</h2><button class="deal" data-do="deal">Nye forslag <kbd>R</kbd> <kbd>△</kbd></button>
-            <div class="opts tracks"></div>
-          </div>
-          <div class="row line" data-row="laps"><h2>Runder</h2><div class="opts seg"></div></div>
-          <div class="row line" data-row="ai"><h2>Boter</h2><div class="opts seg"></div></div>
-          <div class="row line" data-row="lvl"><h2>Vanskelighet</h2><div class="opts seg"></div></div>
+        <section class="choose" data-page="track">
+          <div class="biomes" data-row="biome" role="group" aria-label="Miljø"></div>
+          <div class="tracks" data-row="track" role="group" aria-label="Bane"></div>
         </section>
 
-        <footer class="bottom">
-          <div id="join"></div>
-          <button id="go" class="hidden" data-do="go">Start nå <kbd>S</kbd></button>
-          <button id="start" data-do="start"></button>
-        </footer>
+        <section class="rules" data-page="rules">
+          <div class="row" data-row="laps"><h2>Runder</h2><div class="seg"></div></div>
+          <div class="row" data-row="ai"><h2>Motstandere</h2><div class="seg"></div></div>
+          <div class="row" data-row="lvl"><h2>Vanskelighet</h2><div class="seg"></div></div>
+        </section>
+      </div>
 
-        <div id="help" class="hidden">
-          <header class="top">
-            <h1>Slik spiller du</h1>
-            <div class="tools"><button data-do="help">Tilbake <kbd>Esc</kbd></button></div>
-          </header>
+      <div id="home" class="hidden"></div>
+
+      <div id="help" class="hidden">
+        <header class="top">
+          <button data-help="toggle">Tilbake <kbd>Esc</kbd></button>
+          <h1>Slik spiller du</h1>
+        </header>
           <p class="lead">Først i mål vinner. <b>?</b>-boksene gir power-ups, og tett bak en annen truck får du slipstream.</p>
           <table class="keys">
             <thead><tr><th></th><th>Kontroller</th><th>Joy-Con på siden</th><th>Alene på tastaturet</th><th>To på tastaturet: spiller 1</th><th>To på tastaturet: spiller 2</th></tr></thead>
@@ -68,9 +77,8 @@
               <tr><th>Bytt truck i menyen</th><td><kbd>□</kbd> <kbd>L1</kbd> <kbd>R1</kbd></td><td><kbd>SR</kbd></td><td><kbd>Q</kbd> <kbd>E</kbd></td><td><kbd>Q</kbd> <kbd>E</kbd></td><td><kbd>,</kbd> <kbd>.</kbd></td></tr>
             </tbody>
           </table>
-          <p class="note">I menyen velger du med piltastene, stikken eller d-pad: opp og ned bytter rad, venstre og høyre endrer. Er du alene på tastaturet, virker WASD like godt som piltastene. Tastaturet blir spiller 5 når fire kontrollere er koblet til. <kbd>○</kbd> tar deg ut av løpet eller med igjen, <kbd>P</kbd> gjør det samme for den andre på tastaturet, og <kbd>K</kbd> glemmer frakoblede Joy-Con.</p>
+          <p class="note">I menyene flytter du markøren med piltastene, stikken eller d-pad. <kbd>Enter</kbd> eller <kbd>✕</kbd> trykker, og <kbd>Esc</kbd> eller <kbd>○</kbd> går tilbake. <kbd>L2</kbd> tar deg ut av løpet eller med igjen (på en Joy-Con på siden er det bremseknappen som går tilbake), og <kbd>P</kbd> gjør det samme for den andre på tastaturet. Er du alene på tastaturet, virker WASD like godt som piltastene. Tastaturet blir spiller 5 når fire kontrollere er koblet til. <kbd>K</kbd> glemmer frakoblede Joy-Con.</p>
           <div class="moves"></div>
-        </div>
       </div>
 
       <div id="client-panel" class="overlay hidden">
