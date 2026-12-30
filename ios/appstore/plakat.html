@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="nb">
+<meta charset="utf-8">
+<title>Plakat</title>
+<style>
+  /* Uttrykket er spillets eget: gul og mørk plate og sjakkruter fra START-knappen, skrå skrift fra logoen og strålene fra ikonet.
+     Alle mål er i --u, som er en hundredel av bredden på bildet. */
+  * { box-sizing: border-box; margin: 0; }
+  :root { --gul: #ffd400; --brun: #a86f00; --blekk: #10131a; --natt: #20263a; }
+  body { background: var(--blekk); font-family: "Avenir Next Condensed", "Avenir Next", sans-serif; }
+  #plakat { position: relative; overflow: hidden; width: 100vw; height: 100vh; --u: 1vw; }
+  .bilde { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* Litt mørkere helt øverst, så platene løfter seg fra himmelen. */
+  .skygge { position: absolute; inset: 0 0 auto; height: 24%; background: linear-gradient(rgba(16, 19, 26, .5), transparent); }
+
+  .tittel { position: absolute; z-index: 5; left: 0; right: 0; top: calc(var(--topp) * var(--u)); display: flex; justify-content: center; align-items: center; transform: rotate(-1.6deg); font-weight: 900; font-style: italic; text-transform: uppercase; white-space: nowrap; }
+  .plate { position: relative; display: flex; align-items: stretch; transform: skewX(-9deg); border: calc(.42 * var(--u)) solid var(--blekk); font-size: calc(var(--str) * var(--u)); line-height: 1; box-shadow: calc(.5 * var(--u)) calc(.6 * var(--u)) 0 rgba(16, 19, 26, .55); }
+  .plate > b { display: block; padding: .17em .26em .03em .22em; transform: skewX(9deg); font-weight: 900; letter-spacing: -.005em; }
+  .gul { background: var(--gul); color: var(--blekk); border-bottom-color: var(--brun); z-index: 2; }
+  .mork { background: var(--natt); color: #fff; border-bottom-color: #0a0c11; }
+  .plate + .plate { margin-left: calc(-.42 * var(--u)); }
+  .ruter { width: .72em; background: repeating-conic-gradient(var(--blekk) 0 25%, #fff 0 50%) 0 0 / .48em .48em; flex: none; }
+  .to { flex-direction: column; align-items: center; }
+  .to .plate + .plate { margin: calc(-.42 * var(--u)) 0 0 calc(9 * var(--u)); }
+  .to .plate + .plate > b { padding-top: .24em; } /* ringen på Å skal gå klar av skyggen over */
+  .to .plate:first-child { margin-right: calc(9 * var(--u)); }
+
+  /* Lappen med det tittelen handler om. */
+  .lapp { position: absolute; z-index: 6; transform: rotate(-1.6deg) skewX(-9deg); padding: .3em .7em .26em; background: #fff; color: var(--blekk); border: calc(.26 * var(--u)) solid var(--blekk); font: italic 800 calc(var(--lstr) * var(--u))/1.05 "Avenir Next", sans-serif; white-space: nowrap; box-shadow: calc(.3 * var(--u)) calc(.36 * var(--u)) 0 rgba(16, 19, 26, .5); }
+  .lapp span { display: block; transform: skewX(9deg); }
+
+  /* Strålene fra ikonet, bak bildene som viser flere skjermer. */
+  .stråler { position: absolute; inset: 0; background: repeating-conic-gradient(from 4deg at 50% 74%, rgba(255, 190, 90, .3) 0 7deg, transparent 7deg 14deg), radial-gradient(60% 90% at 50% 80%, #ff8a3c 0, #d8485a 28%, #7a2a86 58%, #2c1c6b 100%); }
+  .åser { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .skjerm { position: absolute; border: solid #0a0c11; background: #0a0c11; overflow: hidden; box-shadow: calc(.5 * var(--u)) calc(.9 * var(--u)) 0 rgba(20, 8, 30, .5); }
+  .skjerm img { display: block; width: 100%; height: 100%; }
+</style>
+<div id="plakat"></div>
