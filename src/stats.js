@@ -5,7 +5,7 @@ import { LAPS } from './sim/game.js';
 const TRICK_POINTS = 100; // det n-te trikset i samme hopp gir n ganger så mye
 const CRUSH_POINTS = 50; // og det n-te vraket på rad likeså
 const CRUSH_CHAIN = 3; // sekunder mellom to vrak som regnes som «på rad»
-const START_POINTS = 100;
+const START_POINTS = 100, PERFECT_POINTS = 150;
 
 export function fmtTime(t) {
   const tenths = Math.floor(Math.max(0, t) * 10 + 1e-6);
@@ -105,9 +105,11 @@ export class RaceStats {
         s.style += points;
         return pop(s.chain > 1 ? `KNUST ×${s.chain}` : 'KNUST!', points, 'crush');
       }
-      case 'startboost':
-        s.style += START_POINTS;
-        return pop('RAKETTSTART!', START_POINTS, 'good');
+      case 'startboost': {
+        const points = e.perfect ? PERFECT_POINTS : START_POINTS;
+        s.style += points;
+        return pop(e.perfect ? 'PERFEKT START!' : 'RAKETTSTART!', points, e.perfect ? 'perfect' : 'good');
+      }
       case 'boss': return typeof e.text === 'string' && e.text ? pop(e.text, 0, 'boss') : null; // varselet før bossen bruker evnen sin
       case 'lap': {
         const { lap, record } = this.finishLap(s, time);

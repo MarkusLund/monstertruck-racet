@@ -241,6 +241,18 @@
 #campaign .points { position: relative; } #campaign .points .mate { position: absolute; right: .7em; bottom: .6em; padding: .4em .6em; border-radius: 10px; background: #26304d; }
 #campaign .points .mate .face { width: 2.4em; } #campaign .points .mate b { display: block; font-size: 1.2em; line-height: 1; font-weight: 900; color: var(--sun); }
 #campaign .points .total { font-size: max(12.5px, .9em); opacity: .8; }
+/* Så nær: streken fram til neste stjerne, rett over knappene. */
+#campaign .near { display: none; }
+#campaign .near:not(:empty) { grid-area: near; display: flex; align-items: center; gap: .9em; padding: .4em .9em; border-radius: 10px; background: var(--plate); }
+#campaign .result:has(.near:not(:empty)) { grid-template: "head head" auto "hero goals" minmax(0, 1.2fr) "hero points" minmax(0, 1fr) "near near" auto "actions actions" auto / minmax(0, 1.15fr) minmax(0, 1fr); }
+#campaign .near p b { display: block; font-size: 1.15em; line-height: 1.15; font-weight: 900; font-style: italic; color: var(--sun); }
+#campaign .near small { display: block; font-weight: 700; font-size: max(12px, .8em); color: #6df08a; }
+#campaign .near .bar { position: relative; flex: 1; min-width: 7em; height: .8em; margin-right: 1.3em; border-radius: 999px; background: #0c1020; box-shadow: inset 0 0 0 2px var(--line); }
+#campaign .near .bar i { position: absolute; inset: 0 auto 0 0; width: var(--to); border-radius: inherit; background: linear-gradient(90deg, #ff8a1f, var(--sun)); animation: reach .7s cubic-bezier(.2, .8, .3, 1) .15s backwards; }
+#campaign .near .bar:has(u) { margin-top: .75em; }
+#campaign .near .bar u { position: absolute; bottom: -.2em; height: calc(100% + 1.1em); padding-right: 6px; transform: translateX(-100%); border-right: 3px solid #fff; font-size: max(11px, .75em); line-height: 1; font-weight: 800; text-decoration: none; }
+#campaign .near .bar .star { position: absolute; left: 100%; top: 50%; width: 2em; height: 2em; transform: translate(-45%, -50%); }
+@keyframes reach { from { width: 0; } }
 #campaign .result .actions { grid-area: actions; display: flex; justify-content: center; align-items: stretch; gap: .8em; }
 #campaign .confetti { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 #campaign .confetti:empty { display: none; }
@@ -347,6 +359,7 @@
   #campaign .faces { flex-basis: 50em; grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
   #campaign .garage { grid-template: "head head" auto "hero hero" minmax(0, 20em) "tabs tabs" auto "items items" minmax(0, 28em) "sheets actions" auto / minmax(0, 1fr) auto; max-height: none; }
   #campaign .result { grid-template: "head" auto "hero" minmax(0, 20em) "goals" auto "points" auto "actions" auto / minmax(0, 1fr); max-height: none; }
+  #campaign .result:has(.near:not(:empty)) { grid-template: "head" auto "hero" minmax(0, 20em) "goals" auto "points" auto "near" auto "actions" auto / minmax(0, 1fr); }
 }
 
 /* iPad og større: det er plass til å gjøre målene og stjernene store. */
@@ -370,11 +383,16 @@
   #campaign .cards { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr); gap: .9em; }
   #campaign .goals li { padding: .1em 0; } #campaign .event .goals .star { width: 1.15em; height: 1.15em; }
   #campaign .result .goals li { padding: .28em 0; }
+  /* Streken tar en rad, så stjernene og boblen viker for replikken til bossen. */
+  #campaign .result:has(.near:not(:empty)) .big { font-size: .7em; } #campaign .result:has(.near:not(:empty)) .hero { gap: 0; padding: .3em .5em; }
+  #campaign .result:has(.near:not(:empty)) .speaker { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } #campaign .result:has(.near:not(:empty)) blockquote { padding: .35em .7em; }
 }
 /* Løpskortet på liggende telefon: med god plass blir kartet og målene større, og uten plass viker kartet for målene. */
 @container (max-width: 240px) { #campaign .event .mini { display: none; } }
 @media (max-height: 500px) { @container (min-height: 140px) { #campaign .event .mini { max-height: 5.8em; } #campaign .event .goals li { padding: .4em 0; } } }
 /* En liten telefon med hakk: bildet ved navnet viker, og knappene står tettere. */
+#campaign .result:has(.near:not(:empty)) .hero { container-type: inline-size; }
+@media (max-height: 500px) { @container (max-width: 310px) { #campaign .result:has(.near:not(:empty)) .big { font-size: .55em; } #campaign .result:has(.near:not(:empty)) .speaker { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); } } }
 #campaign .chapter .head, #campaign .result .actions, #campaign .atlas { container-type: inline-size; }
 @container (max-width: 600px) { #campaign .chapter h1 .scene { display: none; } #campaign .result .actions button:not(.main) { padding: 0 .55em; } #campaign .plate { font-size: 11px; gap: .25em; } }
 @container (max-width: 760px) { #campaign .chapter .sum small { display: none; } }

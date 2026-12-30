@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 import { Truck, DRIFT_TIERS, MAX_SPEED, TRICK_TIME, STUN_TIME, SPIN_TIME, turnRate } from '../src/sim/truck.js';
-import { Game, DT, LAPS, START_WINDOW, TRUCK_FIELDS, mulberry } from '../src/sim/game.js';
+import { Game, DT, LAPS, START_WINDOW, PERFECT_WINDOW, TRUCK_FIELDS, mulberry } from '../src/sim/game.js';
 import { createAI } from '../src/sim/ai.js';
 import { groundHeight, terrainGravity } from '../src/sim/terrain.js';
 import { posAt, halfWidthAt } from '../src/sim/track.js';
@@ -486,6 +486,36 @@ test.describe('Regler i Game', () => {
     g.start(1, 7);
     while (g.state === 'countdown') g.step([g.countdown > 1 || g.countdown < 0.4 ? GAS : IDLE]);
     expect(types(g)).toContain('startboost');
+  });
+
+  test('perfekt rakettstart: gass helt inntil GO gir mer fart og sin egen hendelse, og resten av vinduet er som før', () => {
+    const start = (from) => {
+      const g = new Game(mulberry(7), 1);
+      g.start(1, 7);
+      while (g.state === 'countdown') g.step([g.countdown <= from ? GAS : IDLE]);
+      const { speed, turbo } = g.trucks[0];
+      return { speed, turbo, e: g.events.find((e) => e.type === 'startboost') };
+    };
+    const good = start(0.3), perfect = start(PERFECT_WINDOW - 0.01);
+    expect(good.e).toEqual({ type: 'startboost', truck: 0 });
+    expect(perfect.e).toEqual({ type: 'startboost', truck: 0, perfect: true });
+    expect(start(PERFECT_WINDOW + 0.03).e.perfect).toBeUndefined();
+    expect(perfect.speed).toBeGreaterThan(good.speed + 3);
+    expect(perfect.turbo).toBeGreaterThan(good.turbo + 0.3);
+  });
+
+  test('botene får aldri den perfekte starten, og vinduet virker også når nedtellingen er kort', () => {
+    let boosts = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = new Game(mulberry(seed), 2), ais = [0, 1].map((i) => createAI(seed, i, 2));
+      g.start(2, 7, { countdown: seed % 2 ? 2 : 3 });
+      expect(g.countdown).toBe(seed % 2 ? 2 : 3);
+      while (g.state === 'countdown') g.step(ais.map((ai, i) => ai.input(g, i)));
+      const mine = g.events.filter((e) => e.type === 'startboost');
+      boosts += mine.length;
+      expect(mine.filter((e) => e.perfect)).toEqual([]);
+    }
+    expect(boosts).toBeGreaterThan(40);
   });
 
   test('vrak knuses uten å bremse: hump, mynt, litt turbo og hendelse', () => {

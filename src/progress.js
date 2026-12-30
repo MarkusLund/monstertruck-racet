@@ -47,10 +47,10 @@ function parse(text) {
 }
 
 function mergeRecords(a, b) {
-  const best = Math.min(a.best ?? Infinity, b.best ?? Infinity);
+  const best = Math.min(a.best ?? Infinity, b.best ?? Infinity), top = Math.max(a.top ?? -1, b.top ?? -1);
   return {
     ...a, ...b, stars: larger(a.stars, b.stars), tries: larger(a.tries, b.tries),
-    ...(best < Infinity && { best }), ...((a.crown || b.crown) && { crown: true }),
+    ...(best < Infinity && { best }), ...(top >= 0 && { top }), ...((a.crown || b.crown) && { crown: true }),
   };
 }
 

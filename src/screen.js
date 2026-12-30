@@ -92,11 +92,13 @@ export function createScreen(ctx, side, client) {
     if (showState === 'countdown') {
       setText($('intro-name'), side.campaign?.boss ? BOSSES[side.campaign.boss].name : trackName());
       setText($('intro-hint'), `${game.laps} ${game.laps === 1 ? 'runde' : 'runder'} · ${side.campaign?.intro ?? 'Rakettstart: trykk gassen rett før GO, og hold'}`);
+      const pad = ctx.input.pads.some(Boolean); // appen har en egen knapp til det på skjermen
+      setText($('intro-again'), role === 'host' && side.campaign && (platform.keyboard || pad) ? `Hold ${platform.keyboard ? pad ? 'R eller ☰' : 'R' : '☰'} for å starte på nytt` : '');
     }
 
     if (role === 'client') renderClientPanel();
     if (results) renderResults(spec);
-    platform.update?.({ live: showState === 'countdown' || showState === 'racing', truck: side.firstTruck(), peers: side.state.peers?.size ?? 0, menu: !!view });
+    platform.update?.({ live: showState === 'countdown' || showState === 'racing', truck: side.firstTruck(), peers: side.state.peers?.size ?? 0, menu: !!view, campaign: role === 'host' && !!side.campaign });
   }
 
   function renderResults(spec) {

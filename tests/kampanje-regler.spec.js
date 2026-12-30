@@ -9,7 +9,7 @@ import { createAI } from '../src/sim/ai.js';
 import { createAssist } from '../src/sim/assist.js';
 import { createBoss } from '../src/sim/boss.js';
 import {
-  CHAPTERS, BOSSES, FIGURES, PRICES, TYPE_NAMES, eventById, goalsFor, starsFor, isOpen, isCleared, chapterOpen, worldMap, strengthFor, planRace, settle, settleMate, teamResult,
+  CHAPTERS, BOSSES, FIGURES, PRICES, TYPE_NAMES, eventById, goalsFor, starsFor, isOpen, isCleared, chapterOpen, worldMap, strengthFor, planRace, nearMiss, settle, settleMate, teamResult,
   shop, buy, wear, balance, ownsTruck, unlockedTrucks, unseenPrizes, seePrize, missionGoals, finaleDue, seeFinale,
 } from '../src/sim/campaign.js';
 import { SKINS } from '../src/sim/looks.js';
@@ -205,6 +205,61 @@ test.describe('Stjerner og poeng', () => {
       expect(r.profile).toEqual({ earned: 40, events: { 'fjord-1': { stars: 1, tries: 1 } } });
     }
     expect(settle({ earned: 0, events: { 'fjord-1': { stars: 99 } } }, RACE, 0, done()).points).toBe(0);
+  });
+});
+
+test.describe('Så nær', () => {
+  // Kom i mål på plass `place`, `gap` meter bak hver av dem foran (vinneren først), etter `dist` meter.
+  const lost = (place, dist, ...behind) => done({ place, dist, behind: [...behind, 0] });
+  const again = (event, lvl, ...results) => results.reduce(({ profile }, r) => settle(profile, event, lvl, r), { profile: START });
+
+  test('mot bossen: meterne er de ekte, og «Bare» sies bare når det var nær', () => {
+    expect(nearMiss(BOSS, 0, lost(2, 3486, 14.3))).toEqual({ share: 0.9959, close: true, text: 'Bare 14 meter bak Kaptein Makrell', best: null, further: false });
+    expect(nearMiss(BOSS, 0, lost(2, 3380, 120))).toMatchObject({ close: false, text: '120 meter bak Kaptein Makrell' });
+    expect(nearMiss(BOSS, 0, lost(2, 2600, 900))).toMatchObject({ close: false, text: 'Du kom 74 % av veien' });
+    expect(nearMiss(BOSS, 0, lost(2, 3499.9, 0.1)).text).toBe('Bare 1 meter bak Kaptein Makrell');
+    expect(nearMiss(BOSS, 0, lost(2, -7, 3500))).toMatchObject({ share: 0, text: 'Du kom 0 % av veien' });
+  });
+
+  test('i et løp måles det mot plassen som gir den neste stjernen', () => {
+    expect(nearMiss(RACE, 0, lost(4, 2400, 120, 30, 10))).toMatchObject({ close: true, text: 'Bare 30 meter bak nummer 2' });
+    expect(nearMiss(RACE, 0, lost(2, 2500, 20))).toMatchObject({ close: true, text: 'Bare 20 meter bak nummer 1' });
+  });
+
+  test('i oppdragene er det tallet som mangler, også mot klokka', () => {
+    expect(nearMiss(COINS, 0, done({ score: 14 }))).toMatchObject({ close: true, text: 'Bare 1 mynt fra to stjerner' });
+    expect(nearMiss(COINS, 0, done({ score: 28 }))).toMatchObject({ close: true, text: 'Bare 2 mynter fra tre stjerner' });
+    expect(nearMiss(COINS, 0, done({ score: 3 }))).toMatchObject({ share: 0.2, close: false, text: '12 mynter fra to stjerner' });
+    expect(nearMiss(eventById('host-2'), 0, done({ wrecks: 5 }))).toMatchObject({ close: true, text: 'Bare 1 vrak fra tre stjerner' });
+    const clock = eventById('strand-2'); // 1:48 og 1:31 på Lett
+    expect(nearMiss(clock, 0, done({ time: 92.25 }))).toMatchObject({ close: true, text: 'Bare 1,2 sekunder fra tre stjerner' });
+    expect(nearMiss(clock, 0, done({ time: 120 }))).toMatchObject({ share: 0.9, close: false, text: '12,0 sekunder fra to stjerner' });
+    expect(nearMiss(clock, 0, done({ time: 100 }), { best: 95 }).best).toBeCloseTo(91 / 95);
+  });
+
+  test('med tre stjerner, eller når løpet ble avbrutt, er det ingenting å vise', () => {
+    for (const [event, r] of [[BOSS, done()], [RACE, done()], [COINS, done({ score: 30 })], [BOSS, { ...lost(2, 3000, 14), finished: false }]]) expect(nearMiss(event, 0, r)).toBeNull();
+  });
+
+  test('det beste forsøket huskes, og et nytt som er bedre får vite det', () => {
+    const first = again(BOSS, 0, lost(2, 3000, 500));
+    expect(first.near).toMatchObject({ best: null, further: false });
+    expect(first.profile.events['fjord-4']).toEqual({ stars: 1, tries: 1, top: 0.8571 });
+    const worse = again(BOSS, 0, lost(2, 3000, 500), lost(2, 2000, 1500));
+    expect(worse.near).toMatchObject({ share: 0.5714, best: 0.8571, further: false });
+    expect(worse.profile.events['fjord-4'].top).toBe(0.8571);
+    expect(again(BOSS, 0, lost(2, 3000, 500), lost(2, 3400, 100)).near).toMatchObject({ best: null, further: true });
+    // Har man slått bossen før, var det beste forsøket helt framme.
+    expect(again(BOSS, 0, lost(2, 3000, 500), done(), lost(2, 2000, 1500)).near).toMatchObject({ best: null, further: false });
+    expect(again(COINS, 0, done({ score: 12 }), done({ score: 6 })).near).toMatchObject({ share: 0.4, best: 0.8 });
+  });
+
+  test('av to spillere er det den beste som teller, og ødelagt lagring tåles', () => {
+    expect(nearMiss(BOSS, 0, teamResult([lost(3, 3000, 500), lost(2, 3490, 10)])).text).toBe('Bare 10 meter bak Kaptein Makrell');
+    for (const top of ['langt', NaN, -1, null]) {
+      const { near, profile } = settle({ earned: 0, events: { 'fjord-4': { stars: 1, tries: 1, top } } }, BOSS, 0, lost(2, 3000, 500));
+      expect([near.best, near.further, profile.events['fjord-4'].top]).toEqual([null, false, 0.8571]);
+    }
   });
 });
 

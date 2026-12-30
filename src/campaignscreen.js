@@ -65,6 +65,12 @@ const bossTruck = ({ truck, look }) => ({ model: truck, slot: BOSS, look });
 
 const goalList = (goals) => `<ul>${goals.map((g) => `<li class="${g.done ? 'done' : ''}">${stars(g.stars, g.stars)}<b>${esc(g.text)}</b>${g.done ? TICK : ''}</li>`).join('')}</ul>`;
 const calmer = (view) => (view.softer ? `<p class="softer">${esc(view.boss ? view.boss.name : 'Motstanderne')} tar det litt roligere nå.</p>` : '');
+// Streken fram til den neste stjernen: hvor langt man kom, og et merke der det beste forsøket før stoppet. Så lenge det ikke var helt fram,
+// er det et synlig hull igjen.
+const pct = (share) => `${(Math.min(0.985, Math.max(0, share)) * 100).toFixed(1)}%`;
+const nearBar = ({ share, best, text, further }) => `<p><b>${esc(text)}</b>${further ? '<small>Ditt beste forsøk så langt!</small>' : ''}</p>
+  <div class="bar" style="--to:${pct(share)}" role="img" aria-label="${Math.floor(share * 100)} prosent av veien"><i></i>${best === null ? '' : `<u style="left:${pct(best)}">${best < 0.25 ? '' : 'Beste'}</u>`}${star('on')}</div>`;
+const achieved = (view) => (view.achieved ? `<p class="achieved t-${esc(view.type)}">${TYPE_ICONS[view.type] ?? ''}${esc(view.achieved)}</p>` : '');
 const confetti = () => Array.from({ length: CONFETTI }, (_, i) => `<i class="c${i % 5}" style="--x:${(i * 37) % 100};--n:${i % 7};--r:${(i * 83) % 360}"></i>`).join('');
 const sum = (points) => `<span>${COIN}<b>${points}</b> <small>poeng</small></span>`;
 const choices = (what, labels, now) => labels.map((l, i) => `<button class="${i === now ? 'on' : ''}" data-do="${what}" data-i="${i}" aria-pressed="${i === now}">${l}</button>`).join('');
@@ -224,9 +230,10 @@ const SCREENS = {
         confetti: party ? confetti() : '',
         head: `${home()}<h1>${esc(view.title)}</h1>`,
         hero: `<div class="big" role="img" aria-label="${view.stars} av 3 stjerner">${big}</div>${boss ? `<div class="speaker">${rigSlot(bossTruck(boss))}${says(boss.says)}</div>` : ''}`,
-        goals: `<div>${view.achieved ? `<p class="achieved t-${esc(view.type)}">${TYPE_ICONS[view.type] ?? ''}${esc(view.achieved)}</p>` : ''}${goalList(view.goals)}${calmer(view)}</div>`,
+        goals: `<div>${view.near ? '' : achieved(view)}${goalList(view.goals)}${calmer(view)}</div>`,
         points: `<ul>${view.parts.map((p) => `<li>${esc(p.label)} <b data-count="${p.n}">+${p.n}</b></li>`).join('')}</ul>
           <p>${COIN}<strong data-count="${view.points}">+${view.points}</strong> poeng</p><p class="total">Du har ${view.total} poeng</p>${mate ? `<p class="mate">${figureSvg(mate.figure)}<span>${esc(mate.name)} <b>+${mate.points}</b></span></p>` : ''}`,
+        near: view.near ? `${achieved(view)}${nearBar(view.near)}` : '', // det man klarte, står ved streken når den er der
         actions: shown.map((id) => (id === 'world' ? nextWorldButton(nextWorld, ahead) : `<button class="${id === main ? 'main' : ''}" data-do="${id}">${icons[id]}${esc(labels[id])}${id === main ? kbd('Enter', '✕') : ''}</button>`)).join(''),
       },
     };

@@ -196,6 +196,7 @@ export const CHAPTERS = [
 const isObject = (v) => !!v && typeof v === 'object';
 const count = (v, max = Infinity) => (Number.isInteger(v) && v > 0 ? Math.min(v, max) : 0);
 const chapterOf = (id) => CHAPTERS.find((c) => c.events.some((e) => e.id === id));
+const isShare = (v) => Number.isFinite(v) && v >= 0;
 const isTime = (v) => Number.isFinite(v) && v > 0;
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
@@ -214,10 +215,10 @@ export const missionGoals = (event, lvl) => (MISSIONS[event.type] ? limitsOf(eve
 
 export const cleanLevel = (lvl) => count(lvl, HARD);
 
-// Det som er lagret om ett løp: { stars, tries, best?, … }. Felt fra senere utgaver blir med videre.
+// Det som er lagret om ett løp: { stars, tries, best?, top?, … }. top er det lengste man har kommet (se reachOf). Felt fra senere utgaver blir med videre.
 export function cleanRecord(record) {
-  const { best, ...rest } = isObject(record) ? record : {};
-  return { ...rest, stars: count(rest.stars, 3), tries: count(rest.tries), ...(isTime(best) && { best }) };
+  const { best, top, ...rest } = isObject(record) ? record : {};
+  return { ...rest, stars: count(rest.stars, 3), tries: count(rest.tries), ...(isTime(best) && { best }), ...(isShare(top) && { top }) };
 }
 
 // Løpet med kapitlet sitt (hele objektet fra CHAPTERS), eller null.
@@ -302,11 +303,51 @@ export function worldMap(profile) {
   const next = list.findLast((w) => w.open && !w.cleared) ?? list.find((w) => w.stars < w.maxStars);
   return list.map((w) => ({ ...w, next: w === next }));
 }
+
+// Hvor langt man kom, i det tallet målet er satt i: antallet i et oppdrag, og ellers andelen av veien da vinneren var i mål. Mot klokka
+// er det den beste tiden som teller, og den som vant har ikke noe igjen. Da er det 0.
+function reachOf(event, { place, dist, behind, score, wrecks, style }) {
+  if (MISSIONS[event.type]) return count({ coins: score, wrecks, style }[event.type]);
+  return place === 1 ? 0 : shareOf(dist, behind?.[0]);
+}
+const shareOf = (dist, gap = 0) => (dist > 0 ? Math.round((dist / (dist + Math.max(0, gap))) * 1e4) / 1e4 : 0);
+
+const CLOSE_METRES = 40, CLOSE_SECONDS = 3, CLOSE_SHARE = 0.85; // så nær må man være før det heter «Så nær!»
+const FAR_METRES = 200; // er det lenger, sier veien man kom mer enn avstanden
+const UNITS = { coins: ['mynt', 'mynter'], wrecks: ['vrak', 'vrak'], style: ['stilpoeng', 'stilpoeng'] };
+
+// Hvor nær man var den neste stjernen (mot en boss: å slå den), eller null når det ikke er flere å ta. result har dist (meter kjørt)
+// og behind (meter opp til hver plass, vinneren først), og old er det som var lagret før løpet. share: hvor langt man kom av veien
+// dit (0–1), best: det samme for det beste forsøket før, når det var et annet, og further: dette var det beste.
+// Tallene er alltid de ekte: var man langt unna, står det også.
+export function nearMiss(event, lvl, result, old = {}) {
+  const stars = starsFor(event, lvl, result);
+  if (!stars || stars === 3) return null;
+  const near = (share, close, text, before) => {
+    const best = before > 0 && before < 1 ? before : null;
+    return { share, close, text: close ? `Bare ${text}` : text[0].toUpperCase() + text.slice(1), best: best > share ? best : null, further: best !== null && share > best };
+  };
+  if (MISSIONS[event.type]) {
+    const goal = limitsOf(event, lvl)[stars - 1], to = `fra ${stars === 1 ? 'to' : 'tre'} stjerner`;
+    if (event.type === 'time') {
+      const tenths = Math.floor(result.time * 10 + 1e-6) - goal * 10; // slik tiden vises
+      return near(goal / result.time, tenths <= CLOSE_SECONDS * 10, `${(tenths / 10).toFixed(1).replace('.', ',')} sekunder ${to}`, isTime(old.best) ? goal / old.best : 0);
+    }
+    const n = reachOf(event, result), left = goal - n;
+    return near(n / goal, left === 1 || n >= goal * CLOSE_SHARE, `${left} ${UNITS[event.type][left === 1 ? 0 : 1]} ${to}`, (old.top ?? 0) / goal);
+  }
+  const target = event.boss || result.place === 2 ? 1 : 2, gap = Math.max(0, result.behind?.[target - 1] ?? 0), metres = Math.max(1, Math.round(gap));
+  const share = shareOf(result.dist, gap), who = event.boss ? BOSSES[event.boss].name : `nummer ${target}`;
+  const text = metres > FAR_METRES ? `du kom ${Math.floor(share * 100)} % av veien` : `${metres} meter bak ${who}`;
+  return near(share, metres <= CLOSE_METRES, text, target === 1 && old.stars !== 3 ? old.top : 0); // top er målt mot vinneren, og har man vunnet før, var det beste forsøket helt framme
+}
+
 const coinPart = (result) => ({ label: 'Mynter', n: count(result.score, COIN_CAP) });
 
 // Gjør opp et løp: ny fremgang og det resultatskjermen viser. profile røres ikke. Et løp som ble avbrutt, teller ikke.
 // Med medspiller er result det beste av de to (teamResult), og own er spillerens eget, som gir poengene for mynter.
 // stars: stjernene i dette løpet, before: de man hadde fra før. bestTime: tiden slo en tidligere tid på samme løp.
+// near: hvor nær den neste stjernen det var (nearMiss).
 // rewards: det som ble vunnet nå, med id-er til wear.
 export function settle(profile, event, lvl, result, own = result) {
   const events = isObject(profile.events) ? profile.events : {};
@@ -321,10 +362,12 @@ export function settle(profile, event, lvl, result, own = result) {
   if (firstWin) parts.push({ label: 'Boss slått', n: BOSS_POINTS });
   const points = parts.reduce((sum, p) => sum + p.n, 0);
 
+  const reach = reachOf(event, result);
   const faster = isTime(result.time) && !(old.best <= result.time);
   const record = {
     ...old, stars: Math.max(stars, old.stars), tries: old.tries + 1,
     ...(faster && { best: result.time }),
+    ...(reach > 0 && { top: Math.max(reach, old.top ?? 0) }),
     ...(beaten && cleanLevel(lvl) === HARD && { crown: true }),
   };
   const chapter = chapterOf(event.id), after = { ...events, [event.id]: record };
@@ -333,7 +376,7 @@ export function settle(profile, event, lvl, result, own = result) {
   if (chapterStars(chapter, events) < SKIN_STARS && chapterStars(chapter, after) >= SKIN_STARS) rewards.push({ kind: 'skin', id: chapter.skin });
   return {
     profile: { ...profile, earned: count(profile.earned) + points, events: after },
-    stars, before: old.stars, points, parts, cleared: isCleared(event, record), firstWin, bestTime: faster && 'best' in old, rewards,
+    stars, before: old.stars, points, parts, cleared: isCleared(event, record), firstWin, bestTime: faster && 'best' in old, near: nearMiss(event, lvl, result, old), rewards,
   };
 }
 

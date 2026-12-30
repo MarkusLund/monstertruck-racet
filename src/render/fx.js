@@ -736,7 +736,7 @@ export class Fx {
       this.crush(x, z, groundHeight(x, z), WRECK_COLORS[(w?.color ?? 0) % WRECK_COLORS.length], t.vx, t.vz);
       this.addTrauma(e.truck, 0.28);
     } else if (type === 'startboost' || type === 'boost') {
-      const tier = type === 'boost' ? clamp(e.tier ?? 1, 1, 3) : 3, rgb = type === 'boost' ? TIER[tier - 1] : [1, 0.7, 0.2];
+      const tier = type === 'boost' ? clamp(e.tier ?? 1, 1, 3) : e.perfect ? 5 : 3, rgb = type === 'boost' ? TIER[tier - 1] : e.perfect ? [1, 0.9, 0.45] : [1, 0.7, 0.2];
       this.ring(t.x - fx * 2, y, t.z - fz * 2, 5 + tier * 1.5, 0.35, rgb, 0.7);
       this.flash(t.x - fx * 3, y + 1.9, t.z - fz * 3, 1.6 + tier * 0.4, rgb[0], rgb[1], rgb[2]);
       for (let k = 0; k < 10 + tier * 6; k++) {

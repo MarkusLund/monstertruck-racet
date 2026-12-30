@@ -12,6 +12,12 @@ Plan, 30. desember 2026. Etappe 1–5 og 7 er bygget. Etappe 6 (utseende over ne
 - **En telefon som kontroller** er spilleren når den har tatt vertens plass. Pilene, OK og truckvalget på den virker i skjermene.
 - **Et kapittel om gangen:** kampanjen åpner rett på Fjorden, for kartet hører til etappe 5.
 
+### Etter etappe 7: kortere vei til neste forsøk
+- **«Så nær!»** etter et løp uten full seier: en strek fram til neste stjerne med det ekte tallet («Bare 14 meter bak Kaptein Makrell»), og et merke der det beste forsøket stoppet.
+- **Ny start midt i løpet:** hold R eller ☰, eller to trykk på «Start på nytt» i appen. Forsøket teller ikke.
+- **Kort nedtelling** (2 sekunder i stedet for 3) når det samme løpet kjøres på nytt. To pip er nok til å treffe rakettstarten.
+- **Første tap går fortsatt innom løpskortet,** for der tilbys kjørehjelpen.
+
 ### Etappe 2–4: det som ble annerledes enn planen
 - **Ingen egen bossintro.** Løpskortet for bossen er introen: replikken, særtrekket, mottrekket og de to truckene mot hverandre.
 - **Premien vises når den ikke er sett** (`profile.seen`), ikke bare rett etter løpet. Den som slo Kaptein Makrell i første utgave, og den som gikk «Hjem» fra resultatet, får se den neste gang kampanjen åpnes. En medspiller ser sin når figuren selv åpner kampanjen.

@@ -26,7 +26,7 @@ export function rumbleFor(e) {
     case 'trickland': return [{ truck: e.truck, strong: 0.55, weak: 0.7, ms: 240 }];
     case 'trickfail': return [{ truck: e.truck, strong: 0.85, weak: 0.3, ms: 380 }];
     case 'crush': return [{ truck: e.truck, strong: 0.9, weak: 0.6, ms: 190 }];
-    case 'startboost': return [{ truck: e.truck, strong: 0.5, weak: 0.9, ms: 420 }];
+    case 'startboost': return [{ truck: e.truck, strong: e.perfect ? 0.8 : 0.5, weak: e.perfect ? 1 : 0.9, ms: e.perfect ? 450 : 420 }];
     case 'boost': {
       const tier = e.tier || 1;
       return [{ truck: e.truck, strong: 0.1 + 0.12 * tier, weak: 0.3 + 0.15 * tier, ms: 90 + 50 * tier }];

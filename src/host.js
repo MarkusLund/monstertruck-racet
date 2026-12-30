@@ -1,5 +1,5 @@
 // Verten: kjører hele spillet. Fjernspillere sender bare input, og får øyeblikksbilder tilbake.
-import { MAX_PLAYERS } from './sim/game.js';
+import { DT, MAX_PLAYERS } from './sim/game.js';
 import { PAD_SLOTS, KEYBOARD_SEAT, SOLO_KEYS, keyboardLayout, opensCampaign } from './input.js';
 import { EventLog } from './sim/evlog.js';
 import { createAI, LEVELS } from './sim/ai.js';
@@ -17,6 +17,7 @@ import { clamp, IDLE } from './util.js';
 
 const NAV = { up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 } };
 const FREE_CHOICES = Array.from({ length: FREE_TRUCKS }, (_, i) => ({ wish: i, model: i }));
+const RESTART_HOLD = 0.5; // sekunder knappen holdes inne før løpet starter på nytt, så ingen gjør det ved et uhell
 const PADST_EVERY = 12; // simuleringssteg mellom hver gang kontrollerne får status (høyst 5 i sekundet)
 // Det telefonen viser som aktiv power-up.
 const powerUp = (t) => (t.stun > 0 ? 'Truffet!' : t.noWheels > 0 ? 'Uten hjul' : t.slick > 0 ? 'Sladd!' : t.plane > 0 ? 'Fly' : t.turbo > 0 ? 'Turbo!' : t.shield > 0 ? 'Skjold' : '');
@@ -252,26 +253,27 @@ export function createHost(ctx) {
     for (const p of host.peers.values()) if (!p.watch && !racer(p)) ctx.net?.send({ t: 'full', to: p.id });
   }
 
-  // Et kampanjeløp: spilleren, og medspilleren når hen er med, mot motstanderne i planen (planRace i sim/campaign.js, med intro og
-  // riders: { truck, look, help } for hver av de to). Vertens eget oppsett røres ikke, og alle andre ser på.
+  // Et kampanjeløp: spilleren, og medspilleren når hen er med, mot motstanderne i planen (planRace i sim/campaign.js, med intro,
+  // countdown når nedtellingen er kortere, og riders: { truck, look, help } for hver av de to). Vertens eget oppsett røres ikke, og alle andre ser på.
   function startPlan(plan) {
     const { ais, riders } = plan, own = riders.length > 1 ? [soloSeat(), mateSeat()] : [soloSeat()], n = own.length;
     // Bossen beholder trucken sin også når spilleren har valgt den samme.
     const models = assignTrucks([...riders, ...ais].map((r) => r.truck ?? r.model)).map((m, i) => ais[i - n]?.model ?? m);
     host.plan = plan;
+    held = null;
     host.boss = plan.boss && createBoss(BOSSES[plan.boss], n + ais.findIndex((a) => a.boss));
     begin([...own, ...ais.map((_, k) => ({ kind: 'ai', k }))], {
-      keys: riderKeys(own), seed: plan.seed, laps: plan.laps, models, looks: assignLooks([...riders, ...ais].map((r) => r.look)), helps: riders.map((r) => r.help), bot: (k) => ais[k],
+      keys: riderKeys(own), seed: plan.seed, laps: plan.laps, countdown: plan.countdown, models, looks: assignLooks([...riders, ...ais].map((r) => r.look)), helps: riders.map((r) => r.help), bot: (k) => ais[k],
     });
     for (const p of host.peers.values()) if (!racer(p)) tellViewer(p.id);
   }
 
   // Starter løpet med spillerne og botene i `slots`. bot(k): nivået og kjørestilen til bot k. helps: kjørehjelpen per plass.
-  function begin(slots, { keys, seed, laps, models, looks, helps = [], bot }) {
+  function begin(slots, { keys, seed, laps, countdown, models, looks, helps = [], bot }) {
     host.slots = slots;
     // Tastene ligger fast gjennom løpet, selv om en kontroller faller ut.
     input.keys = keys;
-    game.start(slots.length, seed, { laps, models, looks });
+    game.start(slots.length, seed, { laps, models, looks, countdown });
     host.log.clear();
     host.ais = slots.map((s, i) => {
       if (s.kind !== 'ai') return null;
@@ -418,6 +420,17 @@ export function createHost(ctx) {
     return p ? takeInput(p, performance.now()) : IDLE;
   }
 
+  // Er knappen for «start på nytt» holdt inne lenge nok? held er sekundene så langt, eller null til den er sluppet: den kan være nede
+  // fra START, eller fra forrige gang.
+  let held = null;
+  function wantsRestart() {
+    if (!input.restartHeld) { held = 0; return false; }
+    if (held === null) return false;
+    if (!held) ctx.toast?.('Hold inne for å starte på nytt');
+    held += DT;
+    return held >= RESTART_HOLD;
+  }
+
   let lastInputs = [IDLE, IDLE];
   function simStep() {
     input.poll();
@@ -432,6 +445,7 @@ export function createHost(ctx) {
     }
     // Et kampanjeløp som er i mål er lagret, og da eier resultatskjermen Esc.
     if (input.backPressed() && (host.plan ? racing(game) : game.state !== 'menu')) goMenu();
+    if (host.plan && !panel && racing(game) && wantsRestart()) ctx.campaign.restart();
 
     lastInputs = game.trucks.map((_, i) => {
       const x = inputOf(i);

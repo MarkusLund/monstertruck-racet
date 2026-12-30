@@ -49,7 +49,7 @@ export function start(platform, params) {
   resize();
 
   // Delene deler dette objektet. Begge rollene lages alltid (testkrokene leser begge), og `side` er den som gjelder her.
-  const ctx = { platform, params, manual, room, role, watch, base, game, input, renderer, sound, stats, net: null, menu: null, campaign: null, emit: raceEvents };
+  const ctx = { platform, params, manual, room, role, watch, base, game, input, renderer, sound, stats, net: null, menu: null, campaign: null, toast: null, emit: raceEvents };
   const host = createHost(ctx), client = createClient(ctx), side = role === 'host' ? host : client;
 
   // Alt som skal reagere på hendelsene fra simuleringen, likt hos verten (etter hvert steg) og hos en klient (per øyeblikksbilde).
@@ -78,8 +78,9 @@ export function start(platform, params) {
   ctx.menu = new Menu($('menu'), side.act);
   if (role === 'host') ctx.campaign = createCampaign(ctx, host); // kjøres alltid på maskinen selv
   const screen = createScreen(ctx, side, client);
+  ctx.toast = screen.toast;
   ctx.soundPanel = new SoundPanel($('stage'), sound, () => platform.overlay?.open);
-  platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu });
+  platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu, restart: () => ctx.campaign?.restart() });
 
   // Banen bak menyen følger valget. Å bygge en bane tar litt tid, så vi venter til markøren har stått stille et øyeblikk.
   const PREVIEW_WAIT = 350;

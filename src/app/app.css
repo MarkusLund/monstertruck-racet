@@ -30,7 +30,7 @@ body.app.driving .vp .dial { display: none; }
 body.app.driving .vp .kmh { position: static; flex-direction: row; align-items: baseline; gap: 4px; }
 
 body.app #touch { --t: 1; position: absolute; inset: 0; z-index: 4; touch-action: none; }
-body.app #touch.hidden, body.app #appbar.hidden, body.app #after.hidden, body.app #near.hidden { display: none; }
+body.app #touch.hidden, body.app #appbar.hidden, body.app #restart.hidden, body.app #after.hidden, body.app #near.hidden { display: none; }
 #touch .steer, #touch .tb { position: absolute; display: flex; align-items: center; justify-content: center; border: 3px solid rgba(255, 255, 255, .55);
   background: rgba(16, 19, 26, .4); font-size: calc(17px * var(--t)); font-weight: 900; font-style: italic; }
 #touch .steer { left: calc(20px + var(--sl)); bottom: calc(24px + var(--sb)); width: calc(200px * var(--t)); height: calc(100px * var(--t)); border-radius: calc(50px * var(--t)); justify-content: space-between; padding: 0 16px; font-size: calc(40px * var(--t)); }
@@ -45,7 +45,7 @@ body.app #touch.hidden, body.app #appbar.hidden, body.app #after.hidden, body.ap
 #appbar { position: absolute; z-index: 6; top: calc(6px + var(--st)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
 #appbar button { display: grid; place-items: center; height: 44px; padding: 0; border: 0; border-radius: 8px; background: rgba(16, 19, 26, .66); color: #fff; font-family: inherit; }
 /* Fast bredde, så knappene ikke flytter seg når teksten ber om et trykk til. */
-#quit { width: 64px; font-size: 11px; line-height: 1.15; font-weight: 700; }
+#quit, #restart { width: 64px; font-size: 11px; line-height: 1.15; font-weight: 700; }
 #soundbtn { width: 44px; }
 #soundbtn svg { width: 24px; height: 24px; fill: currentColor; }
 #soundbtn .wave { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

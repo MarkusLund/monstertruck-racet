@@ -33,11 +33,11 @@ const RESULT = {
   goals: EVENT.goals.map((g) => ({ ...g, done: true })), points: 114, total: 354, parts: [{ label: 'Mynter', n: 34 }, { label: 'Nye stjerner', n: 80 }],
 };
 const LOST = {
-  ...RESULT, type: 'boss', title: 'Så nære!', stars: 1, before: 1, softer: true, main: 'retry', next: false, goals: BOSS_GOALS, points: 12, total: 366, parts: [{ label: 'Mynter', n: 12 }],
+  ...RESULT, type: 'boss', title: 'Så nær!', near: { share: 0.996, close: true, text: 'Bare 14 meter bak Kaptein Makrell', best: null, further: true }, stars: 1, before: 1, softer: true, main: 'retry', next: false, goals: BOSS_GOALS, points: 12, total: 366, parts: [{ label: 'Mynter', n: 12 }],
   boss: { name: 'Kaptein Makrell', truck: 6, says: 'For et løp! Du er velkommen tilbake når du vil. Jeg tar med vafler.', beaten: false },
 };
 const WON = {
-  ...LOST, title: 'Du slo Kaptein Makrell!', stars: 3, softer: false, main: 'next', next: false, goals: BOSS_GOALS.map((g) => ({ ...g, done: true })), points: 210, total: 576,
+  ...LOST, near: null, title: 'Du slo Kaptein Makrell!', stars: 3, softer: false, main: 'next', next: false, goals: BOSS_GOALS.map((g) => ({ ...g, done: true })), points: 210, total: 576,
   parts: [{ label: 'Mynter', n: 30 }, { label: 'Nye stjerner', n: 80 }, { label: 'Første seier', n: 100 }],
   boss: { ...LOST.boss, says: 'Du slo meg! Så fort har ingen kjørt siden makrellen min stakk av. Bravo!', beaten: true },
 };
@@ -138,8 +138,10 @@ const VIEWS = {
   'lopskort-stil': { ...FULL_EVENT, id: 'orken-2', type: 'style', typeName: 'Stilshow', name: 'Solstikkgyngestolen', seed: 376, best: null, goals: ['Kom i mål', 'Få 200 stilpoeng', 'Få 500 stilpoeng'].map((text, i) => ({ stars: i + 1, text, done: i < 1 })) },
   'lopskort-gro': { ...FULL_BOSS, id: 'orken-4', name: 'Grusomme Gro', seed: 216, laps: 3, goals: [BOSS_GOALS[0], { stars: 3, text: 'Slå Grusomme Gro', done: false }], boss: { name: 'Grusomme Gro', truck: 13, look: null, intro: 'Små dyr får kjøre foran. Du får ikke det!', trait: 'Legger miner på veien når hun leder.', tip: 'Hopp over minene, eller kjør rundt dem.' } },
   'resultat-vrak': { ...RESULT, id: 'host-2', type: 'wrecks', biome: 'host', achieved: '7 vrak', goals: ['Kom i mål', 'Knus 3 vrak', 'Knus 6 vrak'].map((text, i) => ({ stars: i + 1, text, done: true })) },
-  'resultat-klokka': { ...RESULT, id: 'strand-2', type: 'time', biome: 'strand', achieved: '1:39,2', stars: 2, before: 1, goals: ['Kom i mål', 'Kjør på 1:48', 'Kjør på 1:31'].map((text, i) => ({ stars: i + 1, text, done: i < 2 })) },
+  'resultat-klokka': { ...RESULT, id: 'strand-2', type: 'time', biome: 'strand', achieved: '1:39,2', near: { share: 0.92, close: false, text: '8,2 sekunder fra tre stjerner', best: null, further: true }, stars: 2, before: 1, goals: ['Kom i mål', 'Kjør på 1:48', 'Kjør på 1:31'].map((text, i) => ({ stars: i + 1, text, done: i < 2 })) },
   'resultat-videre': { ...WON, biome: 'fjord', nextWorld: HOST, boss: { ...WON.boss, truck: 10, look: null } },
+  'resultat-tap-langt': { ...LOST, title: 'Bra kjørt!', near: { share: 0.574, close: false, text: 'Du kom 57 % av veien', best: 0.857, further: false } },
+  'resultat-tap-kort': { ...LOST, title: 'Bra kjørt!', near: { share: 0.05, close: false, text: 'Du kom 5 % av veien', best: 0.09, further: false } },
   'resultat-tap-apen': { ...LOST, biome: 'fjord', nextWorld: HOST, boss: { ...LOST.boss, truck: 10, look: null } },
   'resultat-tap-videre': { ...LOST, main: 'world', biome: 'fjord', nextWorld: HOST, boss: { ...LOST.boss, truck: 10, look: null } },
   'premie-host': { ...PRIZE, name: 'Geviret', text: 'Trucken til Elgar er din nå.', model: 11, biome: 'host' },
@@ -256,9 +258,22 @@ test.describe('Innhold og valg', () => {
     await render(page, LOST);
     await expect(page.locator('#campaign blockquote')).toHaveText(LOST.boss.says);
     await expect(page.locator('#campaign [data-do="next"]')).toHaveCount(0);
+    // Streken står rett over knappene, og der er det alltid et hull igjen fram til stjernen.
+    const near = page.locator('#campaign .near');
+    await expect(near).toContainText('Bare 14 meter bak Kaptein Makrell');
+    await expect(near).toContainText('Ditt beste forsøk så langt!');
+    await expect(near.locator('u')).toHaveCount(0);
+    await page.evaluate(() => document.querySelector('#campaign').getAnimations({ subtree: true }).forEach((a) => a.finish?.()));
+    const [bar, fill] = await near.evaluate((el) => [...el.querySelectorAll('.bar, .bar i')].map((e) => e.getBoundingClientRect().width));
+    expect(bar - fill).toBeGreaterThan(2);
+    // Kom man lenger en annen gang, står det et merke der.
+    await render(page, VIEWS['resultat-tap-langt']);
+    await expect(near.locator('u')).toHaveText('Beste');
+    await render(page, LOST);
     await nav(page, 0, 0, true);
     await render(page, null);
     await render(page, WON);
+    await expect(page.locator('#campaign .near')).toBeHidden();
     await expect(page.locator('#campaign .confetti i').first()).toBeAttached();
     await nav(page, 0, 0, true);
     expect(await calls(page)).toEqual([['retry'], ['chapter']]);

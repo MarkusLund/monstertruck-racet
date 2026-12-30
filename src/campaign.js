@@ -17,6 +17,7 @@ import { fmtTime } from './stats.js';
 import { $ } from './util.js';
 
 const RESULT_AFTER = 1.2; // sekunder med vanlig målgang før resultatet
+const AGAIN = 2; // sekunder nedtelling når det samme løpet startes på nytt. To pip er nok til å treffe rakettstarten
 const HANDS_OFF = 0.4; // og så lenge etterpå teller ingen trykk, for spilleren kan fortsatt styre, hoppe eller gi gass
 
 const chapterById = (id) => CHAPTERS.find((c) => c.id === id);
@@ -42,9 +43,10 @@ const ACHIEVED = {
   time: ({ time }) => clock(time),
 };
 
-function titleFor(event, { stars, before, bestTime }, team) {
-  if (event.boss) return stars === 3 ? `${team ? 'Dere' : 'Du'} slo ${BOSSES[event.boss].name}!` : 'Bra kjørt!';
+function titleFor(event, { stars, before, bestTime, near }, team) {
+  if (event.boss) return stars === 3 ? `${team ? 'Dere' : 'Du'} slo ${BOSSES[event.boss].name}!` : near?.close ? 'Så nær!' : 'Bra kjørt!';
   if (bestTime && stars <= before) return 'Ny beste tid!';
+  if (stars === 1 && near?.close) return 'Så nær!';
   return ['', 'I mål!', 'To stjerner!', 'Tre stjerner!'][stars];
 }
 
@@ -168,7 +170,7 @@ export function createCampaign(ctx, host) {
       const waiting = !!nextWorld && chapterById(nextWorld.id).events.every((e) => !recordOf(e.id).tries);
       return {
         screen: 'result', id: event.id, type: event.type, biome: biomeOf(event.chapter), title: titleFor(event, settled, team), stars, before, points, parts, total: balance(progress.profile),
-        goals: goals(event, stars), achieved: ACHIEVED[event.type]?.(result) ?? null, softer: plan(event).softer, mate: own, nextWorld,
+        goals: goals(event, stars), achieved: ACHIEVED[event.type]?.(result) ?? null, near: settled.near ?? null, softer: plan(event).softer, mate: own, nextWorld,
         main: !boss || beaten || prize ? 'next' : waiting ? 'world' : 'retry', next: prize || !!nextEvent(), ...(prize && { mainText: 'Se premien!' }),
         boss: boss ? { name: boss.name, truck: boss.truck, look: lineup().bossLook, says: beaten ? boss.says.lost : boss.says.won, beaten } : null,
       };
@@ -247,10 +249,11 @@ export function createCampaign(ctx, host) {
     host.sendLobby();
   }
 
-  function start() {
+  // again: det samme løpet en gang til. Da er nedtellingen kortere, for spilleren vet hva som kommer.
+  function start(again = false) {
     const event = eventById(at.id), { mate, riders } = lineup(), team = riders.length > 1;
     at = { screen: 'race', id: event.id, team, mate: mate?.id ?? null };
-    host.startPlan({ ...plan(event, team), riders, intro: introFor(event, progress.profile.lvl) });
+    host.startPlan({ ...plan(event, team), riders, intro: introFor(event, progress.profile.lvl), ...(again && { countdown: AGAIN }) });
     render();
   }
 
@@ -270,15 +273,18 @@ export function createCampaign(ctx, host) {
   const turnTruck = (dir) => choose({ look: turned(progress.profile, truck(), dir) });
 
   // Resultatet til hver av spillerne nå, og de står alltid først. stats har telt det som skjedde i steget (se simStep i host.js).
-  const standings = () => game.trucks.slice(0, game.trucks.length - host.bots()).map((t, i) => {
-    const place = game.place(t), { wrecks, style } = stats.trucks[i];
-    return { finished: true, place, score: t.score, wrecks, style, time: place === 1 ? game.finishTime : null };
-  });
+  const standings = () => {
+    const order = game.order();
+    return game.trucks.slice(0, game.trucks.length - host.bots()).map((t, i) => {
+      const place = game.place(t), { wrecks, style } = stats.trucks[i];
+      return { finished: true, place, dist: t.dist, behind: order.map((o) => o.dist - t.dist), score: t.score, wrecks, style, time: place === 1 ? game.finishTime : null };
+    });
+  };
 
   const ready = () => game.state !== 'finished' || game.stateTime > RESULT_AFTER + HANDS_OFF;
   const act = {
     open: (id) => go({ screen: 'event', id }),
-    start, close,
+    start: () => start(), close,
     lvl: (lvl) => choose({ lvl }),
     help: (help) => choose({ help }),
     truck: turnTruck,
@@ -322,7 +328,7 @@ export function createCampaign(ctx, host) {
       else toChapter(world.id);
     },
     // Etter det første tapet går «Prøv igjen» innom løpskortet, for der tilbys kjørehjelpen.
-    retry() { if (needsHelp(eventById(at.id)) && recordOf(at.id).tries === 1) go({ screen: 'event', id: at.id }); else start(); },
+    retry() { if (needsHelp(eventById(at.id)) && recordOf(at.id).tries === 1) go({ screen: 'event', id: at.id }); else start(true); },
     // En verden fra kartet, banneret eller resultatet, eller den løpet hører til.
     chapter(id) { if (id) toChapter(id); else leaveResult(); },
     map: () => go({ screen: 'map' }),
@@ -394,6 +400,8 @@ export function createCampaign(ctx, host) {
         render();
       }
     },
+    // Starter løpet som er i gang på nytt. Det avbrutte forsøket teller ikke.
+    restart() { if (at?.screen === 'race') start(true); },
     // Verten har avsluttet løpet. Ble det avbrutt, er vi tilbake på løpskortet, og ingenting telles.
     quit() {
       if (at?.screen === 'race' || at?.screen === 'finish') at = { screen: 'event', id: at.id };

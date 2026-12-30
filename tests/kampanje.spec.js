@@ -351,11 +351,73 @@ test('tap mot bossen gir «Prøv igjen» først og roligere motstand', async ({ 
   await finish(page, { winner: 1 });
   await expect(page.locator('#campaign blockquote')).toContainText('vafler');
   await expect(at(page)).toHaveText(/^Prøv igjen/);
+  await expect(title(page)).toHaveText('Så nær!');
+  await expect(page.locator('#campaign .near')).toHaveText(/Bare \d+ meter bak Kaptein Makrell/);
+  expect((await events(page))['fjord-4'].top).toBeGreaterThan(0.98);
   await expect(page.locator('#campaign .softer')).toHaveText('Kaptein Makrell tar det litt roligere nå.');
   await shot(page, 'resultat-tap-1440x900');
   await press(page, 'Enter');
   expect(await level()).toBeLessThan(first);
+  const again = await state(page);
+  expect(again.state).toBe('countdown');
+  expect(again.countdown).toBeLessThanOrEqual(2); // kortere enn første gang
+});
+
+test('hold R eller ☰ for å starte løpet på nytt: samme bane, nullstilt, og forsøket teller ikke', async ({ page }) => {
+  await mockGamepads(page);
+  await store(page, KEY, saveOf(figure({ events: raced(1, 1, 1), help: 1 })));
+  await open(page);
+  await page.evaluate(() => window.__pads.connect(0));
+  await startEvent(page, 'fjord-4');
+  await advance(page, 0.1);
+  await expect(page.locator('#intro-again')).toHaveText('Hold R eller ☰ for å starte på nytt');
+  expect((await state(page)).countdown).toBeGreaterThan(2.5);
+  await toRacing(page);
+  const style = () => page.evaluate(() => window.__game.stats.trucks[0].style);
+  await page.evaluate(() => { window.__game.stats.trucks[0].style = 500; window.__game.teleport(0, 300); });
+
+  // Et kort trykk gjør ingenting, men sier hva som må til.
+  await page.keyboard.down('r');
+  await advance(page, 0.2);
+  await page.keyboard.up('r');
+  await advance(page, 0.6);
+  await expect(page.locator('#toast')).toHaveText('Hold inne for å starte på nytt');
+  expect((await state(page)).state).toBe('racing');
+
+  await page.keyboard.down('r');
+  await advance(page, 0.6);
+  let s = await state(page);
+  expect(s).toMatchObject({ state: 'countdown', time: 0, net: { seed: 263 } });
+  expect(s.trucks[0].dist).toBeLessThan(0);
+  expect(await style()).toBe(0);
+  await advance(page, 1); // holdes den fortsatt, starter det ikke om igjen
+  s = await state(page);
+  expect(s.countdown).toBeLessThan(1.1);
+  await page.keyboard.up('r');
+  await advance(page, 1.2);
+  expect((await state(page)).state).toBe('racing');
+
+  await padSet(page, 0, BTN.OPTIONS, 1);
+  await advance(page, 0.6);
+  await padSet(page, 0, BTN.OPTIONS, 0);
   expect((await state(page)).state).toBe('countdown');
+  await expect(page.locator('#campaign')).toBeHidden();
+  expect((await events(page))['fjord-4']).toBeUndefined();
+
+  // Esc virker som før, og i et vanlig løp gjør R ingenting.
+  await press(page, 'Escape');
+  await expect(title(page)).toHaveText('Kaptein Makrell');
+});
+
+test('R gjør ingenting i et vanlig løp', async ({ page }) => {
+  await open(page);
+  await press(page, 'Enter');
+  await advance(page, 0.1);
+  await expect(page.locator('#intro-again')).toBeHidden();
+  await toRacing(page);
+  await page.keyboard.down('r');
+  await advance(page, 1);
+  expect((await state(page)).state).toBe('racing');
 });
 
 test('et avbrutt løp teller ikke, og Esc går ett steg om gangen', async ({ page }) => {
@@ -743,7 +805,7 @@ test.describe('Verdenene', () => {
     await expect(title(page)).toHaveText('Høstskogen');
     for (let i = 0; i < 2; i++) await press(page, 'Enter');
     expect(await state(page)).toMatchObject({ state: 'countdown', net: { seed: 4 } });
-    expect((await events(page))['fjord-4']).toEqual({ stars: 1, tries: 3 });
+    expect((await events(page))['fjord-4']).toEqual({ stars: 1, tries: 3, top: expect.any(Number) });
 
     // Neste gang åpner kampanjen på kartet, og hovedknappen går videre, ikke tilbake til bossen.
     for (let i = 0; i < 4; i++) await press(page, 'Escape');
@@ -1549,7 +1611,7 @@ test.describe('Andre enheter', () => {
     await wait(client, () => window.__game.game.state === 'finished');
     await expect(client.locator('#winner-text')).toHaveText('Kaptein Makrell vant!');
     expect(await stored(client, RECORDS)).toBe(null);
-    await expect(title(host)).toHaveText('Bra kjørt!');
+    await expect(title(host)).toHaveText('Så nær!');
 
     // Tilbake til kortet og oppsettet: fjernspilleren er med i lobbyen igjen.
     await press(host, 'Escape');
@@ -1611,6 +1673,51 @@ test.describe('Andre enheter', () => {
 
 test.describe('Appen', () => {
   test.use({ hasTouch: true });
+
+  for (const [width, height] of [[667, 375], [844, 390]]) {
+    test(`«Start på nytt» på ${width}×${height} krever to trykk, og vises ikke i et vanlig løp`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await mockApp(page);
+      await store(page, KEY, unlocked());
+      await openApp(page, 'ai=2');
+      await advance(page, 0.05);
+      await page.locator('#menu [data-do="start"]').first().tap();
+      await toRacing(page);
+      await expect(page.locator('#quit')).toBeVisible();
+      await expect(page.locator('#restart')).toBeHidden();
+      await press(page, 'Escape');
+
+      await startEvent(page, 'fjord-4');
+      await advance(page, 0.5);
+      await expect(page.locator('#intro-again')).toBeHidden(); // knappen står øverst i stedet
+      await toRacing(page);
+      await shot(page, `lop-app-${width}x${height}`);
+      const restart = page.locator('#restart');
+      await restart.tap();
+      await advance(page, 0.05);
+      await expect(restart).toHaveText('Trykk igjen for ny start');
+      expect((await state(page)).state).toBe('racing');
+      // Ett trykk på hver av knappene er ikke to trykk på den ene, og ingen av dem ligger over noe annet.
+      await page.locator('#quit').tap();
+      await advance(page, 0.05);
+      await expect(restart).toHaveText('Start på nytt');
+      expect((await state(page)).state).toBe('racing');
+      const covered = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect(), bar = box(document.querySelector('#appbar'));
+        return [...document.querySelectorAll('.vp .place, .vp .card, .vp .kmh, #touch .tb, #touch .steer')].filter((e) => {
+          const r = box(e);
+          return e.checkVisibility() && Math.min(r.right, bar.right) - Math.max(r.left, bar.left) > 1 && Math.min(r.bottom, bar.bottom) - Math.max(r.top, bar.top) > 1;
+        }).map((e) => e.className);
+      });
+      expect(covered).toEqual([]);
+      await restart.tap();
+      await advance(page, 0.05);
+      await restart.tap();
+      await advance(page, 0.05);
+      expect(await state(page)).toMatchObject({ state: 'countdown', net: { seed: 263 } });
+      expect((await events(page))['fjord-4']).toBeUndefined();
+    });
+  }
 
   test('med berøring på 844×390, og «Avslutt» går til løpskortet', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });

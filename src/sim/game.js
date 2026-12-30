@@ -24,7 +24,9 @@ export const barricadeHalfWidth = (track, s) => halfWidthAt(track, s) + 0.4; // 
 export const MAX_PLAYERS = 5;
 // Rakettstart: gassen må trykkes inn i løpet av de siste så mange sekundene før GO (og holdes).
 export const START_WINDOW = 0.6;
+export const PERFECT_WINDOW = 0.12; // så tett på GO er starten perfekt
 const START_TURBO = 1, START_KICK = 10;
+const PERFECT_TURBO = 1.6, PERFECT_KICK = 15;
 const SPIN_IMPACT = 8; // så hardt (m/s) må man rammes bakfra for å spinne
 // Vrak knuses når en truck kjører over dem: litt hump opp, litt turbo og en mynt.
 const CRUSH_SPEED = 3, CRUSH_REACH = 1.4, CRUSH_HOP = 5.2, CRUSH_TURBO = 0.5, CRUSH_KICK = 2.5;
@@ -104,12 +106,14 @@ export class Game {
 
   // laps: antall runder. models: hvilken truck hver plass kjører (indeks i trucks.js, standard: plassnummeret).
   // looks: farge, mønster og flammer per plass (looks.js, standard: plassens farge og truckens eget mønster).
-  start(players = this.trucks.length, seed = null, { laps = LAPS, models = [], looks = [] } = {}) {
+  // countdown: sekunder til GO.
+  start(players = this.trucks.length, seed = null, { laps = LAPS, models = [], looks = [], countdown = COUNTDOWN } = {}) {
     this.setPlayers(players);
     this.laps = laps;
     this.setModels(models);
     this.setLooks(looks);
     this.newRace(seed);
+    this.countdown = countdown;
     this.state = 'countdown';
     this.stateTime = 0;
   }
@@ -156,7 +160,7 @@ export class Game {
         this.state = 'racing';
         this.stateTime = 0;
         this.emit({ type: 'go' });
-        this.trucks.forEach((t, i) => { if (this.gas[i] !== null && this.gas[i] <= START_WINDOW) this.startBoost(t); });
+        this.trucks.forEach((t, i) => { if (this.gas[i] !== null && this.gas[i] <= START_WINDOW) this.startBoost(t, this.gas[i] <= PERFECT_WINDOW); });
       }
     } else if (this.state === 'racing') {
       this.time += DT;
@@ -195,11 +199,11 @@ export class Game {
     this.emit({ type: 'finish', truck: first.id });
   }
 
-  startBoost(t) {
-    t.turbo = Math.max(t.turbo, START_TURBO);
-    t.push(START_KICK);
+  startBoost(t, perfect) {
+    t.turbo = Math.max(t.turbo, perfect ? PERFECT_TURBO : START_TURBO);
+    t.push(perfect ? PERFECT_KICK : START_KICK);
     t.say('RAKETTSTART!');
-    this.emit({ type: 'startboost', truck: t.id });
+    this.emit({ type: 'startboost', truck: t.id, ...(perfect && { perfect }) });
   }
 
   // Slipstream (kjører tett bak en annen) og strikk-effekt (den som ligger langt bak får litt hjelp).

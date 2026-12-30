@@ -160,6 +160,9 @@ test.describe('HUD', () => {
     const { stats } = await state(page);
     expect(stats[0]).toMatchObject({ tricks: 2, wrecks: 0, style: 300 });
     expect(stats[1]).toMatchObject({ tricks: 0, wrecks: 2 });
+    await emit(page, { type: 'startboost', truck: 1, perfect: true });
+    await expect(page.locator('#pop-1 b')).toHaveText('PERFEKT START!');
+    expect((await state(page)).stats[1].style).toBe(stats[1].style + 150);
   });
 
   test('siste runde får banner, og resultatskjermen viser alle med mynter, triks, vrak og beste runde', async ({ page }) => {

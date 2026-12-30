@@ -279,6 +279,11 @@ export class Input {
     };
   }
 
+  // R på tastaturet eller ☰ (Options) på en av kontrollerne holdes inne: starter et kampanjeløp på nytt (se host.js).
+  get restartHeld() {
+    return (this.down.has('KeyR') && !this.metaKeys.has('KeyR')) || this.pads.some((p) => !isRawPad(p) && this.padButton(p, BTN_OPTIONS) > 0.5);
+  }
+
   backPressed() {
     return this.pressed.has('Escape');
   }

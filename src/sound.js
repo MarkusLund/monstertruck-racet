@@ -411,7 +411,7 @@ export class Sound {
     else if (e.type === 'trickland') { this.boosted(e.truck); this.trickLand(e.count || 1, w); }
     else if (e.type === 'trickfail') this.trickFail(w);
     else if (e.type === 'crush') { this.boosted(e.truck); this.crush(w); }
-    else if (e.type === 'startboost') { this.boosted(e.truck); this.startBoost(w); }
+    else if (e.type === 'startboost') { this.boosted(e.truck); this.startBoost(w, e.perfect); }
     else if (e.type === 'boost') { this.boosted(e.truck); this.boost(w, e.tier || 1); }
     else if (e.type === 'rescue') this.rescue(e.why, w);
     else if (e.type === 'boss') { if (w.own) this.bossWarning(w); }
@@ -553,7 +553,7 @@ export class Sound {
   }
 
   // Rakettstart: tenning, et langt brøl som åpner seg og en stigende kvint.
-  startBoost(w) {
+  startBoost(w, perfect = false) {
     this.vary(0.5);
     const d = this.dest(w, 0.2);
     this.noise(0.1, { vol: 0.3, from: 3000, to: 600, dest: d });
@@ -561,7 +561,8 @@ export class Sound {
     this.tone(62, 0.8, { type: 'sawtooth', vol: 0.1, slide: 120, dest: d });
     if (!w.own) return;
     this.vary(0);
-    [0, 7, 12].forEach((n, i) => this.tone(587 * 2 ** (n / 12), i === 2 ? 0.5 : 0.14, { type: 'triangle', vol: 0.1, at: 0.05 + i * 0.07, dest: d }));
+    const notes = perfect ? [0, 7, 12, 16, 19, 24] : [0, 7, 12]; // den perfekte klatrer en oktav til
+    notes.forEach((n, i) => this.tone(587 * 2 ** (n / 12), i === notes.length - 1 ? 0.5 : 0.14, { type: 'triangle', vol: 0.1, at: 0.05 + i * 0.07, dest: d }));
   }
 
   // Driftnivå (gul, oransje, blå): små klokker som stiger.

@@ -1,4 +1,4 @@
-import { mulberry, DT, START_WINDOW } from './game.js';
+import { mulberry, DT, START_WINDOW, PERFECT_WINDOW } from './game.js';
 import { posAt, wrapS, nearest, halfWidthAt, SPACING } from './track.js';
 import { fenceAt, fenceLat } from './fences.js';
 import { SURFACE, DIRT } from './surfaces.js';
@@ -246,8 +246,8 @@ export function createAI(seed, truckId, level, style = null) {
     input(game, i) {
       const t = game.trucks[i];
       if (game.state === 'countdown') {
-        // Rakettstart: noen treffer vinduet rett før GO, de andre er for tidlig ute.
-        if (gasAt === null) gasAt = rand() < p.start ? START_WINDOW * (0.1 + 0.8 * rand()) : START_WINDOW + 0.4 + rand();
+        // Rakettstart: noen treffer vinduet rett før GO, de andre er for tidlig ute. Den perfekte starten er bare for spillerne.
+        if (gasAt === null) gasAt = rand() < p.start ? PERFECT_WINDOW + (START_WINDOW - PERFECT_WINDOW) * (0.1 + 0.8 * rand()) : START_WINDOW + 0.4 + rand();
         return { ...QUIET, throttle: game.countdown <= gasAt ? 1 : 0 };
       }
       if (game.state !== 'racing' || t.finished || t.rescue > 0 || t.noWheels > 0 || t.plane > 0) {

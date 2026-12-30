@@ -14,7 +14,7 @@ const MOVES = [
   ['Knus vrak', icon(`<path class="car" d="M10 29v-5l6 -1 4 -3h9l5 3 5 1v5z"/><path class="glass" d="M20 23l2 -2h6l2 2z"/>${truck('transform="translate(24 12) rotate(6)"')}<path class="spark" d="M7 21l-5 -3M41 21l5 -3M8 26l-6 0M40 26l6 0"/>`),
     'Kjør rett over bilvrakene. Hvert vrak gir en mynt og litt turbo, og flere på rad gir mer stil.'],
   ['Rakettstart', icon(`${truck('transform="translate(31 18)"')}<path class="flame" d="M17 15l-13 3 13 4 -4 -3.5z"/><path class="line" d="M12 9h-8M14 27h-9"/>`),
-    'Trykk inn gassen rett før <b>GO</b>, og hold den. For tidlig gir ingenting.'],
+    'Trykk inn gassen rett før <b>GO</b>, og hold den. Treffer du helt på slutten, er starten perfekt og farten større.'],
 ];
 
 export function renderMoves(el) {
