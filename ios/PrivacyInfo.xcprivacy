@@ -8,7 +8,7 @@
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
-	<!-- UserDefaults brukes bare til appens egen kopi av fremgangen (Sources/SaveCopy.swift). CA92.1 = egne data i egen app. -->
+	<!-- UserDefaults brukes bare til det spillet selv lagrer (Sources/SaveCopy.swift, TV/Motor/Game.mm). CA92.1 = egne data i egen app. -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
@@ -17,6 +17,15 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+			</array>
+		</dict>
+		<!-- Apple TV måler tiden mellom trykk (Sources/Pads.swift, TV/Remote.swift). 35F9.1 = tid mellom hendelser i appen. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
 			</array>
 		</dict>
 	</array>
