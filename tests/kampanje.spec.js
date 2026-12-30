@@ -1003,11 +1003,29 @@ test.describe('Oppdragene', () => {
     expect(await starsOn(page)).toBe(2);
   });
 
+  test('stilpoeng fra et forsøk som ble avbrutt med en gang, blir ikke med i det neste', async ({ page }) => {
+    await store(page, KEY, saveOf(through(3, { events: { 'orken-1': { stars: 1, tries: 1 } } })));
+    await open(page);
+    await start(page, 'orken-2');
+    await page.evaluate(() => { const g = window.__game; g.stats.time = g.game.time = 0.3; g.stats.trucks[0].style = 100; });
+    await press(page, 'Escape');
+    await page.locator('#campaign [data-do="start"]').click();
+    await advance(page, 0.2);
+    expect(await hud(page)).toEqual(['0/300', 1]);
+  });
+
   test('mot klokka: stjernene er der fra start og går tapt én om gangen, uten lyd', async ({ page }) => {
     await store(page, KEY, saveOf(through(2, { events: { 'strand-1': { stars: 1, tries: 1 } } })));
     await open(page);
     await start(page, 'strand-2');
     expect(goals('strand-2')).toEqual([108, 91]);
+    await press(page, 'Escape'); // tilbake til løpskortet, og så inn igjen: nå lyttes det også i nedtellingen
+    await expect(page.locator('#campaign [data-do="start"]')).toBeVisible();
+    await page.locator('#campaign [data-do="start"]').click();
+    await advance(page, 0.5);
+    expect(await hud(page)).toEqual(['0:00/1:31', 3]); // også i nedtellingen
+    await toRacing(page);
+    expect(await plings(page)).toBe(0);
     const at = async (time) => { await page.evaluate((time) => { window.__game.game.time = time; window.__game.advance(1 / 60); }, time); return hud(page); };
     expect(await at(20)).toEqual(['0:20/1:31', 3]);
     expect(await at(90.9)).toEqual(['1:30/1:31', 3]);

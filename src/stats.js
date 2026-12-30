@@ -40,9 +40,10 @@ export class RaceStats {
     this.trucks = [];
   }
 
-  // Nullstiller når et nytt løp har begynt (nytt frø, nytt antall trucker eller klokka har gått tilbake).
+  // Nullstiller når et nytt løp har begynt (nytt frø, nytt antall trucker eller klokka har gått tilbake). Hos en klient kan klokka
+  // gå litt fram og tilbake, men den er aldri 0 etter start: da er løpet avbrutt, også om det bare var i gang et øyeblikk.
   sync(seed, n, time) {
-    if (seed !== this.seed || n !== this.trucks.length || time < this.time - 0.5) {
+    if (seed !== this.seed || n !== this.trucks.length || time < this.time - 0.5 || (time === 0 && this.time > 0)) {
       this.seed = seed;
       this.done = false;
       this.trucks = Array.from({ length: n }, () => fresh(time));

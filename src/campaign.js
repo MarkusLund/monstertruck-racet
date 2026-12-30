@@ -5,7 +5,7 @@ import {
   BOSSES, CHAPTERS, FIGURES, TYPE_NAMES, balance, buy, chapterOpen, cleanRecord, eventById, finaleDue, goalsFor, isCleared, isOpen, missionGoals, ownsTruck, planRace,
   seeFinale, seePrize, settle, settleMate, shop, starsFor, teamResult, unlockedTrucks, unseenPrizes, wear, worldMap,
 } from './sim/campaign.js';
-import { mulberry } from './sim/game.js';
+import { DT, mulberry } from './sim/game.js';
 import { FLAMES, SKINS, assignLooks, cleanLook } from './sim/looks.js';
 import { assignTrucks, nextTruck } from './sim/setup.js';
 import { pickStyle } from './sim/track.js';
@@ -369,7 +369,7 @@ export function createCampaign(ctx, host) {
     racing() {
       const event = eventById(at.id), { type } = event, { lvl } = progress.profile, limits = missionGoals(event, lvl);
       if (!limits) return;
-      const { time } = game, results = standings(), stars = starsFor(event, lvl, { ...teamResult(results), place: 1, time });
+      const { time } = game, results = standings(), stars = starsFor(event, lvl, { ...teamResult(results), place: 1, time: Math.max(time, DT) }); // klokka står på 0 i nedtellingen, og da er alle stjernene igjen
       if (stars > at.mission?.stars) sound.event({ type: 'star', truck: 0 });
       at.mission = { type, stars, goals: limits, values: results.map((r) => ({ coins: r.score, wrecks: r.wrecks, style: r.style, time })[type]) };
     },

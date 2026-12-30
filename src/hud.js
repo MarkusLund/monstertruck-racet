@@ -54,7 +54,7 @@ class Mission {
       this.got[i].set(i < stars ? 'got' : '');
       fill.set(`inset(${Math.round((1 - full) * STAR_STEPS) * (100 / STAR_STEPS)}% 0px 0px)`);
     });
-    if (this.last && stars !== this.last) {
+    if (this.last && stars !== this.last && (stars > this.last) !== time) { // den andre veien er det et nytt forsøk
       const up = stars > this.last;
       this.stars[Math.max(stars, this.last) - 1].animate([{ transform: 'none' }, { transform: up ? 'scale(2) rotate(-14deg)' : 'scale(.6)', offset: 0.3 }, { transform: up ? 'scale(.9) rotate(6deg)' : 'scale(1.1)', offset: 0.65 }, { transform: 'none' }], { duration: up ? 700 : 400, easing: 'ease-out' });
     }
