@@ -1,6 +1,6 @@
 // Løpsstatistikk som telles lokalt fra hendelsene (hos verten og hos hver klient): triks, knuste vrak, stilpoeng og rundetider.
 // Ren logikk uten DOM. event() returnerer også meldingen HUD-en skal vise, så teksten er lik overalt.
-import { LAPS } from './game.js';
+import { LAPS } from './sim/game.js';
 
 const TRICK_POINTS = 100; // det n-te trikset i samme hopp gir n ganger så mye
 const CRUSH_POINTS = 50; // og det n-te vraket på rad likeså

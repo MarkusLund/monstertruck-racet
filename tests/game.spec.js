@@ -257,7 +257,7 @@ test.describe('Spillmekanikk', () => {
     await startRace(page);
     // Et sted litt ute i terrenget som verken er bratt eller under vann.
     const spot = await page.evaluate(async () => {
-      const T = await import('/src/terrain.js');
+      const T = await import('/src/sim/terrain.js');
       const { track } = window.__game.game;
       const lat = track.wallLat + 8;
       let best = null;
@@ -300,7 +300,7 @@ test.describe('Spillmekanikk', () => {
     await open(page);
     await startRace(page);
     const spot = await page.evaluate(async () => {
-      const T = await import('/src/terrain.js');
+      const T = await import('/src/sim/terrain.js');
       const { track } = window.__game.game;
       const water = T.terrainLevels().water;
       for (let i = 30; i < track.count - 30; i += 5) {
@@ -327,7 +327,7 @@ test.describe('Spillmekanikk', () => {
     await open(page);
     await startRace(page);
     const spot = await page.evaluate(async () => {
-      const F = await import('/src/fences.js');
+      const F = await import('/src/sim/fences.js');
       const g = window.__game.game;
       // En bane med en lang rett gjerdestrekning utenfor det brede startområdet.
       for (let seed = 1; seed < 60; seed++) {
@@ -348,7 +348,7 @@ test.describe('Spillmekanikk', () => {
     await page.keyboard.down(spot.side > 0 ? 'd' : 'a');
     // Avstanden til gjerdet (negativ = innenfor). Gjerdet følger veibredden, som varierer langs banen.
     const beyond = () => page.evaluate(async (kind) => {
-      const F = await import('/src/fences.js');
+      const F = await import('/src/sim/fences.js');
       const { game } = window.__game, t = game.trucks[0];
       return Math.abs(t.lat) - F.fenceLat(game.track, t.nearest.index, kind);
     }, spot.kind);

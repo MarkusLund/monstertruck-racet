@@ -6,3 +6,7 @@ playwright-report/
 .scratch/
 .wrangler/
 .playwright-mcp/
+ios/www/
+ios/*.xcodeproj/
+ios/build/
+.claude/worktrees/

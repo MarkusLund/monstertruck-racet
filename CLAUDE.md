@@ -17,6 +17,8 @@ TEST_SEED=3 npx playwright test tests/terrain.spec.js    # annen bane (standard-
 TEST_PORT=5331 npx playwright test --shard=1/4 --workers=3
 npm run cf:dev            # bygg + wrangler dev på :8787 (åpne med ?role=client, ellers blir localhost vert)
 npm run deploy            # bygg + deploy til Cloudflare
+npm run build:app         # spillet til appen (ios/www/). Må kjøres på nytt før Xcode bygger når src/ er endret
+npm run ios               # build:app, lag Xcode-prosjektet og åpne det
 npm run tunnel            # cloudflared-tunnel mot :5173 (adressen vises på startskjermen)
 ```
 
@@ -24,9 +26,23 @@ Playwright starter selv en egen Vite på port 5199 (`reuseExistingServer`) og br
 
 ## Arkitektur
 
-### Simuleringen er ren og delt
-`src/game.js` (`Game`) og det den importerer (`truck.js`, `track.js`, `tracknames.js`, `setup.js`, `trucks.js`, `terrain.js`, `biomes.js` og `biomes/<navn>.js`, `surfaces.js`, `wrecks.js`, `fences.js`, `pads.js`, `powerups.js`), pluss `ai.js` og `evlog.js`, er ren spillogikk uten DOM eller three.js. Den samme koden kjøres både i nettleseren (`src/main.js`) og i Cloudflare-workeren (`server/worker.js`). Ikke importer three.js, `window` eller DOM i disse filene. Alt som er visuelt ligger i `render.js` (scene, skygger, ruter), `roadmesh.js`, `roadside.js`, `scenery*.js`, `biomes/<navn>-visual.js`, `sky.js`, `truckmesh.js` (aktør og bevegelse), `truckgeo.js`/`truckfigures.js`/`truckparts.js`/`truckpaint.js` (karosserier og lakk), `truckportrait.js` (bildene i menyen), `propmesh.js` (mynter, bokser, raketter, feller), `wreckmesh.js`, `fencemesh.js`, `fx.js`, `skidmarks.js`, `chasecam.js`, `quality.js` (senker oppløsningen når det går tregt) og `countdown.js`. HUD-en ligger i `hud.js`, `stats.js` (stilpoeng og rundetider, telles lokalt fra hendelsene), `moves.js` (figurene på hjelpesiden), `menu.js` (oppsettskjermen), `minimap.js` (banekart) og `racecenter.js` (f.eks. `fences.js` = kollisjonslogikk, `fencemesh.js` = geometri). Lyden ligger i `sound.js`, `engine-sound.js` og `music.js`.
+### Mapper og grenser
+Ett spill, to utgaver: nettet og appen for iPhone/iPad. `tests/grenser.spec.js` sjekker importene.
 
+| Mappe | Innhold | Kan importere |
+|---|---|---|
+| `src/sim/` | ren spillogikk (`game.js` er `Game`), også brukt av `server/worker.js`. Ikke DOM, `window` eller three.js | bare `sim/` |
+| `src/render/` | alt som tegnes, eneste sted med three.js (`render.js`: scene, skygger, ruter) | `sim/`, `render/`, `three` |
+| `src/*.js` | felles: oppstart, vert og klient, nett, inndata, lyd, HUD og meny | alt unntatt `web/`, `app/` og `three` |
+| `src/web/` | inngangen til nettutgaven og `joycon.js` | alt unntatt `app/` |
+| `src/app/` | inngangen til appen: bro til Swift, berøring, «Spill sammen», grafikknivåer, telefon som kontroller | alt unntatt `web/` |
+| `ios/` | Swift-skallet (XcodeGen). `ios/www/` bygges av `npm run build:app` og er ikke i git | |
+
+I `sim/` og `render/` hører filene sammen parvis, f.eks. `fences.js` (kollisjon) og `fencemesh.js` (geometri), `biomes/<navn>.js` og `biomes/<navn>-visual.js`.
+
+`main.js` er `start(platform, params)`: den lager `ctx`, som deles av `host.js` (verten: plasser, meny, simulering), `client.js` (fjernspilleren), `screen.js` (HUD og paneler) og `testhooks.js` (`window.__game`). Begge rollene lages alltid, og `side` er den som gjelder. Felles kode spør aldri «er dette appen?», men kaller `platform` (`web/platform.js`, `app/platform.js`). Tabellene over ansvar og felter står i `docs/ios/struktur.md` del 2.
+
+### Simuleringen
 - Fast tidssteg `DT = 1/60`. `game.step(inputs)` tar én input per truck (`{ throttle, steer, brake, jump }`).
 - Tilstander: `menu` → `countdown` → `racing` → `finished`.
 - Simuleringen legger hendelser i `game.events` (lyd/effekter). Kalleren tømmer listen etter hvert steg og sender dem videre i øyeblikksbildet (`s.ev`).
@@ -70,12 +86,23 @@ Fem ruter bruker 3×2-oppsett (`layoutViews`) der den sjette ruta har tilskuerpa
 Lobbyen hos verten (`main.js`): `seats()` lister alle som kan være med (lokale plasser og fjernspillere), og `host.off` holder dem som er tatt ut (× på plassen, ○ på spillerens egen kontroller, eller `P` for spiller 2, eller spiller 5 når tastaturet har egen plass). `lobbySlots()` = de som er med + boter. `host.ai` er antallet boter som faktisk er med: `fitAi()` senker det når en spiller tar en plass, og en plass som blir ledig fylles ikke av en bot av seg selv. Klikk på en ledig plass legger til en bot, × på en bot fjerner den.
 
 ### Joy-Con 2 via UDP-bro
-`server/joycon.js` (Vite-plugin, bare dev) leser UDP fra switch2mac («Finally the Controller Works») på 127.0.0.1:24800–24803 og sender tilstanden over WebSocket `/joycon` (kun loopback). `src/joycon.js` (`JoyconBridge`, kun på localhost uten `?manual`) gjør hver kontroller om til et Gamepad-lignende objekt (indeks 100+plass, `mapping: 'standard'`) som `Input.poll` blander inn med `navigator.getGamepads()`. Brukes når appen ikke kan lage virtuelle gamepader (mangler Apples HID-entitlement, se issue #3 hos switch2mac). Enkelt Joy-Con holdt sidelengs: stikken styrer (som Mario Kart), knappen til høyre = gass, SL eller knappen nedenfor = brems/rygg, SR, knappene oppe og til venstre eller L/ZL/R/ZR = hopp, +/− = bekreft (venstre Joy-Con er rotert mot klokka, høyre med klokka; se `FACE_DIRS`). `?jcflip=1` snur oppsettet (skinnen ned). Appen sender bare tilstand når noe endres og melder ikke frakobling, så en kontroller regnes som tilkoblet til siden lastes på nytt.
+`server/joycon.js` (Vite-plugin, bare dev) leser UDP fra switch2mac («Finally the Controller Works») på 127.0.0.1:24800–24803 og sender tilstanden over WebSocket `/joycon` (kun loopback). `src/web/joycon.js` (`JoyconBridge`, kun på localhost uten `?manual`) gjør hver kontroller om til et Gamepad-lignende objekt (indeks 100+plass, `mapping: 'standard'`) som `Input.poll` blander inn med `navigator.getGamepads()`. Brukes når appen ikke kan lage virtuelle gamepader (mangler Apples HID-entitlement, se issue #3 hos switch2mac). Enkelt Joy-Con holdt sidelengs: stikken styrer (som Mario Kart), knappen til høyre = gass, SL eller knappen nedenfor = brems/rygg, SR, knappene oppe og til venstre eller L/ZL/R/ZR = hopp, +/− = bekreft (venstre Joy-Con er rotert mot klokka, høyre med klokka; se `FACE_DIRS`). `?jcflip=1` snur oppsettet (skinnen ned). Appen sender bare tilstand når noe endres og melder ikke frakobling, så en kontroller regnes som tilkoblet til siden lastes på nytt.
+
+### Appen for iPhone og iPad
+`ios/` viser spillet i en WKWebView på `monstertruck://app/`. Adressen må aldri endres, for rekorder og valg ligger i `localStorage` for den. Bakgrunn, kilder og valg står i `docs/ios/`.
+- **Bro:** JS sender `{ c: kommando, … }` (`app/bridge.js`), og Swift kaller `window.__native(type, …verdier)`. Kontrakten står i `docs/ios/flerspiller.md` del 6. `ready` er første melding, og da rydder Swift etter forrige side. Det er bare én lytter per type (`app.on`).
+- **Uten Xcode:** `?app` viser appen i en vanlig nettleser. `tests/app-helpers.js` har en falsk bro som kobler sider sammen.
+- **Mellom enheter:** `NativeNet` har samme grensesnitt som `Net`. Swift bruker TLS over TCP med nøkkel fra koden på 6 tegn, og forseglet UDP for `snap`, `in` og `buzz`. Swift kobler til igjen av seg selv etter bakgrunn og brudd; JS skal ikke sende ny `join`.
+- **Telefon som kontroller:** `?role=pad` laster bare `app/pad.js`. Hos verten er den en `peer` med `pad: true`, som får rute, lyd og vibrasjon som en lokal spiller, men ingen øyeblikksbilder. Den første tar ut vertens egen plass (`l0`), og den kommer tilbake når siste telefon er borte.
+- **Internett:** appen kobler til Cloudflare-rommet. `SIM_VERSION` (`sim/version.js`) må økes når banene eller øyeblikksbildene endres (`versjon.spec.js` sier fra), og da må gamle apper oppdateres før de kan spille på nett.
+- **Grafikk:** `app/gfx.js` velger nivå (lav, middels, høy, ultra) fra brikken, varme og strømsparing. Feltene er forklart i `render/render.js`. Uten `gfx` (nettet) er alt som før. Nivåene er ikke målt på ekte enheter ennå.
 
 ### Lyd
+Musikken ligger i `music.js` (sequenceren), `music-songs.js` (melodier, akkorder og stil per biom, skrevet for hånd) og `music-instruments.js` (klangene).
+
 Alt er syntetisert med Web Audio (ingen lydfiler) og startes av første tastetrykk/klikk (`sound.unlock`). `main.js` kaller `sound.event(e)` for hver hendelse og `sound.update(dt, game, { listeners, pans, throttle })` hver frame. Lytterne er de lokale spillernes trucker; andre truckers motorer og effekter dempes og panoreres etter avstand og retning.
 - `engine-sound.js`: `EngineModel` (turtall, automatgir, last; ren logikk) og `EngineVoice` (lydgrafen: en løkke med V8-tenninger spilt av med fart etter turtallet, gjennom faste eksosresonanser).
-- `music.js`: lookahead-sequencer på lydklokka. `makeSong(seed)` lager låten fra banens frø.
+- `music.js`: lookahead-sequencer på lydklokka. `makeSong(seed, menu, biome)` velger og varierer låten fra banens frø.
 - Lydkoden må aldri bruke `Math.random` (testene seeder den for å få like baner), men den seedede `rng` fra `engine-sound.js`.
 - Feil i lydkoden fanges i `Sound.update`/`Sound.event` og i sequenceren, så de aldri stopper spill-løkka eller gjentar et steg.
 

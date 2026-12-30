@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import * as THREE from 'three';
-import { TRUCKS, modelOr } from '../src/trucks.js';
-import { bodyGeometry } from '../src/truckgeo.js';
+import { TRUCKS, modelOr } from '../src/sim/trucks.js';
+import { bodyGeometry } from '../src/render/truckgeo.js';
 import { open, startRace } from './helpers.js';
 
 const MODELS = TRUCKS.map((_, i) => i);
@@ -118,7 +118,7 @@ test.describe('Modellen på skjermen', () => {
       let contexts = 0;
       const get = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function count(type, ...rest) { if (/webgl/.test(type) && !this.__seen) { this.__seen = true; contexts++; } return get.call(this, type, ...rest); };
-      const { truckPortrait } = await import('/src/truckportrait.js');
+      const { truckPortrait } = await import('/src/render/truckportrait.js');
       const look = (cv) => {
         const { width: w, height: h } = cv, d = cv.getContext('2d').getImageData(0, 0, w, h).data;
         let solid = 0, edge = 0, hash = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;

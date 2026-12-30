@@ -4,7 +4,7 @@ import { open, advance, state, startRace, teleport } from './helpers.js';
 test('terrenget varierer, er deterministisk og veien er slak', async ({ page }) => {
   await open(page);
   const r = await page.evaluate(async () => {
-    const { groundHeight } = await import('/src/terrain.js');
+    const { groundHeight } = await import('/src/sim/terrain.js');
     const g = window.__game.game;
     const pts = g.track.pts;
     let rMin = Infinity, rMax = -Infinity, oMin = Infinity, oMax = -Infinity, maxStep = 0, prev = null;
@@ -74,8 +74,8 @@ test('høyde over bakken brukes, ikke absolutt y', async ({ page }) => {
   await open(page);
   await startRace(page);
   const r = await page.evaluate(async () => {
-    const { clearance } = await import('/src/game.js');
-    const { groundHeight } = await import('/src/terrain.js');
+    const { clearance } = await import('/src/sim/game.js');
+    const { groundHeight } = await import('/src/sim/terrain.js');
     const g = window.__game.game;
     const t = g.trucks[0];
     // Finn et punkt der bakken ligger langt fra null (opp eller ned) og stå der med lav høyde over bakken.

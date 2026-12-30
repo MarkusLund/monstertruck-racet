@@ -6,12 +6,15 @@
 // tilfeldig tonehøyde og nivå, så den samme lyden aldri høres helt lik ut to ganger på rad.
 import { EngineVoice, makeEngineAssets, rng } from './engine-sound.js';
 import { Music } from './music.js';
-import { driftTier } from './truck.js';
-import { terrainBiome } from './terrain.js';
-import { LAPS } from './game.js';
+import { driftTier } from './sim/truck.js';
+import { terrainBiome } from './sim/terrain.js';
+import { LAPS } from './sim/game.js';
 
 const MUSIC_KEY = 'monstertruck-musikk';
-const MUSIC_LEVEL = 0.672; // musikken er tydelig hørbar over effektene (ca. 1.6 × den gamle verdien)
+const MUSIC_LEVEL = 0.58; // musikken er tydelig hørbar over effektene
+const MENU_LEVEL = 1.1; // i forhold til løpet
+const BUSY_DIP = 0.35; // så mye lavere er musikken på det travleste
+const BUSY = { hit: 0.6, crush: 0.4, bump: 0.3, trickfail: 0.3, item: 0.2, trickland: 0.2, rescue: 0.2, land: 0.1, boost: 0.1 };
 const BOOST_GAP = 0.45; // så lenge etter et boost-smell regnes økt turbo som det samme boostet
 const HERE = { gain: 1, pan: 0, lp: 20000, own: true };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -43,12 +46,15 @@ export class Sound {
     this.coinStreak = 0;
     this.coinAt = -9;
     this.failed = 0;
+    this.busy = 0; // 0..1: hvor mye som har skjedd rundt lytterne nettopp
+    this.musicSet = 0; // nivået musikken er på vei mot
   }
 
   // Lyd må startes av en brukerhandling (tastetrykk, klikk eller kontrollerknapp).
   unlock() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume().catch(() => {});
+      if (this.ctx.state !== 'running' && !document.hidden) // «interrupted» på iOS etter en telefonsamtale
+        this.ctx.resume().catch(() => {});
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -80,13 +86,14 @@ export class Sound {
     this.ducker = this.gain(this.master, 1);
     this.engineBus = this.gain(this.ducker, 0.68);
     this.sfx = this.gain(this.master, 0.37);
-    this.musicBus = this.gain(this.ducker, this.musicLevel());
+    this.musicSet = this.musicLevel();
+    this.musicBus = this.gain(this.ducker, this.musicSet);
     const verb = ctx.createConvolver();
     verb.buffer = this.impulse(1.8);
     verb.connect(this.gain(this.master, 0.3));
     this.verbIn = this.gain(verb, 1);
     this.assets = makeEngineAssets(ctx, this.rand);
-    this.music = new Music(ctx, this.musicBus, this.verbIn, this.assets.noise);
+    this.music = new Music(ctx, this.musicBus, this.verbIn);
     this.music.setEnabled(this.musicOn);
     // En skjult fane skal ikke fortsette å brumme (og musikkens timer går for tregt i bakgrunnen uansett).
     document.addEventListener('visibilitychange', () => {
@@ -106,15 +113,15 @@ export class Sound {
     this.musicOn = !this.musicOn;
     try { localStorage.setItem(MUSIC_KEY, this.musicOn ? '1' : '0'); } catch { /* privat modus */ }
     if (this.ctx) {
-      this.musicBus.gain.setTargetAtTime(this.musicLevel(), this.ctx.currentTime, 0.15);
+      this.setMusic(this.musicLevel(), 0.15);
       this.music.setEnabled(this.musicOn);
     }
     return this.musicOn;
   }
 
-  // I menyen er det ingen motorer å ligge under, så der kan musikken være litt sterkere.
+  // I menyen er det ingen motorer å ligge under, så der kan musikken være litt sterkere. I løpet viker den når det skjer mye.
   musicLevel() {
-    return this.musicOn ? MUSIC_LEVEL * (this.state === 'menu' ? 1.5 : 1) : 0;
+    return this.musicOn ? MUSIC_LEVEL * (this.state === 'menu' ? MENU_LEVEL : 1 - BUSY_DIP * this.busy) : 0;
   }
 
   // Romklang: stereo støy som dør ut og blir mørkere mot slutten.
@@ -234,7 +241,10 @@ export class Sound {
 
   event(e) {
     if (!this.ctx || document.hidden) return; // en skjult fane skal ikke spille opp effekter i kø
-    try { this.play(e); } catch (err) { this.fail(err); }
+    try {
+      this.busy = Math.min(1, this.busy + (BUSY[e.type] || 0) * Math.min(1, this.where(e.truck).gain));
+      this.play(e);
+    } catch (err) { this.fail(err); }
   }
 
   fail(err) {
@@ -249,7 +259,6 @@ export class Sound {
     if (state !== this.state) {
       if (state === 'countdown') this.countBeep(false); // «3» (resten kommer som tick-hendelser)
       this.state = state;
-      this.musicBus.gain.setTargetAtTime(this.musicLevel(), this.ctx.currentTime, 0.5);
     }
     const live = state === 'countdown' || state === 'racing' || state === 'finished';
     trucks.forEach((t, i) => {
@@ -291,7 +300,7 @@ export class Sound {
       this.voices[i]?.update(dt, { on: false, speed: 0, throttle: 0, gain: 0 });
       if (this.memo[i]) this.propeller(i, this.memo[i], { gain: 0, pan: 0, lp: 20000 }, false);
     }
-    this.updateMusic(game, listeners, state);
+    this.updateMusic(dt, game, listeners, state);
   }
 
   // Propell mens trucken er et fly: en tung, svevende saw-tone med luftsus. Bygges første gang og skrus bare av og på.
@@ -329,14 +338,26 @@ export class Sound {
     o.frequency.setTargetAtTime(on ? 74 + 6 * Math.sin(t * 1.3 + i) : 74, t, 0.3);
   }
 
-  updateMusic(game, listeners, st) {
+  updateMusic(dt, game, listeners, st) {
+    const biome = terrainBiome();
     if (st === 'menu') this.music.play('menu');
-    else if (st === 'countdown') this.music.play('off');
+    else if (st === 'countdown') this.music.play('countdown', game.seed, { biome });
     else if (st === 'racing') {
-      this.music.play('race', game.seed, { biome: terrainBiome() });
+      this.music.play('race', game.seed, { biome });
       const watched = listeners.length ? listeners : game.trucks.map((_, i) => i);
-      this.music.setFinal(game.laps > 1 && watched.some((i) => game.trucks[i] && game.lap(game.trucks[i]) >= game.laps));
-    } else if (st === 'finished') this.music.play('finish', game.seed, { win: !listeners.length || listeners.includes(game.winner) });
+      const lap = Math.max(1, ...watched.map((i) => (game.trucks[i] ? game.lap(game.trucks[i]) : 1)));
+      this.music.setLap(lap - 1);
+      this.music.setFinal(game.laps > 1 && lap >= game.laps);
+    } else if (st === 'finished') this.music.play('finish', game.seed, { biome, win: !listeners.length || listeners.includes(game.winner) });
+    // Musikken viker litt når det skjer mye, og kommer rolig tilbake. Små endringer hoppes over, så automatiseringen ikke fylles opp.
+    this.busy *= Math.exp(-dt / 1.5);
+    const level = this.musicLevel();
+    if (Math.abs(level - this.musicSet) > 0.02 * MUSIC_LEVEL) this.setMusic(level, level < this.musicSet ? 0.08 : 0.4);
+  }
+
+  setMusic(level, tau) {
+    this.musicSet = level;
+    this.musicBus.gain.setTargetAtTime(level, this.ctx.currentTime, tau);
   }
 
   // ---------- Hendelser fra simuleringen ----------

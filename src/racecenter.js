@@ -1,5 +1,5 @@
 import { fmtTime } from './stats.js';
-import { terrainBiome } from './terrain.js';
+import { terrainBiome } from './sim/terrain.js';
 import { GROUND, drawTrack } from './minimap.js';
 
 // Tilskuerpanelet midt på delt skjerm: minikart over banen, hvor mange runder som gjenstår og stillingen.

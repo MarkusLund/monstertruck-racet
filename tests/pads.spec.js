@@ -45,7 +45,7 @@ test('rampe gir lufthopp, og mer fart gir lengre hopp', async ({ page }) => {
   await open(page);
   await startRace(page, { quiet: false });
   const fly = (speed) => page.evaluate(async (speed) => {
-    const { clearance } = await import('/src/terrain.js');
+    const { clearance } = await import('/src/sim/terrain.js');
     const g = window.__game, t = g.game.trucks[0];
     g.game.boxes.forEach((b) => { b.cooldown = 1e9; });
     const j = g.game.track.jumps[0];

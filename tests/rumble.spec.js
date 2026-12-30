@@ -55,7 +55,7 @@ test.describe('Vibrasjon', () => {
   test('Joy-Con via broen: rumble sendes jevnlig mens den varer, og nullstilles til slutt', async ({ page }) => {
     await open(page);
     await page.evaluate(async () => {
-      const { toPad } = await import('/src/joycon.js');
+      const { toPad } = await import('/src/web/joycon.js');
       window.__sent = [];
       window.__game.input.bridge = {
         pads: () => [toPad(2, { b: 0, lx: 0, ly: 0 }, 'Joy-Con 2 (L)')],

@@ -1,0 +1,76 @@
+# Lages med: xcodegen -s ios/project.yml (se npm run ios). Prosjektfilen er ikke i git.
+name: Monstertruck
+options:
+  deploymentTarget: { iOS: "26.0" }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    DEVELOPMENT_TEAM: 6YES8M2TU8
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO # sjekken under må få lese src/
+targets:
+  Monstertruck:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Assets.xcassets
+      - { path: PrivacyInfo.xcprivacy, buildPhase: resources }
+      - { path: www, type: folder, buildPhase: resources, optional: true }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.haavelund.monstertruck
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Monstertruck
+        CFBundleDevelopmentRegion: nb
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.racing-games
+        LSSupportsGameMode: true
+        UILaunchScreen: { UIColorName: Oppstart }
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - { UISceneConfigurationName: Spill, UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate }
+        NSLocalNetworkUsageDescription: Brukes til å finne og spille med andre iPhoner og iPader i nærheten.
+        NSBonjourServices: [_monstertruck._tcp]
+        GCSupportsControllerUserInteraction: true
+        GCSupportedGameControllers: [{ ProfileName: ExtendedGamepad }]
+    preBuildScripts:
+      - name: Er spillet bygget?
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          if [ ! -f ios/www/index.html ] || [ -n "$(find src index.html -newer ios/www/index.html | head -1)" ]; then
+            echo "error: Kjør npm run build:app"; exit 1
+          fi
+  MonstertruckTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Monstertruck }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.haavelund.monstertruck.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Monstertruck:
+    build: { targets: { Monstertruck: all, MonstertruckTests: [test] } }
+    test: { targets: [MonstertruckTests] }

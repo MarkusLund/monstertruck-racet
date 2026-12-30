@@ -23,8 +23,8 @@ const noWheels = (page) => page.evaluate(() => window.__game.game.trucks.map((t)
 
 test('vekter: hjulstyv bare bakerst, fly bare de to bakerste', async ({ page }) => {
   const r = await page.evaluate(async () => {
-    const { itemWeights, pickItem } = await import('/src/powerups.js');
-    const { mulberry } = await import('/src/game.js');
+    const { itemWeights, pickItem } = await import('/src/sim/powerups.js');
+    const { mulberry } = await import('/src/sim/game.js');
     const rand = mulberry(5);
     const out = {};
     for (const n of [2, 3, 4]) {
@@ -55,7 +55,7 @@ test('vekter: hjulstyv bare bakerst, fly bare de to bakerste', async ({ page }) 
 
 test('wheelLossTime: lederen lengst, lineært kortere ned til 1,2 s for trucken rett foran', async ({ page }) => {
   const t = await page.evaluate(async () => {
-    const { wheelLossTime } = await import('/src/powerups.js');
+    const { wheelLossTime } = await import('/src/sim/powerups.js');
     return { four: [1, 2, 3].map((p) => wheelLossTime(p, 4)), five: [1, 2, 3, 4].map((p) => wheelLossTime(p, 5)), two: wheelLossTime(1, 2) };
   });
   expect(t.four[0]).toBeCloseTo(3);
@@ -177,7 +177,7 @@ test('fly: raketter, miner, olje og andre trucker påvirker ikke flyet', async (
 test('fly og hjulstyv synkroniseres via snapshot', async ({ page }) => {
   await raceOfFour(page);
   const r = await page.evaluate(async () => {
-    const { Game } = await import('/src/game.js');
+    const { Game } = await import('/src/sim/game.js');
     const host = window.__game.game;
     host.trucks[0].noWheels = 2.5;
     host.trucks[3].plane = 4;
@@ -192,7 +192,7 @@ test('fly og hjulstyv synkroniseres via snapshot', async ({ page }) => {
 test('AI gir ingen input som hjulløs eller fly', async ({ page }) => {
   await raceOfFour(page);
   const ok = await page.evaluate(async () => {
-    const { createAI } = await import('/src/ai.js');
+    const { createAI } = await import('/src/sim/ai.js');
     const g = window.__game.game;
     const ai = createAI(g.seed, 1, 2);
     g.trucks[1].noWheels = 2;

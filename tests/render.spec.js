@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 import * as THREE from 'three';
-import { Game, DT } from '../src/game.js';
-import { createAI } from '../src/ai.js';
-import { deckAt, BRIDGE_H } from '../src/track.js';
-import { groundHeight } from '../src/terrain.js';
-import { ChaseCam, bridgeCeiling } from '../src/chasecam.js';
-import { AdaptiveQuality, STEPS } from '../src/quality.js';
-import { visualForBiome } from '../src/biome-visuals.js';
+import { Game, DT } from '../src/sim/game.js';
+import { createAI } from '../src/sim/ai.js';
+import { deckAt, BRIDGE_H } from '../src/sim/track.js';
+import { groundHeight } from '../src/sim/terrain.js';
+import { ChaseCam, bridgeCeiling } from '../src/render/chasecam.js';
+import { AdaptiveQuality, STEPS } from '../src/render/quality.js';
+import { visualForBiome } from '../src/render/biome-visuals.js';
 import { open, advance, startRace } from './helpers.js';
 
 const IDLE = { throttle: 0, steer: 0, brake: 0, jump: false };
@@ -71,8 +71,8 @@ test.describe('vei, bro og ramper', () => {
     await open(page);
     await tools(page);
     const res = await page.evaluate(async () => {
-      const { posAt, deckAt, halfWidthAt } = await import('/src/track.js');
-      const { groundHeight } = await import('/src/terrain.js');
+      const { posAt, deckAt, halfWidthAt } = await import('/src/sim/track.js');
+      const { groundHeight } = await import('/src/sim/terrain.js');
       const G = window.__game.game, out = [];
       let bridges = 0;
       for (let seed = 1; seed < 60 && bridges < 8; seed++) {
@@ -110,8 +110,8 @@ test.describe('vei, bro og ramper', () => {
     await open(page);
     await tools(page);
     const res = await page.evaluate(async () => {
-      const { posAt, heightAt, halfWidthAt } = await import('/src/track.js');
-      const { groundHeight } = await import('/src/terrain.js');
+      const { posAt, heightAt, halfWidthAt } = await import('/src/sim/track.js');
+      const { groundHeight } = await import('/src/sim/terrain.js');
       const out = [];
       for (const seed of [1, 3, 8]) {
         const track = window.__t.world(seed), ramp = window.__t.heights([window.__t.find('ramper')]);
@@ -141,8 +141,8 @@ test.describe('vei, bro og ramper', () => {
     await open(page);
     await tools(page);
     const res = await page.evaluate(async () => {
-      const { posAt } = await import('/src/track.js');
-      const { getDetailCells } = await import('/src/scenery-util.js');
+      const { posAt } = await import('/src/sim/track.js');
+      const { getDetailCells } = await import('/src/render/scenery-util.js');
       const out = [];
       for (const seed of [0, 1, 2, 7]) {
         const track = window.__t.world(seed);

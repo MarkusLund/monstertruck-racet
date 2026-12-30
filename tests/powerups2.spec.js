@@ -51,7 +51,7 @@ test('oljeflekk gir sladd (mistet grep), og effekten går over', async ({ page }
 test('mine: kan hoppes over, stunner ved treff, og skjold tar den', async ({ page }) => {
   // Hopp over: trucken er høyt oppe.
   await page.evaluate(async () => {
-    const { groundHeight } = await import('/src/terrain.js');
+    const { groundHeight } = await import('/src/sim/terrain.js');
     const g = window.__game.game, t = g.trucks[0];
     t.vx = t.vz = 0;
     g.mines.push({ x: t.x, z: t.z, owner: 1, age: 5 });
@@ -92,8 +92,8 @@ test('eieren er trygg for egen mine rett etter at den er sluppet', async ({ page
 
 test('comeback: de bakerste får sterke ting, lederen svake', async ({ page }) => {
   const { leader: L, last: B } = await page.evaluate(async () => {
-    const { pickItem } = await import('/src/powerups.js');
-    const { mulberry } = await import('/src/game.js');
+    const { pickItem } = await import('/src/sim/powerups.js');
+    const { mulberry } = await import('/src/sim/game.js');
     const tally = (rank) => {
       const rand = mulberry(42), c = { turbo: 0, shield: 0, rocket: 0, barricade: 0, oil: 0, mine: 0 };
       for (let i = 0; i < 4000; i++) c[pickItem(rank, rand())]++;
@@ -132,7 +132,7 @@ test('giveItem vekter etter plassering (host)', async ({ page }) => {
 
 test('olje og miner synkroniseres via snapshot til klienter', async ({ page }) => {
   const r = await page.evaluate(async () => {
-    const { Game } = await import('/src/game.js');
+    const { Game } = await import('/src/sim/game.js');
     const host = window.__game.game;
     host.oils.push({ x: 12.34, z: -5.6, deck: 0, owner: 0, age: 0, life: 9.5 });
     host.mines.push({ x: 1.5, z: 2.5, deck: 6.25, owner: 1, age: 0 });

@@ -1,15 +1,15 @@
 // Oppsettskjermen: hvem som kjører (med hver sin truck), banevalget og innstillingene for løpet. Den samme skjermen brukes av
-// verten og av spillerne i en nettlobby. Menyen eier bare visningen og markøren: main.js gir den alt den skal vise i
-// render(), og får valgene tilbake gjennom `act`.
-import { BIOMES, biomeForSeed } from './biomes.js';
-import { buildTrack } from './track.js';
-import { mulberry } from './game.js';
-import { trackName } from './tracknames.js';
+// verten og av spillerne i en nettlobby. Menyen eier bare visningen og markøren: host.js eller client.js gir den alt
+// den skal vise i render(), og får valgene tilbake gjennom `act`.
+import { BIOMES, biomeForSeed } from './sim/biomes.js';
+import { buildTrack } from './sim/track.js';
+import { mulberry } from './sim/game.js';
+import { trackName } from './sim/tracknames.js';
 import { GROUND, drawTrack } from './minimap.js';
-import { LAP_CHOICES, suggestSeeds } from './setup.js';
-import { LEVEL_LABELS } from './ai.js';
-import { TRUCKS } from './trucks.js';
-import { truckPortrait } from './truckportrait.js';
+import { LAP_CHOICES, suggestSeeds } from './sim/setup.js';
+import { LEVEL_LABELS } from './sim/ai.js';
+import { TRUCKS } from './sim/trucks.js';
+import { truckPortrait } from './render/truckportrait.js';
 import { trackRecord } from './records.js';
 import { fmtTime } from './stats.js';
 
@@ -66,7 +66,10 @@ export class Menu {
     if (d.do === 'go') return act.go();
     if (d.do === 'seat') return act.seat(d.key);
     if (d.do === 'truck') return act.truck(d.key, Number(d.d));
-    if (d.do === 'bot') return act.ai(view.ai + Number(d.d));
+    if (d.do === 'bot') {
+      view.ai = clamp(view.ai + Number(d.d), 0, view.maxAi); // to klikk før neste tegning skal telle som to
+      return act.ai(view.ai);
+    }
     this.focus(ROWS.indexOf(d.do));
     return this.choose(d.do, Number(d.i));
   }

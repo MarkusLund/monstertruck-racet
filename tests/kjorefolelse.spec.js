@@ -1,12 +1,12 @@
 import { test as base, expect } from '@playwright/test';
-import { Truck, DRIFT_TIERS, MAX_SPEED, TRICK_TIME, STUN_TIME, SPIN_TIME, turnRate } from '../src/truck.js';
-import { Game, DT, LAPS, START_WINDOW, TRUCK_FIELDS, mulberry } from '../src/game.js';
-import { createAI } from '../src/ai.js';
-import { groundHeight, terrainGravity } from '../src/terrain.js';
-import { posAt, halfWidthAt } from '../src/track.js';
-import { MUD, ICE, DIRT } from '../src/surfaces.js';
+import { Truck, DRIFT_TIERS, MAX_SPEED, TRICK_TIME, STUN_TIME, SPIN_TIME, turnRate } from '../src/sim/truck.js';
+import { Game, DT, LAPS, START_WINDOW, TRUCK_FIELDS, mulberry } from '../src/sim/game.js';
+import { createAI } from '../src/sim/ai.js';
+import { groundHeight, terrainGravity } from '../src/sim/terrain.js';
+import { posAt, halfWidthAt } from '../src/sim/track.js';
+import { MUD, ICE, DIRT } from '../src/sim/surfaces.js';
 import { lerpSnapshot } from '../src/net.js';
-import { WHEELLOSS_MAX } from '../src/powerups.js';
+import { WHEELLOSS_MAX } from '../src/sim/powerups.js';
 
 // Kjørefølelsen testes rett i node: simuleringen er ren kode, så ingen nettleser trengs. En egen worker-fixture gir filen en
 // egen prosess, og testene går i rekkefølge: først de på en flat, uendelig rett bane (før noe terreng er bygget), så de i Game.

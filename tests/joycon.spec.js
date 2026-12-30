@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { open, advance, startRace, state } from './helpers.js';
 import { parsePacket } from '../server/joycon.js';
 
-// Knappebiter fra switch2mac (samme som i src/joycon.js).
+// Knappebiter fra switch2mac (samme som i src/web/joycon.js).
 const BIT = { srR: 0x10, slR: 0x20, srL: 0x100000, slL: 0x200000, zl: 0x800000, dpadRight: 0x40000, plus: 0x200 };
 
 test.describe('Joy-Con 2 via UDP-broen', () => {
@@ -21,7 +21,7 @@ test.describe('Joy-Con 2 via UDP-broen', () => {
   test('enkelt Joy-Con holdt sidelengs: SR hopper, SL bremser, knappen til høyre gasser, stikken styrer', async ({ page }) => {
     await open(page);
     const r = await page.evaluate(async (BIT) => {
-      const { toPad } = await import('/src/joycon.js');
+      const { toPad } = await import('/src/web/joycon.js');
       const pad = (slot, name, b, ly = 0) => toPad(slot, { b, lx: 0, ly }, name);
       const btn = (p, i) => p.buttons[i].pressed;
       const L = pad(0, 'Joy-Con 2 (L)', BIT.srL, 0.8);
@@ -42,7 +42,7 @@ test.describe('Joy-Con 2 via UDP-broen', () => {
   test('frontknappene: høyre gasser, ned bremser, opp og venstre hopper (venstre og høyre Joy-Con)', async ({ page }) => {
     await open(page);
     const r = await page.evaluate(async () => {
-      const { toPad } = await import('/src/joycon.js');
+      const { toPad } = await import('/src/web/joycon.js');
       const press = (name, b) => { const p = toPad(0, { b, lx: 0, ly: 0 }, name); return [7, 6, 2].map((i) => p.buttons[i].pressed); };
       // [gass, brems, hopp]
       const L = { right: 0x10000, down: 0x80000, up: 0x40000, left: 0x20000 }; // pil ned, venstre, høyre, opp
@@ -64,7 +64,7 @@ test.describe('Joy-Con 2 via UDP-broen', () => {
   test('fire Joy-Con-er og tastaturet blir fem lokale spillere som gasser hver for seg', async ({ page }) => {
     await open(page);
     await page.evaluate(async () => {
-      const { toPad } = await import('/src/joycon.js');
+      const { toPad } = await import('/src/web/joycon.js');
       const names = ['Joy-Con 2 (L)', 'Joy-Con 2 (R)', 'Joy-Con 2 (R)', 'Joy-Con 2 (L)'];
       window.__jc = { b: [0, 0, 0, 0] };
       const SR = { 'Joy-Con 2 (L)': 0x10000, 'Joy-Con 2 (R)': 0x2 }; // knappen til høyre (gass)

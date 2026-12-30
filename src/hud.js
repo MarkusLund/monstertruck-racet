@@ -1,6 +1,6 @@
 // HUD-en i én spillerrute: plassering, kort (mynter og runde), meldinger, driftmåler og fartsmåler.
 // Elementene hentes én gang, og DOM-en røres bare når noe faktisk er endret, så HUD-en koster nesten ingenting per bilde.
-import { driftTier, DRIFT_TIERS } from './truck.js';
+import { driftTier, DRIFT_TIERS } from './sim/truck.js';
 import { fmtTime } from './stats.js';
 
 const GAUGE_MAX = 240; // km/t ved fullt utslag

@@ -12,8 +12,8 @@ test('integrasjon: løp med terreng, pads, olje, miner og effekter kjører uten 
   await startRace(page, { quiet: false });
 
   const r = await page.evaluate(async () => {
-    const { groundHeight, clearance } = await import('/src/terrain.js');
-    const { deckAt } = await import('/src/track.js');
+    const { groundHeight, clearance } = await import('/src/sim/terrain.js');
+    const { deckAt } = await import('/src/sim/track.js');
     const g = window.__game, game = g.game, { track } = game;
     // Legg olje og en mine rett foran begge truckene.
     game.trucks.forEach((t) => {

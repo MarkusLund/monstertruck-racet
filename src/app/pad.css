@@ -1,0 +1,47 @@
+/* Telefonen som kontroller (pad.js). Spillerens farge (--c, fra klassen c0–c4) preger hele skjermen.
+   Berøringskontrollene har stilen sin i app.css, bare større siden det ikke er noe spill bak. */
+body.app #pad { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; border: 6px solid var(--c, #59627a);
+  padding: max(6px, var(--st)) max(10px, var(--sr)) max(6px, var(--sb)) max(10px, var(--sl));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c, #59627a) 58%, #10131a), color-mix(in srgb, var(--c, #59627a) 18%, #10131a)); }
+#pad p, #pad h2 { margin: 0; }
+#pad button { min-width: 48px; min-height: 48px; padding: 0 16px; border: 0; border-radius: 10px; background: rgba(16, 19, 26, .72); color: #fff; font: inherit; font-size: 16px; font-weight: 800; }
+#pad button:active, #pad button[aria-pressed="true"] { background: #fff; color: #10131a; }
+#pad button.main { background: #ffd400; color: #10131a; }
+#pad .hidden, #pad:not([data-view="race"]) [data-pad="zero"], #pad:not(.tilt) [data-pad="zero"] { display: none; }
+
+#pad header { position: relative; z-index: 6; display: flex; align-items: center; gap: 8px; }
+#pad .who { flex: 1; text-align: center; line-height: 1.2; text-shadow: 0 2px 0 rgba(0, 0, 0, .45); }
+#pad .who b { display: block; font-size: 20px; font-weight: 900; font-style: italic; }
+#pad .who span { font-size: 14px; font-weight: 700; }
+
+#pad section { display: none; flex: 1; min-height: 0; }
+#pad[data-view="message"] .message, #pad[data-view="menu"] .menu, #pad[data-view="race"] .race, #pad[data-view="done"] .done { display: flex; }
+#pad .message, #pad .done { flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+#pad .message h2 { font-size: 34px; font-weight: 900; font-style: italic; }
+#pad .message p { max-width: 30em; font-size: 17px; }
+
+#pad[data-view="menu"] .menu { display: grid; grid-template: "truck truck" 1fr "arrows ok" auto / auto 1fr; gap: 10px 24px; padding-top: 8px; }
+#pad .truck { grid-area: truck; display: flex; align-items: stretch; gap: 10px; min-height: 0; }
+#pad .truck button { width: 84px; font-size: 40px; }
+#pad .truck p { flex: 1; display: flex; flex-direction: column; justify-content: center; border-radius: 10px; background: var(--c, #59627a); color: #10131a; text-align: center; }
+#pad .truck b { font-size: 40px; font-weight: 900; font-style: italic; }
+#pad .truck span { font-size: 15px; font-weight: 700; }
+#pad .arrows { grid-area: arrows; display: grid; grid-template-areas: ". up ." "left down right"; grid-template-columns: repeat(3, 68px); grid-auto-rows: 52px; gap: 6px; }
+#pad [data-nav="up"] { grid-area: up; } #pad [data-nav="left"] { grid-area: left; } #pad [data-nav="down"] { grid-area: down; } #pad [data-nav="right"] { grid-area: right; }
+#pad .menu .main { grid-area: ok; font-size: 32px; font-style: italic; }
+
+/* Plasseringen står øverst i midten, over tomrommet mellom styreputa og pedalene. */
+#pad .race { flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; text-shadow: 0 3px 0 rgba(0, 0, 0, .45); }
+#pad .place b { font-size: 84px; line-height: 1; font-weight: 900; font-style: italic; }
+#pad .place span { font-size: 20px; font-weight: 800; }
+#pad .lap { font-size: 22px; font-weight: 800; }
+#pad .power { min-height: 1.3em; font-size: 26px; font-weight: 900; font-style: italic; color: #ffd400; }
+#pad .done .main { min-height: 72px; min-width: 300px; font-size: 30px; font-style: italic; }
+
+body.app #pad #touch { --t: 1.45; }
+body.app #pad.tilt .steer { display: none; }
+
+/* Kontrolleren er laget for å holdes liggende. */
+@media (orientation: portrait) {
+  #pad::after { content: "Snu telefonen"; position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: #10131a; font-size: 30px; font-weight: 900; }
+}

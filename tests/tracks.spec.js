@@ -3,8 +3,8 @@ import { open, advance, state, mockGamepads, driveAll } from './helpers.js';
 
 // Finner et løpsfrø der banen krysser seg selv (bro over undergang) i nettleseren.
 const findBridgeSeed = (page) => page.evaluate(async () => {
-  const { buildTrack } = await import('/src/track.js');
-  const { mulberry } = await import('/src/game.js');
+  const { buildTrack } = await import('/src/sim/track.js');
+  const { mulberry } = await import('/src/sim/game.js');
   for (let seed = 1; seed < 400; seed++) if (buildTrack(mulberry(seed)).bridge) return seed;
   return null;
 });
@@ -22,7 +22,7 @@ async function startOnBridge(page) {
 test('startoppstilling: alle trucker står på samme s, side om side innenfor veibredden', async ({ page }) => {
   await open(page);
   const rows = await page.evaluate(async () => {
-    const { halfWidthAt } = await import('/src/track.js');
+    const { halfWidthAt } = await import('/src/sim/track.js');
     const g = window.__game.game;
     const out = [];
     for (let seed = 1; seed <= 12; seed++) {
@@ -50,8 +50,8 @@ test('startoppstilling: alle trucker står på samme s, side om side innenfor ve
 test('veien er bred ved start og smalner gradvis', async ({ page }) => {
   await open(page);
   const r = await page.evaluate(async () => {
-    const { buildTrack, halfWidthAt, MIN_HALF_WIDTH, MAX_HALF_WIDTH, START_HALF_WIDTH } = await import('/src/track.js');
-    const { mulberry } = await import('/src/game.js');
+    const { buildTrack, halfWidthAt, MIN_HALF_WIDTH, MAX_HALF_WIDTH, START_HALF_WIDTH } = await import('/src/sim/track.js');
+    const { mulberry } = await import('/src/sim/game.js');
     const out = [];
     for (let seed = 1; seed <= 10; seed++) {
       const track = buildTrack(mulberry(seed));
@@ -85,8 +85,8 @@ test('veien er bred ved start og smalner gradvis', async ({ page }) => {
 test('banene varierer, er gyldige og helt deterministiske fra frøet', async ({ page }) => {
   await open(page);
   const r = await page.evaluate(async () => {
-    const { buildTrack } = await import('/src/track.js');
-    const { mulberry } = await import('/src/game.js');
+    const { buildTrack } = await import('/src/sim/track.js');
+    const { mulberry } = await import('/src/sim/game.js');
     const tracks = [];
     for (let seed = 1; seed <= 60; seed++) {
       const t = buildTrack(mulberry(seed));
@@ -112,7 +112,7 @@ test('bro: banen krysser seg selv med dekket høyt over undergangen', async ({ p
   const seed = await findBridgeSeed(page);
   expect(seed).not.toBeNull();
   const r = await page.evaluate(async (seed) => {
-    const T = await import('/src/track.js');
+    const T = await import('/src/sim/track.js');
     const g = window.__game.game;
     g.start(2, seed);
     const { track } = g;

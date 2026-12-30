@@ -1,10 +1,10 @@
 import { test as base, expect } from '@playwright/test';
-import { Game, LAPS, mulberry } from '../src/game.js';
-import { createAI } from '../src/ai.js';
-import { useTerrain, groundHeight } from '../src/terrain.js';
-import { deckAt, nearest } from '../src/track.js';
+import { Game, LAPS, mulberry } from '../src/sim/game.js';
+import { createAI } from '../src/sim/ai.js';
+import { useTerrain, groundHeight } from '../src/sim/terrain.js';
+import { deckAt, nearest } from '../src/sim/track.js';
 import { lerpSnapshot } from '../src/net.js';
-import { EventLog, EventReader } from '../src/evlog.js';
+import { EventLog, EventReader } from '../src/sim/evlog.js';
 import { open, startRace } from './helpers.js';
 
 // Egen prosess: terrenget er delt i modulen, og disse testene bygger mange baner.
@@ -173,7 +173,7 @@ test('tekst fra en fremmed vert blir aldri til HTML på resultatskjermen', async
   await open(page);
   await startRace(page);
   const r = await page.evaluate(async () => {
-    const { TRUCK_FIELDS } = await import('/src/game.js');
+    const { TRUCK_FIELDS } = await import('/src/sim/game.js');
     const G = window.__game, { game, stats } = G, evil = '<img src=x onerror="window.__xss=1">';
     const sn = JSON.parse(JSON.stringify(game.snapshot()));
     sn.tr[0] = TRUCK_FIELDS.map(() => evil);

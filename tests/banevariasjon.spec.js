@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { Game, mulberry, DT } from '../src/game.js';
-import { createAI } from '../src/ai.js';
-import * as T from '../src/track.js';
-import { groundHeight, groundSlope, roadHeight, roadDistance } from '../src/terrain.js';
-import { surfaceAt, ASPHALT, DIRT } from '../src/surfaces.js';
+import { Game, mulberry, DT } from '../src/sim/game.js';
+import { createAI } from '../src/sim/ai.js';
+import * as T from '../src/sim/track.js';
+import { groundHeight, groundSlope, roadHeight, roadDistance } from '../src/sim/terrain.js';
+import { surfaceAt, ASPHALT, DIRT } from '../src/sim/surfaces.js';
 
 // Banene er ren logikk, så disse testene kjører rett i node over mange frø uten nettleser. Hver regel samler bruddene i en
 // liste (med frø og sted), så en feil viser hvor den er, og så testene går fort (expect er dyrt i lange løkker).

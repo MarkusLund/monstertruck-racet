@@ -1,18 +1,18 @@
 import { DurableObject } from 'cloudflare:workers';
-import { Game, DT, MAX_PLAYERS } from '../src/game.js';
-import { createAI, LEVELS } from '../src/ai.js';
-import { useTerrain } from '../src/terrain.js';
-import { EventLog } from '../src/evlog.js';
-import { newSetup, mergeSetup, raceSeed, assignTrucks, nextTruck, isTruck } from '../src/setup.js';
+import { Game, DT, MAX_PLAYERS } from '../src/sim/game.js';
+import { createAI, LEVELS } from '../src/sim/ai.js';
+import { useTerrain } from '../src/sim/terrain.js';
+import { EventLog } from '../src/sim/evlog.js';
+import { newSetup, mergeSetup, raceSeed, assignTrucks, nextTruck, isTruck } from '../src/sim/setup.js';
+import { readInput, takeInput, IDLE } from '../src/sim/remote.js';
+import { SIM_VERSION } from '../src/sim/version.js';
 
 // Spillserver på Cloudflare: ett Durable Object per rom (?room=...) kjører hele simuleringen (60 Hz) og
 // sender 30 øyeblikksbilder i sekundet til alle spillere. Alle er vanlige klienter (se src/net.js og
-// clientMessage i src/main.js), så ingen maskin trenger å være vert. Meldingsformatet er det samme som relayen bruker.
+// clientMessage i src/client.js), så ingen maskin trenger å være vert. Meldingsformatet er det samme som relayen bruker.
 
-const IDLE = { throttle: 0, steer: 0, brake: 0, jump: false };
 // Hvor lenge et tomt rom holder på løpet (pauset), så en spiller som laster siden på nytt kommer tilbake til samme løp.
 const EMPTY_GRACE = 60_000;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Nøkkel for AI-plasser i slots (ingen nettleser har en nøkkel som starter med @).
 const AI_KEY = '@ai';
 
@@ -36,7 +36,7 @@ export class GameRoom extends DurableObject {
     this.acc = 0;
   }
 
-  // Oppsettet er felles for rommet: bane og runder (se src/setup.js), antall AI-motstandere (0–4) og nivået deres.
+  // Oppsettet er felles for rommet: bane og runder (se src/sim/setup.js), antall AI-motstandere (0–4) og nivået deres.
   // fresh: ingen har rørt det ennå, så den første spilleren kan legge inn valgene sine fra sist.
   resetSetup() {
     this.setup = newSetup(Math.floor(Math.random() * 2 ** 31));
@@ -69,7 +69,7 @@ export class GameRoom extends DurableObject {
     this.peers.set(id, { ws, input: IDLE, key, ready: false, truck: null });
     clearTimeout(this.emptyTimer);
     this.emptyTimer = null;
-    this.send(ws, { t: 'hello', id, host: true });
+    this.send(ws, { t: 'hello', id, host: true, v: SIM_VERSION });
     if (this.game.state === 'menu') this.sendLobby();
     else {
       let slot = this.slots.indexOf(key);
@@ -101,7 +101,7 @@ export class GameRoom extends DurableObject {
     try { m = JSON.parse(data); } catch { return; }
     if (!p || !m) return;
     if (m.t === 'in') {
-      if (Number.isFinite(m.th) && Number.isFinite(m.st)) p.input = { throttle: clamp(m.th, 0, 1), steer: clamp(m.st, -1, 1), brake: clamp(+m.br || 0, 0, 1), jump: !!m.jp };
+      readInput(p, m, Date.now());
     } else if (m.t === 'watch') {
       p.watch = true; // ren tilskuerskjerm (?watch), tar aldri en plass i løpet
       if (this.game.state === 'menu') this.sendLobby();
@@ -233,7 +233,8 @@ export class GameRoom extends DurableObject {
       useTerrain(game.terrain); // andre rom i samme isolat kan ha byttet terreng
       const inputs = game.trucks.map((_, i) => {
         if (this.slots[i] === AI_KEY) return this.ais[i].input(game, i); // også under nedtellingen (rakettstart)
-        return this.peerByKey(this.slots[i])?.input || IDLE;
+        const p = this.peerByKey(this.slots[i]);
+        return p ? takeInput(p, now) : IDLE;
       });
       game.step(inputs);
       this.log.add(game.events);

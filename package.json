@@ -10,6 +10,8 @@
     "tunnel": "cloudflared tunnel --metrics 127.0.0.1:20241 --url http://localhost:5173",
     "dev": "vite",
     "build": "vite build",
+    "build:app": "vite build --mode app",
+    "ios": "npm run build:app && xcodegen -s ios/project.yml && open ios/Monstertruck.xcodeproj",
     "preview": "vite preview --open",
     "test": "playwright test",
     "cf:dev": "vite build && wrangler dev",

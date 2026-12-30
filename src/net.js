@@ -1,17 +1,21 @@
-import { TRUCK_FIELDS } from './game.js';
+import { TRUCK_FIELDS } from './sim/game.js';
 
 // Forbindelse mot relayen (se server/relay.js). WebSocket brukes til lobby, oppsett og som reserve.
 // I tillegg prøver vi å åpne en direkte WebRTC-datakanal (uordnet, uten gjensending = UDP-lignende) mellom
 // verten og hver fjernspiller. Input og øyeblikksbilder går da rett mellom maskinene uten omvei om ngrok/tunnel.
 const ICE = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] };
-const FAST = new Set(['snap', 'in']);
+export const FAST = new Set(['snap', 'in', 'buzz']); // går helst på den raske kanalen
+// Det eneste en klient får si til en vert. Resten (som `peer` og `hostgone`) kommer bare fra relayen eller appen selv.
+export const FROM_CLIENT = new Set(['in', 'watch', 'ai', 'set', 'truck', 'start', 'menu', 'pad', 'nav', 'bye']);
 
 export class Net {
-  constructor(role, room, handlers, pid = null) {
+  // server: adressen til en annen spillserver (wss://vert). Appen bruker det mot Cloudflare; ellers samme vert som siden.
+  constructor(role, room, handlers, pid = null, server = null) {
     this.role = role;
     this.room = room;
     this.pid = pid;
     this.handlers = handlers;
+    this.server = server;
     this.ws = null;
     this.stopped = false;
     this.links = new Map(); // host: peer-id -> forbindelse; klient: 0 -> forbindelse
@@ -24,12 +28,14 @@ export class Net {
   open() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const pid = this.pid ? `&pid=${encodeURIComponent(this.pid)}` : '';
-    const ws = new WebSocket(`${proto}://${location.host}/ws?role=${this.role}&room=${encodeURIComponent(this.room)}${pid}`);
+    const ws = new WebSocket(`${this.server || `${proto}://${location.host}`}/ws?role=${this.role}&room=${encodeURIComponent(this.room)}${pid}`);
     this.ws = ws;
     ws.onopen = () => this.handlers.open?.();
     ws.onmessage = (e) => {
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
+      // Relayen merker det som kommer fra en klient med `from`.
+      if (this.role === 'host' && m.from != null && m.t !== 'rtc' && !FROM_CLIENT.has(m.t)) return;
       if (m.t === 'busy') this.stopped = true;
       if (m.t === 'rtc') return this.signal(m);
       if (m.t === 'peer') {
@@ -52,6 +58,12 @@ export class Net {
       this.lastQ = m.q;
     }
     this.handlers.message?.(m);
+  }
+
+  // Kobler fra for godt, uten nye forsøk.
+  stop() {
+    this.stopped = true;
+    this.ws?.close();
   }
 
   get connected() { return !!this.ws && this.ws.readyState === 1; }
@@ -83,7 +95,10 @@ export class Net {
     ch.onmessage = (e) => {
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
-      if (this.role === 'host') m.from = id;
+      if (this.role === 'host') {
+        if (!FROM_CLIENT.has(m?.t)) return;
+        m.from = id;
+      }
       this.deliver(m);
     };
     ch.onopen = () => this.handlers.rtc?.();

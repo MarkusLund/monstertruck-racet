@@ -1,7 +1,7 @@
 // Beste løptid, lagret i localStorage: totalt og per bane (frø). Tider med ulikt antall runder kan ikke sammenlignes, så
 // hvert rundetall har sin egen liste. All tilgang er pakket inn i try/catch, så spillet fungerer også når lagring er
 // blokkert (privat vindu, ingen tilgang).
-import { LAPS } from './game.js';
+import { LAPS } from './sim/game.js';
 
 const KEY = 'monstertruck.records.v1';
 const MAX_SEEDS = 50;

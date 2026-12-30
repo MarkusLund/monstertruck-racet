@@ -3,8 +3,8 @@ import { open } from './helpers.js';
 
 // Kjører ett helt løp med én AI-truck i ren simulering (uten main.js-løkka) og returnerer sluttid og antall redninger.
 const runRace = (page, seed, level, maxSeconds = 400) => page.evaluate(async ([seed, level, maxSeconds]) => {
-  const { Game, DT } = await import('/src/game.js');
-  const { createAI } = await import('/src/ai.js');
+  const { Game, DT } = await import('/src/sim/game.js');
+  const { createAI } = await import('/src/sim/ai.js');
   const game = new Game(() => 0.5, 1);
   game.start(1, seed);
   const ai = createAI(seed, 0, level);
@@ -59,8 +59,8 @@ test('AI er deterministisk for samme frø og nivå', async ({ page }) => {
 test('AI kommer seg i gang igjen etter å ha stått vendt feil vei', async ({ page }) => {
   await open(page);
   const dist = await page.evaluate(async () => {
-    const { Game, DT } = await import('/src/game.js');
-    const { createAI } = await import('/src/ai.js');
+    const { Game, DT } = await import('/src/sim/game.js');
+    const { createAI } = await import('/src/sim/ai.js');
     const game = new Game(() => 0.5, 1);
     game.start(1, 7);
     while (game.state !== 'racing') game.step([{ throttle: 0, steer: 0 }]);

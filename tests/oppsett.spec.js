@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { mockGamepads, open, advance, state, padSet, padAxis } from './helpers.js';
-import { BIOMES, biomeForSeed } from '../src/biomes.js';
-import { TRUCKS } from '../src/trucks.js';
-import { SUGGESTIONS, newSetup, mergeSetup, raceSeed, suggestSeeds, assignTrucks, nextTruck } from '../src/setup.js';
+import { BIOMES, biomeForSeed } from '../src/sim/biomes.js';
+import { TRUCKS } from '../src/sim/trucks.js';
+import { SUGGESTIONS, newSetup, mergeSetup, raceSeed, suggestSeeds, assignTrucks, nextTruck } from '../src/sim/setup.js';
 
-// Oppsettskjermen: banevalg, runder, trucker og at valgene huskes. Reglene i src/setup.js testes uten nettleser.
+// Oppsettskjermen: banevalg, runder, trucker og at valgene huskes. Reglene i src/sim/setup.js testes uten nettleser.
 const chosen = (page, row) => page.locator(`[data-row="${row}"] .on`);
 const setup = (page) => page.evaluate(() => window.__game.host.setup);
 const models = (page) => page.evaluate(() => window.__game.game.trucks.map((t) => t.model));

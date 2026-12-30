@@ -47,7 +47,7 @@ Macen ser ikke Switch 2-kontrollere som spillkontrollere av seg selv. Du trenger
 
 Styring på Switch 2: **ZR** gass, **ZL** rygg/brems, **Y** hopp (knappen til venstre), **venstre stikke** eller d-pad for sving, **A** eller **+** for å starte, og d-pad eller stikken for å velge i menyen.
 
-**Én Joy-Con 2 per spiller (UDP-bro).** switch2mac trenger Apples HID-entitlement for å lage virtuelle gamepader, og uten det ser ikke nettleseren kontrollerne. Da leser dev-serveren (`npm start`, kun localhost) switch2macs UDP-strøm på 127.0.0.1:24800–24803 og sender den videre til spillet (`server/joycon.js`, `src/joycon.js`). Hver Joy-Con holdes sidelengs og blir én spiller, som i Mario Kart: stikken styrer, knappen til høyre gasser, SL eller knappen nedenfor bremser/rygger, SR eller knappene oppe og til venstre hopper, +/− bekrefter. `?jcflip=1` snur oppsettet. Vibrasjon (treff, støt, landing, power-ups, mål) sendes tilbake til kontrolleren, og virker også på DualSense. Broen finnes ikke i Cloudflare-utgaven.
+**Én Joy-Con 2 per spiller (UDP-bro).** switch2mac trenger Apples HID-entitlement for å lage virtuelle gamepader, og uten det ser ikke nettleseren kontrollerne. Da leser dev-serveren (`npm start`, kun localhost) switch2macs UDP-strøm på 127.0.0.1:24800–24803 og sender den videre til spillet (`server/joycon.js`, `src/web/joycon.js`). Hver Joy-Con holdes sidelengs og blir én spiller, som i Mario Kart: stikken styrer, knappen til høyre gasser, SL eller knappen nedenfor bremser/rygger, SR eller knappene oppe og til venstre hopper, +/− bekrefter. `?jcflip=1` snur oppsettet. Vibrasjon (treff, støt, landing, power-ups, mål) sendes tilbake til kontrolleren, og virker også på DualSense. Broen finnes ikke i Cloudflare-utgaven.
 
 Feilsøking: kontrolleren kobler seg av etter noen sekunder hvis switch2mac ikke kjører. Vises den ikke i spillet, trykk en knapp på den med spillfanen i fokus, og sjekk at den står som tilkoblet i switch2mac. Åpne `?debug` hvis knappene virker feil.
 
@@ -98,6 +98,22 @@ npm run deploy     # bygger og deployer med wrangler
 npm run cf:dev     # kjører det samme lokalt på http://localhost:8787 (bruk ?role=client, ellers tror localhost at den er vert)
 ```
 
+## Appen for iPhone og iPad
+
+Samme spill i et Swift-skall (`ios/`), for iOS og iPadOS 26 og nyere. Krever Xcode og `brew install xcodegen`.
+
+```bash
+npm run ios    # bygger spillet, lager Xcode-prosjektet og åpner det
+```
+
+Slik kan dere spille:
+- **iPad med delt skjerm og iPhoner som kontrollere:** åpne «Spill sammen» på iPaden og trykk «Åpne for andre». På telefonene velger dere spillet, skriver koden og trykker «Bruk som kontroller». Opptil fem spillere. Telefonen kan også vris som et ratt.
+- **Hver sin skjerm:** det samme, men velg «Egen skjerm». Virker på samme Wi-Fi, eller uten ruter når verten krysser av for det.
+- **Over internett:** «Lag et rom» gir en romkode de andre skriver inn. Går via Cloudflare-serveren under.
+- **Vanlige kontrollere** gir hver sin spiller på delt skjerm.
+
+`?app` bak adressen til utviklingsserveren viser appen i en vanlig nettleser. Bakgrunn og valg står i `docs/ios/`.
+
 ## Tester
 
 ```bash
@@ -108,23 +124,25 @@ Playwright-testene simulerer to DualSense-kontrollere (mocket Gamepad API) og ta
 
 ## Struktur
 
-- `src/game.js`: spilltilstand, løp, mynter, power-ups, slipstream/strikk, kollisjon
-- `src/truck.js`: truckfysikk (gass, sving, hopp, effekter)
-- `src/track.js`: tilfeldig banegenerator, ramper, mynt- og boksplassering
-- `src/tracknames.js`, `src/surfaces.js`, `src/wrecks.js`: banenavn, underlag (gjørme, is, jord) og bilvrak
-- `src/biomes/`: ett landskap per par av filer, `<navn>.js` (terreng) og `<navn>-visual.js` (utseende)
+- `src/sim/game.js`: spilltilstand, løp, mynter, power-ups, slipstream/strikk, kollisjon
+- `src/sim/truck.js`: truckfysikk (gass, sving, hopp, effekter)
+- `src/sim/track.js`: tilfeldig banegenerator, ramper, mynt- og boksplassering
+- `src/sim/tracknames.js`, `src/sim/surfaces.js`, `src/sim/wrecks.js`: banenavn, underlag (gjørme, is, jord) og bilvrak
+- `src/sim/biomes/` og `src/render/biomes/`: ett landskap per par av filer, `<navn>.js` (terreng) og `<navn>-visual.js` (utseende)
 - `src/input.js`: tastatur og kontrollere
-- `src/render.js`: three.js-scene, skygger, delt skjerm (1–5 ruter). Delene ligger i `roadmesh.js`, `roadside.js`, `scenery.js`, `sky.js`, `truckmesh.js`, `propmesh.js`, `wreckmesh.js`, `fx.js`, `skidmarks.js` og `chasecam.js`
+- `src/render/render.js`: three.js-scene, skygger, delt skjerm (1–5 ruter). Delene ligger i `roadmesh.js`, `roadside.js`, `scenery.js`, `sky.js`, `truckmesh.js`, `propmesh.js`, `wreckmesh.js`, `fx.js`, `skidmarks.js` og `chasecam.js`
 - `src/hud.js`, `src/stats.js`: fartsmåler, meldinger, stilpoeng og rundetider
 - `src/racecenter.js`: tilskuerpanelet (minikart, runder igjen, stilling)
-- `src/countdown.js`: 3D-tall for nedtellingen
+- `src/render/countdown.js`: 3D-tall for nedtellingen
 - `src/net.js`: WebSocket-klient og glatting av øyeblikksbilder
 - `server/relay.js`: relay for flerspiller (Vite-plugin)
 - `src/sound.js`: lydmiksen, effekter, plassering (avstand og retning fra hver spillers truck) og styring av musikken
 - `src/engine-sound.js`: motorlyd (V8 bygget av enkelttenninger, automatgir, last, eksosresonanser)
-- `src/music.js`: prosedyremusikk (ny låt for hver bane, opptrapping på siste runde, fanfare i mål)
+- `src/music.js`, `src/music-songs.js`, `src/music-instruments.js`: musikken (sequencer, melodier per landskap, klanger)
+- `src/host.js`, `src/client.js`, `src/screen.js`: verten, fjernspilleren og HUD-en, satt sammen i `src/main.js`
+- `src/web/`, `src/app/`: inngangene til nettutgaven og appen. `ios/`: Swift-skallet
 - `server/worker.js`: Cloudflare Worker med ett Durable Object per rom som kjører simuleringen
-- `server/joycon.js`, `src/joycon.js`, `src/rumble.js`: UDP-bro for Joy-Con 2 og vibrasjon
+- `server/joycon.js`, `src/web/joycon.js`, `src/rumble.js`: UDP-bro for Joy-Con 2 og vibrasjon
 
 ## Lisens
 

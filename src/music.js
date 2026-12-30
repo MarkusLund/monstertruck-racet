@@ -1,235 +1,145 @@
-// Enkel prosedyremusikk: en liten sequencer (16-deler) med trommer, bass, akkorder, arpeggio og melodi.
-// Hver bane får sin egen låt: toneart, tempo, akkordrekker, rytmer og melodi lages fra banens frø, og biomet gir den
-// karakter (skala, groove og klang). Menyen har en rolig låt, løpet en drivende en som trappes opp på siste runde (høyere
-// tempo og en hel tone opp), og målgangen får en fanfare.
+// Musikken: en liten sequencer (16-deler) som spiller låtene fra music-songs.js med klangene fra music-instruments.js.
+// Hver bane får sin egen låt med vers, refreng og roligere partier. Lagene kommer og går, melodien bytter instrument for hver
+// runde, og på siste runde tar refrengene over (litt høyere tempo og en hel tone opp). Nedtellingen bygger opp mot grunntonen,
+// målgangen avslutter banens egen krok, og menyen har en rolig låt.
 import { rng } from './engine-sound.js';
+import { hz, Instruments, LEADS } from './music-instruments.js';
+import { chordDegrees, decorate, FILLS, GROOVES, inChord, makeSong, semis } from './music-songs.js';
+
+export { makeSong };
 
 const LOOKAHEAD = 0.15; // så langt fram (sekunder) noter planlegges
-const hz = (m) => 440 * 2 ** ((m - 69) / 12);
-const MINOR = [0, 2, 3, 5, 7, 8, 10];
-const MAJOR = [0, 2, 4, 5, 7, 9, 11];
-const DORIAN = [0, 2, 3, 5, 7, 9, 10];
-const PHRYGIAN = [0, 1, 3, 5, 7, 8, 10];
-const FINAL_TEMPO = 1.08; // siste runde går litt fortere
-const mod7 = (d) => ((d % 7) + 7) % 7;
-// Halvtoner over grunntonen for et skalatrinn (trinn kan være negative eller gå over flere oktaver).
-const semis = (d, scale = MINOR) => scale[mod7(d)] + 12 * Math.floor(d / 7);
-// Treklangen på et trinn. I moll får dominanten (trinn 4) stor ters (harmonisk moll), så den drar tilbake mot grunntonen.
-const triad = (d, scale) => [semis(d, scale), semis(d + 2, scale) + (scale === MINOR && mod7(d) === 4 ? 1 : 0), semis(d + 4, scale)];
+const FINAL_TEMPO = 1.06; // siste runde går litt fortere
+const ENGINE_DIP = -4; // dB: rom rundt 350 Hz, der motorene ligger
 
-// Akkordrekker som skalatrinn (0 = i), én akkord per takt.
-const PROGRESSIONS = [
-  [0, 5, 2, 6], // i VI III VII
-  [0, 6, 5, 6], // i VII VI VII
-  [0, 3, 5, 4], // i iv VI V
-  [5, 6, 0, 0], // VI VII i i
-  [0, 5, 3, 4], // i VI iv V
-  [0, 2, 6, 5], // i III VII VI
-  [3, 5, 6, 0], // iv VI VII i
-];
-
-// Biomenes særpreg. Det som ikke er nevnt, velges fritt fra frøet. bpm legges til tempoet, og arpWave/arpCut/leadWave gir klangen.
-const STYLES = {
-  orken: { scale: PHRYGIAN, progs: [[0, 1, 0, 1], [0, 1, 2, 1], [0, 6, 1, 0], [5, 1, 0, 0]], grooves: ['galopp', 'rock'], arpWave: 'triangle' },
-  sno: { bpm: -4, grooves: ['dans', 'rock'], arpWave: 'sine', arpCut: 7000, arpOctave: 12 },
-  strand: { scale: MAJOR, progs: [[0, 4, 5, 3], [0, 5, 3, 4], [0, 3, 4, 4], [3, 4, 0, 0]], grooves: ['dans', 'rock'], arpWave: 'triangle' },
-  vulkan: { bpm: 8, grooves: ['galopp'], roots: [40, 41], bass: ['r.rrr.rrr.rrr.on', 'rr.rrr.rrr.rro.f'], leadWave: 'sawtooth' },
-  host: { scale: DORIAN, progs: [[0, 3, 0, 6], [0, 6, 3, 0], [0, 3, 6, 0], [6, 3, 0, 0]], grooves: ['rock', 'galopp'], leadWave: 'triangle' },
-  mane: { bpm: -8, grooves: ['halv', 'dans'], arpWave: 'sine', arpCut: 5000, pad: 1.5 },
-  by: { bpm: -4, grooves: ['dans'], bass: ['r.r.r.r.r.r.r.o.', 'rrrrrrrrrrrrrron'], arpEvery: 1, arpWave: 'square', arpCut: 3400 },
-};
-
-// Trommer (16 steg per takt): x = slag, X = aksent, o = åpen hihat.
-const GROOVES = {
-  rock: { k: 'x.....x.x.......', s: '....X.......X...', h: 'x.x.x.x.x.x.x.x.' },
-  dans: { k: 'x...x...x...x...', s: '....X.......X...', h: '..o...o...o...o.' },
-  galopp: { k: 'x.x...x.x.x...x.', s: '....X.......X..x', h: 'xxXxxxXxxxXxxxXx' },
-  halv: { k: 'x.........x.....', s: '........X.......', h: 'x...x...x...x...' },
-  stille: { k: 'x.......x.......', s: '................', h: '..x...x...x...x.' },
-};
-// Basslinjer: r = grunntone, o = oktaven over, f = kvinten, n = neste akkords grunntone.
-const BASSLINES = ['r.r.r.r.r.r.r.o.', 'r..r..r.r..r..o.', 'r.rrr.rrr.rrr.on', 'r...r.o.r..rf.n.', 'rr.rrr.rrr.rro.f'];
-// Arpeggio: indekser i [grunntone, ters, kvint, oktav].
-const ARPS = [[0, 1, 2, 3], [0, 2, 1, 3, 2, 1], [0, 1, 2, 1], [3, 2, 1, 0], [0, 2, 3, 2]];
-// Melodirytmer for én takt: [steg, varighet i 16-deler].
-const RHYTHMS = [
-  [[0, 3], [3, 3], [6, 2], [8, 4], [12, 4]],
-  [[0, 2], [2, 2], [4, 4], [8, 2], [10, 2], [12, 4]],
-  [[0, 4], [4, 2], [6, 2], [8, 6], [14, 2]],
-  [[0, 3], [3, 3], [6, 4], [10, 2], [12, 2], [14, 2]],
-  [[2, 2], [4, 2], [6, 2], [8, 3], [11, 3], [14, 2]],
-  [[0, 6], [6, 2], [8, 2], [10, 2], [12, 4]],
-];
-const CADENCES = [[[0, 3], [3, 3], [6, 10]], [[0, 2], [2, 2], [4, 4], [8, 8]], [[0, 8], [8, 8]]];
-const MEL_LO = 2, MEL_HI = 11; // melodiens omfang i skalatrinn
-
-// Melodi over fire takter: takt 1 er et motiv, takt 3 gjentar det (flyttet så det passer akkorden), takt 4 lander
-// på akkordens grunntone. Tunge slag får akkordtoner, de lette går trinnvis. `start` gir samme åpning som en annen melodi.
-function makeMelody(r, prog, start = null) {
-  const pick = (a) => a[Math.floor(r() * a.length)];
-  const opening = start && start.filter((n) => n.step < 16);
-  // Takt 3 gjentar motivet fra takt 1, så den må ha samme rytme (også når åpningen er lånt fra en annen melodi).
-  const first = opening ? opening.map((n) => [n.step, n.dur]) : pick(RHYTHMS);
-  const rhythms = [first, pick(RHYTHMS), first, pick(CADENCES)];
-  const notes = [];
-  const motif = [];
-  let prev = 4 + Math.floor(r() * 3);
-  for (let b = 0; b < 4; b++) {
-    const tones = [0, 2, 4].map((k) => mod7(prog[b] + k));
-    const isTone = (d) => tones.includes(mod7(d));
-    const snap = (d) => {
-      const order = r() < 0.5 ? [0, 1, -1, 2, -2, 3, -3] : [0, -1, 1, -2, 2, -3, 3];
-      for (const k of order) if (isTone(d + k) && d + k >= MEL_LO && d + k <= MEL_HI) return d + k;
-      return d;
-    };
-    if (b === 0 && opening) {
-      for (const n of opening) { notes.push({ ...n }); motif.push(n.deg); prev = n.deg; }
-      continue;
-    }
-    const shift = b === 2 ? snap(motif[0]) - motif[0] : 0;
-    rhythms[b].forEach(([st, dur], k) => {
-      const strong = st % 8 === 0 || dur >= 4;
-      let d;
-      if (b === 2) d = motif[k] + shift;
-      else if (b === 3 && k === rhythms[b].length - 1) {
-        const root = mod7(prog[b]);
-        d = [root, root + 7, root + 14].reduce((best, x) => (Math.abs(x - prev) < Math.abs(best - prev) && x <= MEL_HI ? x : best), root + 7);
-      } else d = prev + (strong ? pick([-2, -1, 0, 1, 2]) : pick([-2, -1, -1, 1, 1, 2]));
-      if (d < MEL_LO) d += 2;
-      if (d > MEL_HI) d -= 2;
-      if (strong && !isTone(d)) d = snap(d);
-      notes.push({ step: b * 16 + st, dur, deg: d });
-      if (b === 0) motif.push(d);
-      prev = d;
-    });
-  }
-  return notes;
-}
-
-// Melodien endres litt hver gang den kommer tilbake: én tone på et lett slag flyttes et trinn (aldri sluttonen).
-// Den høres fortsatt ut som samme melodi, men blir aldri helt lik.
-function mutate(mel, r) {
-  const n = mel[Math.floor(r() * (mel.length - 1))];
-  const d = n.deg + (r() < 0.5 ? -1 : 1);
-  if (n.step % 8 !== 0 && d >= MEL_LO && d <= MEL_HI) n.deg = d;
-}
-
-export function makeSong(seed, menu, biome = '') {
-  const r = rng(seed * 7919 + 13);
-  const pick = (a) => a[Math.floor(r() * a.length)];
-  const style = STYLES[biome] || {};
-  const progs = style.progs || PROGRESSIONS;
-  const progA = pick(progs);
-  let progB = pick(progs);
-  while (progB === progA) progB = pick(progs);
-  const song = {
-    root: pick(style.roots || [40, 41, 42, 43, 45]), // bassens grunntone (E2–A2)
-    bpm: (menu ? 96 + 4 * Math.floor(r() * 3) : 128 + 4 * Math.floor(r() * 5)) + (style.bpm || 0),
-    progA, progB,
-    groove: menu ? 'halv' : pick(style.grooves || ['rock', 'dans', 'galopp']),
-    bass: pick(style.bass || BASSLINES),
-    arp: pick(ARPS),
-    arpEvery: r() < 0.6 ? 1 : 2, // 16-deler eller 8-deler
-    scale: style.scale || MINOR,
-    arpWave: style.arpWave || 'square',
-    arpCut: style.arpCut || 2600,
-    arpOctave: style.arpOctave || 0,
-    leadWave: style.leadWave || 'square',
-    padLevel: style.pad || 1,
-  };
-  if (style.arpEvery) song.arpEvery = style.arpEvery;
-  song.melA = makeMelody(r, progA);
-  song.melB = makeMelody(r, progB);
-  song.melB2 = makeMelody(r, progB, song.melB);
-  return song;
-}
-
-// Deler på fire takter. filter: hvor åpent musikkfilteret er (0..1), sweep: åpnes gradvis gjennom delen.
+// Deler. chords: A = verset, B = refrenget. drums, bass, comp, arp, pad: lagene (og hvor sterke de er).
+// open: hvor åpent musikkfilteret er (0..1), sweep: åpnes gradvis hit. build: bare det viktigste i første halvdel.
+// hook: bare kroken spilles, med pause der svaret skulle vært. fill: overgang i siste takt.
 const PARTS = {
-  intro: { prog: 'A', drums: 'stille', bass: 0.7, filter: 0.3, sweep: 0.85 },
-  vers: { prog: 'A', drums: true, bass: 1, arp: 0.8 },
-  vers2: { prog: 'A', drums: true, bass: 1, arp: 1, pad: 0.6 },
-  refreng: { prog: 'B', drums: true, bass: 1, arp: 0.45, pad: 1, lead: 'melB', crash: true },
-  refreng2: { prog: 'B', drums: true, bass: 1, arp: 0.45, pad: 1, lead: 'melB2' },
-  brekk: { prog: 'A', drums: 'halv', pad: 1, arp: 0.8, filter: 0.45, riser: true },
-  meny: { prog: 'A', drums: true, bass: 0.6, pad: 0.8, arp: 0.5, filter: 0.62 },
-  meny2: { prog: 'B', drums: true, bass: 0.6, pad: 0.8, arp: 0.35, lead: 'melB', filter: 0.62 },
+  intro: { bars: 4, chords: 'A', drums: 'vers', bass: 0.9, comp: 0.9, arp: 0.8, build: true, fill: true },
+  vers: { bars: 8, chords: 'A', drums: 'vers', bass: 0.85, comp: 0.7, lead: 'melA', fill: true },
+  vers2: { bars: 8, chords: 'A', drums: 'vers', bass: 0.9, comp: 0.7, arp: 0.7, lead: 'melA', fill: true },
+  refreng: { bars: 8, chords: 'B', drums: 'refreng', bass: 1, comp: 1, pad: 0.9, lead: 'melB', crash: true },
+  refreng2: { bars: 8, chords: 'B', drums: 'refreng', bass: 1, comp: 0.9, pad: 0.9, arp: 0.5, lead: 'melB2', harmony: true, crash: true },
+  bro: { bars: 8, chords: 'B', drums: 'vers', bass: 0.8, arp: 1, pad: 1.1, lead: 'melB', hook: true, build: true, open: 0.72, sweep: 0.95, fill: true },
+  pust: { bars: 4, chords: 'A', drums: 'vers', bass: 0.8, comp: 0.8, pad: 0.8, build: true, open: 0.8 },
+  menyvers: { bars: 8, chords: 'A', drums: 'vers', bass: 0.7, comp: 0.9, pad: 0.8, lead: 'melA', open: 0.8 },
+  menyrefreng: { bars: 8, chords: 'B', drums: 'refreng', bass: 0.8, comp: 0.8, pad: 1, lead: 'melB', open: 0.85 },
+  menyrefreng2: { bars: 8, chords: 'B', drums: 'refreng', bass: 0.8, pad: 1, arp: 0.8, lead: 'melB2', open: 0.85 },
+  menyluft: { bars: 8, chords: 'A', bass: 0.7, pad: 1, arp: 0.9, open: 0.7 },
+  nedtelling: { bars: 4, drums: 'vers', pad: 1.3, open: 0.45, sweep: 0.8 },
 };
 const FORMS = {
-  race: ['intro', 'vers', 'vers2', 'refreng', 'refreng2', 'brekk', 'vers2', 'refreng', 'refreng2'],
-  final: ['refreng', 'refreng2', 'vers2', 'refreng', 'refreng2', 'vers2'],
-  menu: ['meny', 'meny', 'meny2', 'meny2'],
+  race: ['intro', 'refreng', 'vers', 'refreng2', 'pust', 'vers2', 'refreng', 'bro'],
+  final: ['refreng2', 'vers2', 'refreng', 'bro'],
+  menu: ['menyluft', 'menyvers', 'menyrefreng', 'menyluft', 'menyrefreng2', 'menyvers'],
+  countdown: ['nedtelling'],
 };
-const LOOP_FROM = { race: 1, final: 0, menu: 0 }; // hit hopper formen når den er spilt ferdig
+const LOOP_FROM = { race: 1, final: 0, menu: 0, countdown: 0 }; // hit hopper formen når den er spilt ferdig
+// Hver stemme har sin plass i miksen: nivå, panorering, ekko og romklang.
+const CHANNELS = {
+  drums: { pan: 0, verb: 0.08 },
+  bass: { pan: 0 },
+  comp: { level: 0.6, pan: -0.3, verb: 0.15 },
+  arp: { level: 0.55, pan: 0.35, verb: 0.15, delay: 0.3 },
+  pad: { pan: 0, verb: 0.4 },
+  lead: { pan: 0.05, verb: 0.25, delay: 0.2 },
+};
 const cutoff = (f) => 200 * 90 ** f; // 0 → 200 Hz, 1 → 18 kHz
+// Flytter en tone oktavvis inn i oktaven fra `low` og opp, så akkordene ligger tett og bare flytter seg litt mellom taktene.
+const fold = (m, low) => low + ((((m - low) % 12) + 12) % 12);
 
 export class Music {
-  constructor(ctx, out, reverb, noise) {
+  constructor(ctx, out, reverb) {
     this.ctx = ctx;
-    this.noise = noise;
     this.rand = rng(0x6d75);
+    this.kit = new Instruments(ctx);
     this.reverb = reverb;
     this.enabled = true;
     this.mode = 'off';
     this.key = '';
     this.perf = null;
     this.pendingMenu = 0;
-    // Musikkbuss: et filter som kan lukkes (intro, brekk, meny) og et ekko for arpeggio og melodi.
-    this.filter = ctx.createBiquadFilter();
-    this.filter.type = 'lowpass';
-    this.filter.frequency.value = 18000;
-    this.filter.Q.value = 0.8;
-    this.filter.connect(out);
+    this.menuSeed = 4;
+    // Musikkbuss: et filter som kan lukkes (bro, meny), en liten dal i mellomtonen og et ekko for arpeggio og melodi.
+    this.dip = this.biquad('peaking', 350, 0.7, out);
+    this.filter = this.biquad('lowpass', 18000, 0.6, this.dip);
     this.delay = ctx.createDelay(1);
-    const fb = ctx.createGain(), dl = ctx.createBiquadFilter(), wet = ctx.createGain();
-    fb.gain.value = 0.32;
-    dl.type = 'lowpass';
-    dl.frequency.value = 2400;
-    wet.gain.value = 0.3;
-    this.delay.connect(dl).connect(fb).connect(this.delay);
-    dl.connect(wet).connect(this.filter);
+    const dl = this.biquad('lowpass', 2200, 0.5, this.gain(this.filter, 0.35));
+    this.delay.connect(dl);
+    dl.connect(this.gain(this.delay, 0.3));
+    this.lfo = ctx.createOscillator(); // felles vibrato
+    this.lfo.frequency.value = 5.2;
+    this.lfo.start();
     this.timer = setInterval(() => this.tick(), 25);
   }
 
-  // mode: 'menu', 'race', 'finish' (fanfare, så menylåten) eller 'off'. Kalles hver frame; gjør bare noe ved endring.
+  // mode: 'menu', 'countdown', 'race', 'finish' (avslutning, så menylåten) eller 'off'. Kalles hver frame; gjør bare noe ved endring.
   play(mode, seed = 0, { win = true, biome = '' } = {}) {
     const key = `${mode}|${mode === 'race' ? seed : ''}`;
     if (key === this.key) return;
     this.key = key;
     this.mode = mode;
     this.pendingMenu = 0;
+    if (mode === 'menu' && this.perf?.form === 'menu') return; // menylåten er alt i gang etter målgangen
+    const up = this.perf?.transpose || 0;
     this.fadeOut();
     const t = this.ctx.currentTime;
     if (mode === 'race') this.start(makeSong(seed, false, biome), 'race', t + 0.02);
-    else if (mode === 'menu') this.start(makeSong(4, true), 'menu', t + 0.4);
-    else if (mode === 'finish') { this.fanfare(t + 0.05, win); this.pendingMenu = t + 4.5; }
+    else if (mode === 'countdown') this.start({ ...makeSong(seed, false, biome), bpm: 120, swing: 0, groove: 'nedtelling' }, 'countdown', t + 0.02);
+    else if (mode === 'menu') this.start(makeSong(this.menuSeed, true), 'menu', t + 0.4);
+    else if (mode === 'finish') {
+      this.pendingMenu = this.ending(makeSong(seed, false, biome), t + 0.05, win, up);
+      this.menuSeed = seed; // en ny variant av menylåten etter hvert løp
+    }
   }
 
-  // Siste runde: refrengene tar over, trommene får mer driv, tempoet øker og alt løftes en hel tone fra neste firetaktsdel.
-  setFinal(on) { if (this.perf && this.perf.form !== 'menu') this.perf.wantFinal = on; }
+  // Siste runde: refrengene tar over, tempoet øker og alt løftes en hel tone fra neste totaktsdel.
+  setFinal(on) { if (this.perf?.form === 'race') this.perf.wantFinal = on; }
+
+  // Hvor mange runder som er kjørt. Fra neste totaktsdel bytter melodien instrument, og det kommer til mer slagverk.
+  setLap(lap) { if (this.perf?.form === 'race') this.perf.wantLap = lap; }
 
   setEnabled(on) {
     this.enabled = on;
     if (!on) { this.fadeOut(); this.key = ''; }
   }
 
-  // En «fremføring»: alt en låt spiller (også ekko og romklang) går gjennom én forsterker, så den kan tones ut samlet.
+  // En «fremføring»: alt en låt spiller (også ekko og romklang) går gjennom egne forsterkere, så den kan tones ut samlet.
   output(level) {
-    const out = this.gain(this.filter, level);
-    return { out, toDelay: this.gain(this.delay, 1), toVerb: this.gain(this.reverb, 1) };
+    const io = { out: this.gain(this.filter, level), toDelay: this.gain(this.delay, 1), toVerb: this.gain(this.reverb, 1), channels: {} };
+    for (const [name, { level: v = 1, pan, verb, delay }] of Object.entries(CHANNELS)) {
+      const g = this.ctx.createGain();
+      g.gain.value = v;
+      let node = g;
+      if (pan) {
+        node = this.ctx.createStereoPanner();
+        node.pan.value = pan;
+        g.connect(node);
+      }
+      node.connect(io.out);
+      if (verb) node.connect(this.gain(io.toVerb, verb));
+      if (delay) node.connect(this.gain(io.toDelay, delay));
+      io.channels[name] = g;
+    }
+    return io;
   }
 
   start(song, form, at) {
     const io = this.output(0.0001);
-    const level = 0.7;
     io.out.gain.setValueAtTime(0.0001, at);
-    io.out.gain.exponentialRampToValueAtTime(level, at + (form === 'menu' ? 1.5 : 0.05));
+    io.out.gain.exponentialRampToValueAtTime(1, at + (form === 'menu' ? 1.5 : 0.05));
     for (const g of [io.toDelay, io.toVerb]) {
       g.gain.setValueAtTime(0.0001, at);
       g.gain.exponentialRampToValueAtTime(1, at + 0.05);
     }
+    this.dip.gain.setTargetAtTime(form === 'menu' ? 0 : ENGINE_DIP, at, 0.1);
     this.delay.delayTime.setValueAtTime((60 / song.bpm / 4) * 3, at);
-    this.perf = { ...io, song, form, step: 0, next: at, stepDur: 60 / song.bpm / 4, pos: 0, part: null, final: false, wantFinal: false, transpose: 0, heard: {} };
+    this.perf = {
+      ...io, song, form, step: 0, next: at, stepDur: 60 / song.bpm / 4,
+      pos: 0, bar: -1, turn: 0, lap: 0, wantLap: 0, final: false, wantFinal: false, transpose: 0,
+    };
+    this.setPart(this.perf);
   }
 
   release(io, t = this.ctx.currentTime) {
@@ -252,7 +162,7 @@ export class Music {
 
   tick() {
     const t = this.ctx.currentTime;
-    if (this.pendingMenu && t >= this.pendingMenu) { this.pendingMenu = 0; this.mode = 'menu'; this.start(makeSong(4, true), 'menu', t + 0.05); }
+    if (this.pendingMenu && t >= this.pendingMenu) { this.pendingMenu = 0; this.mode = 'menu'; this.start(makeSong(this.menuSeed, true), 'menu', t + 0.05); }
     this.scheduleUntil(t + LOOKAHEAD);
   }
 
@@ -267,7 +177,7 @@ export class Music {
       // Telles fram før steget spilles: en feil i ett steg skal aldri føre til at det samme steget spilles om igjen.
       p.next += p.stepDur;
       p.step++;
-      try { this.playStep(p, step, t); } catch (err) { console.error('musikk:', err); }
+      try { this.playStep(p, step % 16, t); } catch (err) { console.error('musikk:', err); }
     }
   }
 
@@ -278,100 +188,114 @@ export class Music {
     this.delay.delayTime.setTargetAtTime(p.stepDur * 3, t, 0.1);
   }
 
-  newBar(p, bar, t) {
-    const inPart = bar % 4;
-    if (inPart === 0) {
-      if (bar > 0) p.pos++;
-      if (p.wantFinal !== p.final) { p.final = p.wantFinal; p.pos = 0; p.transpose = p.final ? 2 : 0; this.setTempo(p, t); }
-      const form = FORMS[p.final ? 'final' : p.form];
-      if (p.pos >= form.length) p.pos = LOOP_FROM[p.final ? 'final' : p.form];
-      p.part = PARTS[form[p.pos]];
-      if (p.part.lead) {
-        p.heard[p.part.lead] = (p.heard[p.part.lead] || 0) + 1;
-        if (p.heard[p.part.lead] > 1) for (let k = 0; k < 2; k++) mutate(p.song[p.part.lead], this.rand);
+  // ---------- Formen ----------
+
+  setPart(p) { p.part = PARTS[FORMS[p.final ? 'final' : p.form][p.pos]]; }
+
+  newBar(p, t) {
+    p.bar++;
+    let crash = false;
+    if (p.bar % 2 === 0 && p.wantLap !== p.lap) { p.lap = p.wantLap; crash = true; }
+    if (p.bar % 2 === 0 && p.wantFinal !== p.final) {
+      Object.assign(p, { final: p.wantFinal, pos: 0, bar: 0, transpose: p.wantFinal ? 2 : 0 });
+      this.setTempo(p, t);
+      this.setPart(p);
+    } else if (p.bar >= p.part.bars) {
+      const name = p.final ? 'final' : p.form;
+      p.bar = 0;
+      if (++p.pos >= FORMS[name].length) {
+        // Neste gang gjennom formen spiller et annet instrument melodien, og svarene i refrenget pyntes på en ny måte.
+        p.pos = LOOP_FROM[name];
+        p.turn++;
+        p.song.melB2 = decorate(p.song.melB, this.rand);
       }
-      const next = form[p.pos + 1 < form.length ? p.pos + 1 : LOOP_FROM[p.final ? 'final' : p.form]];
-      p.nextCrash = !!PARTS[next].crash || p.wantFinal !== p.final;
+      this.setPart(p);
     }
-    const part = p.part;
-    const prog = part.prog === 'B' ? p.song.progB : p.song.progA;
-    p.degree = prog[inPart];
-    p.nextDegree = prog[(inPart + 1) % 4];
-    p.inPart = inPart;
-    p.fill = inPart === 3 && (p.nextCrash || p.wantFinal !== p.final);
-    const f = part.filter ?? 1;
-    const target = part.sweep ? f + (part.sweep - f) * ((inPart + 1) / 4) : f;
+    const { part, song, bar } = p;
+    if (crash || (bar === 0 && part.crash)) this.hit(p, 'bekken', t, 0.8);
+    const chordAt = (b) => (part.chords ? song.chords[part.chords][b % 8] : song.calm);
+    p.degree = chordAt(bar);
+    p.nextDegree = chordAt(bar + 1);
+    p.fill = bar % 2 === 1 && ((part.fill && bar === part.bars - 1) || p.wantFinal !== p.final) ? FILLS[Math.floor(this.rand() * FILLS.length)] : null;
+    p.thin = !!part.build && bar < part.bars / 2; // første halvdel av en oppbygging
+    const open = part.open ?? 1;
+    const target = part.sweep ? open + (part.sweep - open) * ((bar + 1) / part.bars) : open;
     this.filter.frequency.setTargetAtTime(cutoff(target), t, part.sweep ? 0.6 : 0.15);
   }
 
-  playStep(p, step, t) {
-    const s = step % 16, bar = Math.floor(step / 16);
-    if (s === 0) this.newBar(p, bar, t);
+  playStep(p, s, t) {
+    if (s === 0) this.newBar(p, t);
     const { part, song } = p;
+    if (s % 2) t += song.swing * p.stepDur;
     const root = song.root + p.transpose;
-    const chord = triad(p.degree, song.scale);
-    const drums = part.drums === true ? (p.final ? 'galopp' : song.groove) : part.drums;
+    const chord = chordDegrees(p.degree, song.seventh).map((d) => root + semis(d, song.scale));
 
-    if (s === 0 && (bar === 0 || (p.inPart === 0 && part.crash) || p.crashNow)) { this.crash(p, t); p.crashNow = false; }
-    if (drums) {
-      const g = GROOVES[drums];
-      if (g.k[s] !== '.') this.kick(p, t, 0.9);
-      if (p.fill && s >= 12) this.snare(p, t, 0.25 + 0.12 * (s - 12));
-      else if (g.s[s] !== '.') this.snare(p, t, g.s[s] === 'X' ? 0.55 : 0.25);
-      if (g.h[s] !== '.') this.hat(p, t, g.h[s] === 'X' ? 0.1 : 0.06, g.h[s] === 'o');
+    if (part.drums) this.drums(p, s, t);
+    if (part.bass && !p.thin) this.bassLine(p, s, t, root, chord);
+    if (part.pad && s === 0) this.pad(p, t, chord.slice(0, 3).map((m) => fold(m, 55)), 16 * p.stepDur, part.pad * song.pad);
+    if (part.comp) {
+      // Bassen har grunntonen, så akkordinstrumentet klarer seg med de andre tonene (færre toner og mindre grøt).
+      const { sound, hold } = song.comp;
+      const v = (Number(this.rhythm(p, song.comp)[s]) / 5) * part.comp * (song.seventh ? 0.75 : 1);
+      if (v) chord.slice(1).forEach((m, i) => this.note(p, 'comp', sound, t + i * 0.012, fold(m, 60), v, Math.min(hold, 16 - s) * p.stepDur));
     }
-    if (p.fill && s === 15) p.crashNow = true;
-    if (part.bass) {
-      const c = song.bass[s];
-      if (c !== '.') {
-        let gap = 1;
-        while (gap < 4 && song.bass[(s + gap) % 16] === '.') gap++;
-        const n = c === 'o' ? chord[0] + 12 : c === 'f' ? chord[0] + 7 : c === 'n' ? triad(p.nextDegree, song.scale)[0] : chord[0];
-        this.bass(p, t, root + (((n % 12) + 12) % 12) + (c === 'o' ? 12 : 0), gap * p.stepDur * 0.85, part.bass);
+    const step = song.arp.rhythms[(p.bar >> 2) % 2][s]; // arpeggioet bytter mønster hver fjerde takt
+    if (part.arp && step !== '.') {
+      const k = Number(step), n = chord.length;
+      const tones = chord.map((m) => fold(m, 64)).sort((a, b) => a - b);
+      this.note(p, 'arp', song.arp.sound, t, tones[k % n] + 12 * Math.floor(k / n), part.arp);
+    }
+    if (part.lead) this.melody(p, s, t, root);
+  }
+
+  drums(p, s, t) {
+    const groove = GROOVES[p.song.groove];
+    const layers = [groove[p.part.drums]];
+    if ((p.lap > 0 || p.final) && !p.thin && groove.ekstra) layers.push(groove.ekstra);
+    if (p.fill) layers.push(p.fill);
+    for (const lanes of layers) {
+      for (const [name, pattern] of Object.entries(lanes)) {
+        const v = Number(pattern[s]) / 9;
+        if (v) this.hit(p, name, t, v);
+        if (p.thin) break; // bare den første stemmen (sparken)
       }
     }
-    if (part.pad && s === 0) this.pad(p, t, chord.map((x) => root + 12 + (((x - 3) % 12) + 12) % 12 + 3), 16 * p.stepDur, part.pad * song.padLevel);
-    if (part.arp && s % song.arpEvery === 0) {
-      const tones = [chord[0], chord[1], chord[2], chord[0] + 12];
-      const k = song.arp[(step / song.arpEvery) % song.arp.length | 0];
-      this.arp(p, t, root + 24 + song.arpOctave + tones[k], part.arp);
-    }
-    if (part.lead) {
-      const mel = song[part.lead];
-      const at = p.inPart * 16 + s;
-      for (const n of mel) if (n.step === at) this.lead(p, t, root + 24 + semis(n.deg, song.scale), n.dur * p.stepDur, p.form === 'menu' ? 0.6 : 1);
-    }
-    if (part.riser && p.inPart === 3 && s === 0) this.riser(p, t, 16 * p.stepDur);
+  }
+
+  // Verset og refrenget har hver sin rytme i bassen og akkordene.
+  rhythm(p, layer) { return layer.rhythms[p.part.chords === 'B' ? 1 : 0]; }
+
+  bassLine(p, s, t, root, chord) {
+    const line = this.rhythm(p, p.song.bass);
+    const c = line[s];
+    if (c === '.' || c === '-') return;
+    let len = 1;
+    while (line[s + len] === '-') len++;
+    const low = fold(chord[0], 35);
+    const m = c === 'o' ? low + 12 : c === 'f' ? fold(chord[2], 35) : c === 'n' ? fold(root + semis(p.nextDegree, p.song.scale), 35) : low;
+    this.note(p, 'bass', p.song.bass.sound, t, m, p.part.bass * (s === 0 ? 1 : 0.85), len * p.stepDur * 0.92);
+  }
+
+  melody(p, s, t, root) {
+    const { part, song } = p, at = p.bar * 16 + s;
+    const n = song[part.lead].find((x) => x.step === at);
+    if (!n || (part.hook && n.step % 64 >= 32)) return;
+    // Verset og broen får det neste instrumentet i rekken, så refrenget alltid kommer inn med en ny klang.
+    const main = part.lead !== 'melA' && !part.hook;
+    const sound = song.leads[(p.lap + p.turn + (main ? 0 : 1)) % song.leads.length];
+    const v = (main ? 1 : 0.8) * (s % 8 === 0 ? 1 : 0.88), dur = n.dur * p.stepDur;
+    this.lead(p, sound, t, root + 24 + semis(n.deg, song.scale), dur, v);
+    // Andrestemme under de lengre tonene (og i alle refreng på siste runde): nærmeste akkordtone minst en ters ned.
+    if ((part.harmony || (p.final && main)) && n.dur >= 3) this.lead(p, sound, t, root + 24 + semis(this.below(p, n.deg), song.scale), dur, v * 0.45, false);
+  }
+
+  below(p, deg) {
+    let d = deg - 2;
+    while (!inChord(d, p.degree, false)) d--;
+    return d;
   }
 
   // ---------- Instrumenter ----------
-  env(g, t, peak, attack, hold, release) {
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + attack);
-    g.gain.setValueAtTime(peak, t + attack + hold);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + hold + release);
-    return t + attack + hold + release;
-  }
-
-  osc(type, freq, t, end, dest, detune = 0) {
-    if (!Number.isFinite(freq)) throw new Error(`ugyldig tonehøyde ${freq}`);
-    const o = this.ctx.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    o.detune.value = detune;
-    o.connect(dest);
-    o.start(t);
-    o.stop(end + 0.05);
-    return o;
-  }
-
-  noiseHit(t, dur, dest) {
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noise;
-    src.connect(dest);
-    src.start(t, this.rand() * Math.max(0, this.noise.duration - dur - 0.1), dur + 0.05);
-    return src;
-  }
 
   gain(dest, value = 0) {
     const g = this.ctx.createGain();
@@ -380,7 +304,7 @@ export class Music {
     return g;
   }
 
-  bandFilter(type, freq, Q, dest) {
+  biquad(type, freq, Q, dest) {
     const f = this.ctx.createBiquadFilter();
     f.type = type;
     f.frequency.value = freq;
@@ -389,119 +313,105 @@ export class Music {
     return f;
   }
 
-  kick(p, t, v) {
-    const g = this.gain(p.out);
-    const end = this.env(g, t, 0.34 * v, 0.003, 0.015, 0.22);
-    const o = this.osc('sine', 150, t, end, g);
-    o.frequency.exponentialRampToValueAtTime(48, t + 0.1);
-    // Et lite klikk på toppen, så sparken høres på små høyttalere også.
-    const c = this.gain(p.out);
-    this.env(c, t, 0.08 * v, 0.001, 0, 0.012);
-    this.noiseHit(t, 0.02, this.bandFilter('highpass', 2500, 0.7, c));
-  }
-
-  snare(p, t, v) {
-    const g = this.gain(p.out);
-    const end = this.env(g, t, 0.32 * v, 0.002, 0.01, 0.16);
-    const f = this.bandFilter('highpass', 1300, 0.7, g);
-    this.noiseHit(t, end - t, f);
-    g.connect(this.gain(p.toVerb, 0.18));
-    const b = this.gain(p.out);
-    const end2 = this.env(b, t, 0.22 * v, 0.002, 0, 0.09);
-    const o = this.osc('triangle', 195, t, end2, b);
-    o.frequency.exponentialRampToValueAtTime(150, t + 0.08);
-  }
-
-  hat(p, t, v, open) {
-    const g = this.gain(p.out);
-    const end = this.env(g, t, v, 0.001, 0, open ? 0.22 : 0.04);
-    this.noiseHit(t, end - t, this.bandFilter('highpass', 7500, 0.8, g));
-  }
-
-  crash(p, t) {
-    const g = this.gain(p.out);
-    g.connect(this.gain(p.toVerb, 0.3));
-    const end = this.env(g, t, 0.09, 0.002, 0, 1.6);
-    this.noiseHit(t, end - t, this.bandFilter('highpass', 4500, 0.6, g));
-  }
-
-  bass(p, t, midi, dur, v) {
-    const g = this.gain(p.out);
-    const end = this.env(g, t, 0.11 * v, 0.004, Math.max(0, dur - 0.05), 0.06);
-    const f = this.bandFilter('lowpass', 2000, 5, g);
-    f.frequency.setValueAtTime(1800, t);
-    f.frequency.exponentialRampToValueAtTime(480, t + 0.16);
-    this.osc('sawtooth', hz(midi), t, end, f);
-    const sub = this.gain(f, 0.2);
-    this.osc('triangle', hz(midi - 12), t, end, sub);
-  }
-
-  pad(p, t, notes, dur, v) {
-    const g = this.gain(p.out);
-    g.connect(this.gain(p.toVerb, 0.5));
-    const end = this.env(g, t, 0.032 * v, 0.35, Math.max(0, dur - 0.35), 0.7);
-    const f = this.bandFilter('lowpass', 1300, 0.6, g);
-    for (const n of notes) for (const d of [-8, 8]) this.osc('sawtooth', hz(n), t, end, f, d);
-  }
-
-  arp(p, t, midi, v) {
-    const g = this.gain(p.out);
-    g.connect(this.gain(p.toDelay, 0.5));
-    const { arpWave, arpCut } = p.song;
-    // Sinus og trekant har lite overtoner og må litt opp for å høres like godt.
-    const end = this.env(g, t, (arpWave === 'square' ? 0.05 : 0.085) * v, 0.002, 0, arpWave === 'sine' ? 0.28 : 0.15);
-    this.osc(arpWave, hz(midi), t, end, this.bandFilter('lowpass', arpCut, 1, g));
-  }
-
-  lead(p, t, midi, dur, v) {
-    const g = this.gain(p.out);
-    g.connect(this.gain(p.toDelay, 0.35));
-    g.connect(this.gain(p.toVerb, 0.25));
-    const end = this.env(g, t, 0.075 * v, 0.012, Math.max(0, dur - 0.06), 0.14);
-    const f = this.bandFilter('lowpass', 1200, 2, g);
-    f.frequency.setValueAtTime(1200, t);
-    f.frequency.exponentialRampToValueAtTime(3400, t + 0.03);
-    f.frequency.exponentialRampToValueAtTime(2100, t + 0.25);
-    const a = this.osc('sawtooth', hz(midi), t, end, f, -6), b = this.osc(p.song.leadWave, hz(midi), t, end, f, 6);
-    // Vibrato på lange toner.
-    if (dur > 0.35) {
-      const lfo = this.ctx.createOscillator(), depth = this.ctx.createGain();
-      lfo.frequency.value = 5.5;
-      depth.gain.setValueAtTime(0, t);
-      depth.gain.linearRampToValueAtTime(14, t + Math.min(0.45, dur));
-      lfo.connect(depth);
-      depth.connect(a.detune);
-      depth.connect(b.detune);
-      lfo.start(t);
-      lfo.stop(end);
+  // Et anslag fra en buffer. midi: tonehøyde (utelates for trommer), dur: demp tonen etter så lenge (ellers klinger den ut).
+  // Tid og styrke varierer ørlite fra gang til gang, så det ikke låter som en maskin.
+  note(p, channel, name, t, midi, v, dur = 0) {
+    const { buffer, midi: base, level } = this.kit.sample(name);
+    const rate = base ? 2 ** ((midi - base) / 12) : 0.985 + 0.03 * this.rand();
+    if (!Number.isFinite(rate)) throw new Error(`ugyldig tonehøyde ${midi}`);
+    t += 0.005 * this.rand();
+    const src = this.ctx.createBufferSource(), g = this.gain(p.channels[channel], level * v * (0.88 + 0.24 * this.rand()));
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.connect(g);
+    src.start(t);
+    if (dur) {
+      g.gain.setTargetAtTime(0, t + dur, 0.02);
+      src.stop(t + dur + 0.12);
     }
   }
 
-  riser(p, t, dur) {
-    const g = this.gain(p.out);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.07, t + dur);
-    g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
-    const f = this.bandFilter('bandpass', 400, 2, g);
-    f.frequency.setValueAtTime(400, t);
-    f.frequency.exponentialRampToValueAtTime(6000, t + dur);
-    this.noiseHit(t, dur, f);
+  hit(p, name, t, v) { this.note(p, 'drums', name, t, null, v); }
+
+  osc(wave, midi, t, end, detune, dest) {
+    if (!Number.isFinite(midi)) throw new Error(`ugyldig tonehøyde ${midi}`);
+    const o = this.ctx.createOscillator();
+    o.setPeriodicWave(this.kit.wave(wave));
+    o.frequency.value = hz(midi);
+    o.detune.value = detune;
+    o.connect(dest);
+    o.start(t);
+    o.stop(end);
+    return o;
   }
 
-  // Målgang: en dur-fanfare for vinneren, en kortere og mykere frase ellers.
-  fanfare(t, win) {
-    const song = makeSong(4, true);
-    const p = { ...this.output(0.7), song };
-    const root = song.root + 24;
-    const step = 0.11;
-    const notes = win ? [0, 4, 7, 12, 7, 12, 16] : [7, 3, 0, -5];
-    notes.forEach((n, i) => this.lead(p, t + i * step, root + n, i === notes.length - 1 ? 1.2 : step * 0.9, win ? 1 : 0.7));
-    const end = t + notes.length * step;
+  // Myk akkord som glir inn og ut over hele takten.
+  pad(p, t, notes, dur, v) {
+    if (!v) return;
+    const g = this.gain(p.channels.pad), end = t + dur + 0.9;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.042 * v, t + 0.4);
+    g.gain.setTargetAtTime(0, t + dur - 0.1, 0.2);
+    notes.forEach((m, i) => this.osc('pute', m, t, end, 5 * (i - 1), g));
+  }
+
+  // Melodien: plukkede instrumenter spilles fra buffer, de som holder tonen lages av oscillatorer.
+  // main: hovedstemmen (andrestemmen glir ikke).
+  lead(p, sound, t, midi, dur, v, main = true) {
+    const spec = LEADS[sound];
+    if (!spec) return this.note(p, 'lead', sound, t, midi, v);
+    const { voices, attack, vib, level, open, glide } = spec;
+    const end = t + dur + 0.35;
+    const g = this.gain(p.channels.lead);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(level * v, t + attack);
+    g.gain.setTargetAtTime(level * v * 0.75, t + attack, 0.15);
+    g.gain.setTargetAtTime(0, t + Math.max(attack, dur - 0.04), 0.05);
+    let dest = g;
+    if (open) {
+      dest = this.biquad('lowpass', open[0], 0.8, g);
+      dest.frequency.setValueAtTime(open[0], t);
+      dest.frequency.setTargetAtTime(open[1], t, 0.06);
+    }
+    const oscs = voices.map((cents) => this.osc(sound, midi, t, end, cents, dest));
+    if (glide && main && p.glideFrom) {
+      for (const o of oscs) {
+        o.frequency.setValueAtTime(hz(p.glideFrom), t);
+        o.frequency.exponentialRampToValueAtTime(hz(midi), t + glide);
+      }
+    }
+    if (main) p.glideFrom = midi;
+    if (vib && dur > 0.3) {
+      const depth = this.gain(oscs[0].detune);
+      for (const o of oscs.slice(1)) depth.connect(o.detune);
+      depth.gain.setValueAtTime(0, t + 0.12);
+      depth.gain.linearRampToValueAtTime(vib, t + 0.45);
+      this.lfo.connect(depth);
+      oscs[0].onended = () => this.lfo.disconnect(depth);
+    }
+  }
+
+  // Målgang: de to siste taktene av banens egen krok, som lander på grunntonen. Vinneren får trommer, tostemt melodi og
+  // klokker på toppen, ellers er den roligere. Returnerer når menylåten kan begynne.
+  ending(song, t, win, transpose) {
+    const p = { ...this.output(1), song, transpose };
+    const root = song.root + transpose, step = (60 / song.bpm / 4) * (win ? 1 : 1.2), land = t + 16 * step;
+    const sound = win ? song.leads[0] : 'elpiano';
+    const tonic = chordDegrees(0, false).map((d) => root + semis(d, song.scale));
+    for (const n of song.melB.filter((x) => x.step >= 96)) {
+      const at = t + (n.step - 96) * step, dur = n.dur * step;
+      p.degree = song.chords.B[n.step >> 4];
+      this.lead(p, sound, at, root + 24 + semis(n.deg, song.scale), dur, win ? 1 : 0.8);
+      if (win && n.dur >= 3) this.lead(p, sound, at, root + 24 + semis(this.below(p, n.deg), song.scale), dur, 0.5, false);
+    }
+    this.pad(p, land, tonic.map((m) => fold(m, 55)), 1.6, 1.6);
+    this.note(p, 'bass', 'dypbass', land, fold(root, 35), 0.9, 1.6);
     if (win) {
-      this.pad(p, end - step, [root - 12, root - 8, root - 5, root], 1.6, 1.4);
-      this.crash(p, end - step);
-      this.kick(p, end - step, 1);
-    } else this.pad(p, end - step, [root - 12, root - 9, root - 5], 1.4, 1);
-    this.release(p, end + 3.5);
+      for (const s of [0, 4, 8, 12, 14, 16]) this.hit(p, s === 14 ? 'tamme' : 'spark', t + s * step, 0.9);
+      this.hit(p, 'bekken', land, 1);
+      [...tonic, tonic[0] + 12].forEach((m, i) => this.note(p, 'arp', 'klokke', land + (2 + 2 * i) * step, fold(m, 72) + (i === 3 ? 12 : 0), 0.7));
+    }
+    this.release(p, land + 2.4);
+    return land + 2.8;
   }
 }

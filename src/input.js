@@ -37,7 +37,7 @@ const BTN_DPAD_RIGHT = 15;
 const STICK_DEADZONE = 0.12;
 const STICK_ON = 0.6, STICK_OFF = 0.35; // stikken som piltast i menyen: teller én gang per utslag
 export const PAD_SLOTS = 4;
-const BRIDGE_PAD_INDEX = 100; // Gamepad-indeks for Joy-Con via UDP-broen (src/joycon.js)
+const BRIDGE_PAD_INDEX = 100; // Gamepad-indeks for Joy-Con via UDP-broen (src/web/joycon.js)
 const NO_KEYS = { accel: [], back: [], jump: [], left: [], right: [] }; // spillere som bare har kontroller
 
 // Hvem som får hvilke taster (plass -> oppsett). Er bare én av spiller 1 og 2 med, får den hele tastaturet, ellers deler
@@ -85,7 +85,8 @@ export class Input {
     this.sticks = new Map(); // gamepad index -> { x, y, dx, dy } for stikken i menyen (dx/dy: nytt utslag i denne poll)
     this.rumbles = []; // per spiller: { strong, weak, until, sent, on } i performance.now()-tid
     this.keys = { 0: SOLO_KEYS }; // plass -> tasteoppsett (se keyboardLayout). Verten setter det når et løp starter.
-    this.bridge = null; // JoyconBridge (UDP-bro) når switch2mac ikke kan lage virtuelle gamepader
+    this.bridge = null; // JoyconBridge (UDP-bro) når switch2mac ikke kan lage virtuelle gamepader, eller NativePads i appen
+    this.touch = null; // TouchControls (iPhone/iPad): hører til spiller 1
 
     target.addEventListener('keydown', (e) => {
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
@@ -107,6 +108,9 @@ export class Input {
     });
   }
 
+  // Ble en tast eller kontrollerknapp trykket i siste poll? (padEdges har alle kontrollerne, også de som er i ro.)
+  get anyPress() { return this.pressed.size > 0 || [...this.padEdges.values()].some((e) => e.size > 0); }
+
   // Call once per simulation step.
   poll() {
     const seen = this.pressed;
@@ -115,7 +119,7 @@ export class Input {
     this.pressedQueue = seen;
 
     const list = [
-      ...(navigator.getGamepads ? Array.from(navigator.getGamepads()) : []),
+      ...(navigator.getGamepads && !this.bridge?.exclusive ? Array.from(navigator.getGamepads()) : []),
       ...(this.bridge ? this.bridge.pads() : []),
     ].filter((p) => p && p.connected !== false);
     const present = new Set(list.map((p) => p.index));
@@ -227,6 +231,13 @@ export class Input {
       let dpad = this.padButton(pad, BTN_DPAD_RIGHT) - this.padButton(pad, BTN_DPAD_LEFT);
       if (isRawPad(pad) && isSwitchPad(pad)) dpad = hatDir(pad).x;
       steer = Math.max(-1, Math.min(1, steer + stick + dpad));
+    }
+    if (i === 0 && this.touch?.on) {
+      const t = this.touch.player();
+      throttle = Math.max(throttle, t.throttle);
+      brake = Math.max(brake, t.brake);
+      steer = Math.max(-1, Math.min(1, steer + t.steer));
+      jump = jump || t.jump;
     }
     return { throttle, steer, brake, jump };
   }

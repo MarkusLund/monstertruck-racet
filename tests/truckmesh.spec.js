@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
   await startRace(page);
   // Animerer truckene uten å tegne: run(sekunder, (t, k) => endre tilstanden) med bilder à dt.
   await page.evaluate(async () => {
-    const { animateTruck } = await import('/src/truckmesh.js');
+    const { animateTruck } = await import('/src/render/truckmesh.js');
     const { game, renderer } = window.__game;
     let time = 0;
     window.frame = (i, dt, snap = false) => animateTruck(renderer.trucks[i], game.trucks[i], i, game, { time: (time += dt), dt, snap });
@@ -166,7 +166,7 @@ test.describe('Fjæring og liv', () => {
 
   test('trucken følger rampen, og forhjulene dreies med styringen', async ({ page }) => {
     const r = await page.evaluate(async () => {
-      const { heightAt } = await import('/src/track.js');
+      const { heightAt } = await import('/src/sim/track.js');
       const { game, renderer } = window.__game, m = renderer.trucks[0], t = game.trucks[0];
       game.track.jumps = [{ s0: 100, s1: 110, h: 2.8, curve: 0 }];
       window.__game.teleport(0, 104, 0);

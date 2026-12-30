@@ -175,7 +175,7 @@ test.describe('Lyd', () => {
     await open(page);
     const r = await page.evaluate(async () => {
       const { Music, makeSong } = await import('/src/music.js');
-      const { BIOMES } = await import('/src/biomes.js');
+      const { BIOMES } = await import('/src/sim/biomes.js');
       let errors = 0;
       const orig = console.error;
       console.error = () => { errors++; };
