@@ -4,8 +4,11 @@ import { BIOMES, biomeForSeed } from '../src/sim/biomes.js';
 import { FREE_TRUCKS, TRUCKS } from '../src/sim/trucks.js';
 import { SUGGESTIONS, newSetup, mergeSetup, raceSeed, suggestSeeds, assignTrucks, nextTruck } from '../src/sim/setup.js';
 
-// Oppsettskjermen: banevalg, runder, trucker og at valgene huskes. Reglene i src/sim/setup.js testes uten nettleser.
+// Oppsettskjermen: sidene, markøren, banevalg, runder, trucker og at valgene huskes. Reglene i src/sim/setup.js testes uten nettleser.
 const chosen = (page, row) => page.locator(`[data-row="${row}"] .on`);
+const menu = (page) => page.locator('#menu');
+const marked = (page) => page.locator('#menu section:not(.hidden) .at');
+const openTrack = (page) => page.locator('.field.map').click(), openRules = (page) => page.locator('.field.sum').click();
 const setup = (page) => page.evaluate(() => window.__game.host.setup);
 const models = (page) => page.evaluate(() => window.__game.game.trucks.map((t) => t.model));
 const car = (page, key) => page.locator(`#lobby .slot[data-key="${key}"] .car strong`);
@@ -57,32 +60,52 @@ test.describe('Oppsettskjermen', () => {
 
   test('valgt bane er den som kjøres, også i neste løp', async ({ page }) => {
     await open(page);
+    await openTrack(page);
     await page.locator('.b-vulkan').click();
     await advance(page, 0.05);
     const card = page.locator('[data-do="track"][data-i="2"]');
     const seed = Number(await card.getAttribute('data-seed')), name = await card.locator('b').textContent();
     expect(biomeForSeed(seed)).toBe('vulkan');
+    await expect(menu(page)).toHaveAttribute('data-page', 'track'); // miljøet alene velger ingen bane
     await card.click();
+    await advance(page, 0.05);
+    await expect(menu(page)).toHaveAttribute('data-page', 'hub');
+    await expect(page.locator('.field.map b')).toHaveText(name);
     await press(page, 'Enter');
     const s = await state(page);
     expect(s.state).toBe('countdown');
     expect(s.net.seed).toBe(seed);
     expect(s.trackName).toBe(name);
     await press(page, 'Escape');
+    await expect(page.locator('.field.map b')).toHaveText(name);
     await expect(card).toHaveClass(/on/);
     await press(page, 'Enter');
     expect((await state(page)).net.seed).toBe(seed);
   });
 
-  test('piltastene flytter og endrer, og Enter starter uansett hvor markøren står', async ({ page }) => {
+  test('markøren går mellom feltene, Enter trykker på det den står på, og sidelengs endrer valget', async ({ page }) => {
     await open(page);
-    await expect(page.locator('[data-row="biome"]')).toHaveClass(/focus/);
+    await expect(marked(page)).toHaveId('start');
+    await press(page, 'ArrowUp');
+    await press(page, 'ArrowUp');
+    await expect(marked(page)).toHaveClass(/map/);
+    await press(page, 'Enter');
+    await expect(menu(page)).toHaveAttribute('data-page', 'track');
+    await expect(marked(page)).toHaveAttribute('data-row', 'biome');
     await press(page, 'ArrowRight');
     expect((await setup(page)).biome).toBe('fjord');
     await press(page, 'ArrowDown');
     await press(page, 'ArrowRight');
     expect((await setup(page)).seed).not.toBeNull();
-    await press(page, 'ArrowDown');
+    await expect(menu(page)).toHaveAttribute('data-page', 'track'); // blar man, blir man på siden
+    await press(page, 'Enter');
+    await expect(menu(page)).toHaveAttribute('data-page', 'hub');
+    await expect(marked(page)).toHaveId('start');
+    expect((await state(page)).state).toBe('menu');
+
+    await press(page, 'ArrowUp');
+    await press(page, 'Enter');
+    await expect(menu(page)).toHaveAttribute('data-page', 'rules');
     await press(page, 'ArrowRight');
     await press(page, 'ArrowRight'); // stopper på det siste valget
     await expect(chosen(page, 'laps')).toHaveText('5');
@@ -93,6 +116,8 @@ test.describe('Oppsettskjermen', () => {
     await press(page, 'ArrowLeft');
     await expect(chosen(page, 'lvl')).toHaveText('Lett');
     await press(page, 'Enter');
+    await expect(page.locator('.field.sum')).toContainText('5 runder, lett');
+    await press(page, 'Enter');
     const s = await state(page);
     expect(s.state).toBe('countdown');
     expect(s.trucks).toHaveLength(3);
@@ -100,9 +125,31 @@ test.describe('Oppsettskjermen', () => {
     await expect(page.locator('.vp0 .lap')).toHaveText('Runde 1/5');
   });
 
-  test('stikken og d-pad virker som piltaster, og et utslag teller én gang', async ({ page }) => {
+  test('Esc og ○ går ett steg opp: undersiden, løpet og hovedmenyen', async ({ page }) => {
     await open(page);
     await page.evaluate(() => window.__pads.connect(0));
+    for (const back of [() => press(page, 'Escape'), () => tap(page, 0, 1)]) {
+      for (const go of [openTrack, openRules]) {
+        await go(page);
+        await back();
+        await expect(menu(page)).toHaveAttribute('data-page', 'hub');
+        await expect(marked(page)).toHaveId('start');
+      }
+      await back();
+      await expect(page.locator('#home')).toBeVisible();
+      await press(page, 'Enter');
+      await expect(menu(page)).toBeVisible();
+      await expect(marked(page)).toHaveId('start');
+    }
+    await page.locator('#menu .back').click();
+    await expect(page.locator('#home')).toBeVisible();
+    expect((await state(page)).trucks).toHaveLength(2); // ○ tok ingen ut
+  });
+
+  test('stikken og d-pad virker som piltaster, et utslag teller én gang, og ✕ trykker', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => window.__pads.connect(0));
+    await openTrack(page);
     await advance(page, 0.05);
     await padAxis(page, 0, 0, 1);
     await advance(page, 0.5);
@@ -111,12 +158,52 @@ test.describe('Oppsettskjermen', () => {
     await tap(page, 0, 13); // d-pad ned
     await tap(page, 0, 15); // og høyre
     expect((await setup(page)).seed).not.toBeNull();
+    await tap(page, 0, 0);
+    await expect(menu(page)).toHaveAttribute('data-page', 'hub');
+    await tap(page, 0, 0);
+    expect((await state(page)).state).toBe('countdown');
+  });
+
+  test('på trucken blar man sidelengs, og hver kontroller blar i sin egen', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { for (const i of [0, 1]) window.__pads.connect(i); });
+    await advance(page, 0.05);
+    await tap(page, 1, 14); // fra START og til venstre står markøren på truckene
+    await expect(marked(page)).toHaveClass(/who/);
+    await expect(car(page, 'l1')).toHaveText(TRUCKS[1].name);
+    await tap(page, 1, 15);
+    await expect(car(page, 'l1')).toHaveText(TRUCKS[2].name);
+    await expect(car(page, 'l0')).toHaveText(TRUCKS[0].name);
+    await tap(page, 0, 15);
+    await expect(car(page, 'l0')).toHaveText(TRUCKS[1].name);
+    await tap(page, 0, 0); // ferdig: ✕ går til START og starter ikke
+    await expect(marked(page)).toHaveId('start');
+    expect((await state(page)).state).toBe('menu');
+  });
+
+  test('alene ligger trucken i ro mens man blar, og modellen byttes med en gang', async ({ page }) => {
+    await open(page);
+    await press(page, 'KeyP');
+    const hero = page.locator('#menu [data-hero]'), names = new Set();
+    await expect(page.locator('#lobby .slot.alone')).toHaveCount(1);
+    await expect(page.locator('#lobby canvas')).toHaveCount(0);
+    const box = await hero.boundingBox();
+    for (let i = 0; i < FREE_TRUCKS; i++) {
+      await page.keyboard.press('KeyE');
+      await page.evaluate(() => window.__game.advance(1 / 60)); // ett steg er nok
+      const name = await car(page, 'l0').textContent();
+      names.add(name);
+      expect(TRUCKS[(await models(page))[0]].name).toBe(name);
+      expect(await hero.boundingBox()).toEqual(box);
+    }
+    expect(names.size).toBe(FREE_TRUCKS);
   });
 
   test('nye forslag gir andre baner og nullstiller banevalget', async ({ page }) => {
     await open(page);
     const seeds = () => page.locator('.track[data-seed]').evaluateAll((els) => els.map((e) => e.dataset.seed));
     const before = await seeds();
+    await openTrack(page);
     await page.locator('[data-do="track"][data-i="1"]').click();
     await press(page, 'KeyR');
     const after = await seeds();
@@ -127,7 +214,9 @@ test.describe('Oppsettskjermen', () => {
 
   test('et løp på én runde går i mål etter én runde, og rekorden holdes for seg', async ({ page }) => {
     await open(page);
+    await openRules(page);
     await page.locator('[data-do="laps"][data-i="0"]').click();
+    await press(page, 'Escape');
     await press(page, 'Enter');
     await page.evaluate(() => window.__game.quiet());
     await advance(page, 3.2);
@@ -143,7 +232,9 @@ test.describe('Oppsettskjermen', () => {
 
   test('spillerne velger hver sin truck, opptatte hoppes over, og valget følger med i løpet', async ({ page }) => {
     await open(page, { query: 'ai=2' });
-    await expect(page.locator('#lobby .rig canvas')).toHaveCount(4);
+    await expect(page.locator('#lobby .rig canvas')).toHaveCount(2);
+    await expect(page.locator('#bots .bot canvas')).toHaveCount(2);
+    expect((await page.locator('#bots .bot').first().boundingBox()).width).toBeGreaterThan(20);
     await press(page, 'KeyE'); // truck 1 er opptatt av spiller 2, så den hoppes over
     await expect(car(page, 'l0')).toHaveText(TRUCKS[2].name);
     await press(page, 'Period'); // spiller 2 hopper over truck 2
@@ -153,34 +244,38 @@ test.describe('Oppsettskjermen', () => {
     await page.locator('#lobby .slot[data-key="l1"] .pick').last().click();
     await advance(page, 0.05);
     await expect(car(page, 'l1')).toHaveText(TRUCKS[3].name);
-    expect(new Set(await page.locator('#lobby .car strong').allTextContents()).size).toBe(4);
+    const all = await page.locator('#lobby .rig, #bots .bot').evaluateAll((els) => els.map((e) => e.dataset.truck));
+    expect(new Set(all).size).toBe(4);
     await press(page, 'Enter');
     const m = await models(page);
     expect(m.slice(0, 2)).toEqual([2, 3]);
     expect(new Set(m).size).toBe(4);
   });
 
-  test('hver kontroller styrer sin egen spiller: □ bytter truck, ○ går ut og blir med', async ({ page }) => {
+  test('hver kontroller styrer sin egen spiller: □ bytter truck, L2 går ut og blir med', async ({ page }) => {
     await open(page);
     await page.evaluate(() => { for (const i of [0, 1, 2]) window.__pads.connect(i); });
     await advance(page, 0.05);
     await tap(page, 2, 2);
     await expect(car(page, 'l2')).toHaveText(TRUCKS[3].name);
     await expect(car(page, 'l0')).toHaveText(TRUCKS[0].name);
-    await tap(page, 1, 1);
+    await tap(page, 1, 6);
     await expect(page.locator('#out .outseat')).toHaveCount(1);
     await expect(page.locator('#lobby .slot[data-key="l1"]')).toHaveCount(0);
-    await tap(page, 1, 1);
+    await tap(page, 1, 6);
     await expect(page.locator('#out .outseat')).toHaveCount(0);
   });
 
   test('valgene huskes til neste gang', async ({ page }) => {
     await open(page);
+    await openTrack(page);
     await page.locator('.b-by').click();
     await advance(page, 0.05);
     await page.locator('[data-do="track"][data-i="3"]').click();
+    await openRules(page);
     await page.locator('[data-do="laps"][data-i="0"]').click();
     await page.locator('[data-do="lvl"][data-i="2"]').click();
+    await page.locator('.back').click();
     await press(page, 'KeyP');
     await press(page, 'KeyE');
     const before = await setup(page), name = await car(page, 'l0').textContent();
@@ -218,10 +313,21 @@ test('en fjernspiller på samme nett ser vertens oppsett, endrer det og velger t
   await expect(guest.locator('#menu')).toBeVisible({ timeout: 40_000 }); // første bilde kan ta lang tid uten skjermkort
   await expect(guest.locator('#start')).toHaveText('Verten starter løpet');
   await expect(guest.locator('#lobby .slot.me b')).toHaveText('Spiller 3 (deg)');
+  await openTrack(guest);
   await guest.locator('.b-mane').click();
   await expect.poll(() => setup(host).then((s) => s.biome)).toBe('mane');
+  await guest.locator('.back').click();
+  await expect(guest.locator('.field.map')).toContainText('Månen');
   await guest.locator('#lobby .slot.me .pick').last().click();
   await expect(guest.locator('#lobby .slot.me .car strong')).toHaveText(TRUCKS[3].name);
+  // Gjesten har ingen hovedmeny: Esc gjør ingenting, og hjelpen og lyden står øverst.
+  await guest.keyboard.press('Escape');
+  await advance(guest, 0.1);
+  await expect(guest.locator('#home')).toBeHidden();
+  await expect(guest.locator('#menu .back')).toBeHidden();
+  await expect(guest.locator('#menu .tools button:visible')).toHaveCount(3);
+  await expect(host.locator('#menu .tools')).toBeHidden();
+  await expect(host.locator('#title')).toHaveText('Spill sammen');
   await host.keyboard.press('Enter');
   await advance(host, 0.2);
   expect(await models(host)).toEqual([0, 1, 3]);
@@ -231,6 +337,6 @@ test('en fjernspiller på samme nett ser vertens oppsett, endrer det og velger t
   await host.keyboard.press('Escape');
   await advance(host, 0.05);
   await expect(guest.locator('#menu')).toBeVisible();
-  await expect(guest.locator('.b-mane')).toHaveClass(/on/);
+  await expect(guest.locator('.biome.b-mane')).toHaveClass(/on/);
   expect(errors).toEqual([]);
 });

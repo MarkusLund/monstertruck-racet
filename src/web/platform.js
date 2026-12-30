@@ -34,11 +34,11 @@ export function createPlatform(params) {
       setInterval(loadInfo, 5000);
       return net;
     },
-    hostJoin() {
+    hostJoin({ together }) {
       const urls = info ? [...info.lan, info.public].filter(Boolean) : [];
       const links = urls.map((u) => `<b>${esc(u)}</b>`).join(' &nbsp; ');
       return {
-        menu: !online ? '' : links ? `Andre blir med ved å åpne ${links}` : 'Henter adressen andre kan bli med på …',
+        menu: !online || !together ? '' : links ? `Andre blir med ved å åpne ${links}` : 'Henter adressen andre kan bli med på …',
         bar: urls.length ? `Bli med: ${urls.join(' \u00a0 ')}` : '', // ren tekst, vises i tilskuerpanelet
       };
     },

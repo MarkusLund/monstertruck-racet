@@ -6,7 +6,7 @@ import { deckAt } from './sim/track.js';
 export function installHooks({ ctx, host, client, interp, screen, draw }) {
   const { game, input, renderer, role, sound, stats } = ctx;
   window.__game = {
-    game, input, renderer, role, host: host.state, client: client.state, setAi: host.setAi, sound, stats, interp, menu: ctx.menu, campaign: ctx.campaign,
+    game, input, renderer, role, host: host.state, client: client.state, setAi: host.setAi, sound, stats, interp, menu: ctx.menu, campaign: ctx.campaign, home: ctx.home, help: ctx.help,
     // Som advance, men uten å tegne mellom hvert steg (raskt nok for lange simuleringer).
     simulate(seconds) {
       const n = Math.round(seconds / DT);

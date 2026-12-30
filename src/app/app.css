@@ -52,7 +52,7 @@ body.app #touch.hidden, body.app #appbar.hidden, body.app #restart.hidden, body.
 
 /* ---------- Knapper utenfor oppsettet ---------- */
 .taps { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin: 12px 0 0; }
-.taps button, #near button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 8px; background: #2a3350; color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+.taps button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 8px; background: #2a3350; color: #fff; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
 .taps .main { background: #ffd400; color: #10131a; }
 body.app:not(.pads) #again:has(kbd), body.app:not(.pads) #back { display: none; }
 body.app .overlay { padding: var(--st) var(--sr) var(--sb) var(--sl); }
@@ -60,15 +60,10 @@ body.app .overlay { padding: var(--st) var(--sr) var(--sb) var(--sl); }
 body.app .result-scores td.who { display: table-cell; }
 
 /* ---------- Oppsettet ---------- */
-body.app .setup { padding: max(10px, var(--st)) max(14px, var(--sr)) max(10px, var(--sb)) max(14px, var(--sl)); }
-body.app .setup button { min-height: 44px; min-width: 44px; }
-body.app .setup .pick { width: 44px; height: 44px; justify-content: center; }
-body.app .setup .x { width: 44px; height: 44px; top: 0; right: 0; }
-body.app .slot .info { padding-right: 46px; }
-#gfx { min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--plate); color: #fff; font-family: inherit; font-size: 14px; font-weight: 700; -webkit-appearance: none; appearance: none; text-align: center; }
-body.app .setup .nearby { padding: 0 16px; border-radius: 8px; background: #2a3350; font-size: 16px; font-weight: 800; }
-/* L2 åpner panelet fra menyen. Tegnet her, så knappeteksten er den samme med og uten kontroller. */
-body.app.pads .setup [data-tap="near"]::after { content: "L2"; margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, .16); font-size: 11.5px; }
+body.app .setup { padding: max(8px, var(--st)) max(clamp(14px, 3vw, 56px), var(--sr)) max(clamp(8px, 2vh, 32px), var(--sb)) max(clamp(14px, 3vw, 56px), var(--sl)); }
+body.app .setup .nearby { padding: 0 .9em; background: #2a3350; font-size: max(13px, .85em); white-space: nowrap; }
+body.app #sound { padding: max(8px, var(--st)) max(8px, var(--sr)) max(8px, var(--sb)) max(8px, var(--sl)); }
+body.app #sound kbd { display: none; }
 body.app #help { padding: max(12px, var(--st)) max(16px, var(--sr)) max(12px, var(--sb)) max(16px, var(--sl)); }
 /* Appen har ikke to på tastaturet, og uten kontroller holder forklaringen for tommelen. */
 body.app #help .note, body.app #help .keys tr > :nth-child(n+4), body.app:not(.pads) #help .keys { display: none; }
@@ -79,49 +74,94 @@ body.app #campaign { padding: max(8px, var(--st)) max(14px, var(--sr)) max(8px, 
 body.app #campaign :is(button, label) { touch-action: pan-x pan-y; } /* kampanjen ruller for seg selv og arver ikke forbudet mot zoom */
 
 /* ---------- Spill sammen ---------- */
-#near { position: absolute; inset: 0; z-index: 15; overflow: auto; background: #121726;
-  padding: max(10px, var(--st)) max(16px, var(--sr)) max(10px, var(--sb)) max(16px, var(--sl)); }
-#near > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
-#near .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-#near h1 { font-size: 32px; margin: 0; }
-#near h2 { margin: 0; font-size: 18px; font-weight: 900; font-style: italic; color: #ffd400; }
-#near p { margin: 0; font-size: 14px; line-height: 1.35; }
-#near .problem { margin-bottom: 8px; padding: 8px 14px; border-radius: 8px; background: #6b231b; font-weight: 700; }
-#near .problem.hidden { display: none; }
-#near .problem button { margin-left: 8px; }
-#near .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-#near section { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-radius: 10px; background: #1a2033; }
-#near .hostinfo, #near .rooms, #near .made { display: flex; flex-direction: column; gap: 6px; }
-#near .made:empty { display: none; }
-#near .room { text-align: left; border: 2px solid transparent; background: #131722; }
-#near .room.on { border-color: #ffd400; }
-#near .big { min-height: 48px; }
-#near .hosting [data-near="share"] { background: #ffd400; color: #10131a; }
-#near .joining .screen { background: #ffd400; color: #10131a; order: 1; }
-#near .joining .pad { order: 2; }
-#near .cols section button:disabled { background: #2a3350; color: #fff; opacity: .35; cursor: default; }
-#near [data-near].at, #near button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-/* Koden står i seks ruter, like hos verten som viser den og hos den som skriver den. */
-#near .cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: 264px; }
-#near .cells i { display: grid; place-items: center; height: 46px; border-radius: 6px; background: #07090e; border-bottom: 3px solid #59627a; font-size: 26px; font-weight: 900; font-style: normal; }
-#near .cells.show i { color: #ffd400; border-bottom-color: #ffd400; }
-#near .cells i.cur { border-bottom-color: #fff; background: #2a3350; }
-#near .code { position: relative; display: block; border-radius: 6px; }
-#near .code input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; } /* 16 px: ellers zoomer iOS inn på feltet */
-#near .p2p { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; border-radius: 6px; font-size: 12.5px; line-height: 1.35; cursor: pointer; }
-#near .p2p input { width: 24px; height: 24px; margin: 2px 0 0; flex: none; accent-color: #ffd400; }
-#near .p2p b { display: block; font-size: 13.5px; }
-#near .p2p:has(:disabled) { opacity: .5; }
+/* Skaleres med skriftstørrelsen, som hovedmenyen. Kodefeltet står rett under toppen, så tastaturet aldri dekker det. */
+#near { --plate: #202842; --sun: #ffd400; position: absolute; inset: 0; z-index: 15; overflow: auto; display: flex; flex-direction: column; gap: .6em; font-size: clamp(14px, min(2.1vw, 4vh), 26px); line-height: 1.25;
+  background: radial-gradient(circle at 78% 0, #1d2540, transparent 60%), #0d111b;
+  padding: max(clamp(8px, 2.4vh, 40px), var(--st)) max(clamp(14px, 4vw, 72px), var(--sr)) max(clamp(8px, 2.4vh, 40px), var(--sb)) max(clamp(14px, 4vw, 72px), var(--sl)); }
+#near :is(.hidden, .top .hidden) { display: none; }
+#near p { margin: 0; }
+#near button { min-height: 44px; border: 0; border-radius: 6px; background: var(--plate); color: #fff; font: inherit; font-weight: 700; cursor: pointer; transition: transform .12s; }
+#near button:not(:disabled):active { transform: scale(.98); }
+#near button:disabled { opacity: .45; cursor: default; }
+#near .icon { flex: none; width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#near [data-near].at, #near button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#near .top { flex: none; display: flex; align-items: center; gap: 1em; }
+#near .top button { display: flex; align-items: center; gap: .3em; padding: 0 1em 0 .6em; background: #2a3350; font-size: max(14px, .9em); white-space: nowrap; }
+#near .top .small { margin-left: auto; padding: 0 1em; background: var(--plate); font-size: max(13px, .8em); }
+#near h1 { margin: 0; font-size: 1.9em; line-height: 1; white-space: nowrap; }
+#near section { flex: 1; min-height: 0; width: 100%; max-width: 60em; margin: 0 auto; display: flex; flex-direction: column; justify-content: center; gap: .8em; }
 
-/* iPad: større knapper å kjøre med, og panelet midt på skjermen. */
+/* Valgene ser ut som spillmodusene i hovedmenyen: bildet på en skrå plate, navnet og én linje. */
+#near .choice { display: grid; grid-template: "img name" 1fr "img text" 1fr / 4.4em minmax(0, 1fr); column-gap: 1em; width: 100%; height: clamp(5.6em, 16vh, 7em); padding: 0 1em 0 0; overflow: hidden; text-align: left; }
+#near .choice i { grid-area: img; display: grid; place-items: center; height: 100%; background: #34406a; clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%); }
+#near .choice .icon { width: 2.4em; height: 2.4em; margin-right: .5em; }
+#near .choice b { grid-area: name; align-self: end; font-size: 1.4em; line-height: 1.1; font-weight: 900; font-style: italic; }
+#near .choice span { grid-area: text; margin-top: .2em; font-size: max(12.5px, .85em); font-weight: 600; opacity: .85; }
+#near .main { background: var(--sun); color: #10131a; }
+#near .choice.main i { background: #10131a; color: var(--sun); }
+
+#near .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6em; }
+#near .groups > div { display: flex; flex-direction: column; gap: .6em; }
+#near h2 { margin: 0; font-size: 1.15em; line-height: 1.2; font-weight: 800; }
+#near .tip { text-align: center; font-size: max(12.5px, .85em); opacity: .75; }
+
+#near footer { flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 1em; }
+#near footer .main { min-height: 52px; padding: .3em 1.4em; font-size: 1.4em; line-height: 1.1; font-weight: 900; font-style: italic; white-space: nowrap; }
+#near .plate { flex: 0 1 auto; margin: auto 0; display: flex; flex-direction: column; align-items: center; gap: .8em; padding: 1em; border-radius: 6px; background: var(--plate); text-align: center; font-size: 1.1em; font-weight: 600; }
+#near .plate b { font-size: 1.25em; font-weight: 900; font-style: italic; }
+#near .count { display: flex; align-items: center; gap: .3em; }
+#near .p2p { display: flex; align-items: center; gap: .7em; margin-right: auto; padding: .3em .8em .3em 0; background: none; text-align: left; font-size: max(12.5px, .85em); line-height: 1.2; }
+#near .p2p small { display: block; font-size: 1em; font-weight: 500; opacity: .75; }
+#near .p2p i { position: relative; flex: none; width: 44px; height: 26px; border-radius: 13px; background: #39425f; }
+#near .p2p i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .12s; }
+#near .p2p[aria-pressed="true"] i { background: var(--sun); }
+#near .p2p[aria-pressed="true"] i::after { left: 21px; background: #10131a; }
+#near .plate:has(.problem) { padding: 0; background: none; }
+#near .problem { padding: .6em 1em; border-radius: 6px; background: #6b231b; font-weight: 700; text-align: center; }
+#near .problem button { margin: .3em 0 0 .6em; padding: 0 1em; background: #10131a; }
+
+#near .rooms { margin: auto 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19em), 1fr)); gap: .6em; }
+#near .old { padding: .8em 1em; border-radius: 6px; background: var(--plate); opacity: .75; }
+#near .empty { padding: 1em; text-align: center; font-weight: 600; }
+#near .empty .icon { width: 4.5em; height: 4.5em; margin-bottom: .4em; stroke-width: 1.8; }
+#near .empty .blink { margin-bottom: .4em; font-size: 1.4em; font-weight: 800; }
+
+/* Koden står i seks ruter, like hos verten som viser den og hos den som skriver den. */
+#near .cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: .3em; width: 17em; max-width: 100%; font-size: 1.15em; }
+#near .cells i { display: grid; place-items: center; height: 1.7em; border-radius: 5px; background: #07090e; border-bottom: 3px solid #59627a; font-size: 1.9em; font-weight: 900; font-style: normal; }
+#near .cells.show { font-size: 1.35em; }
+#near .cells.show i { color: var(--sun); border-bottom-color: var(--sun); }
+#near .cells i.cur { border-bottom-color: #fff; background: #2a3350; }
+#near .code { position: relative; align-self: center; border-radius: 6px; }
+#near .code input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; } /* 16 px: ellers zoomer iOS inn på feltet */
+#near section:is([data-page="code"], [data-page="cloud"]) { justify-content: flex-start; }
+#near .hint { text-align: center; font-weight: 600; }
+#near .roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8em; }
+/* Begge har et stort bilde, for her er det forskjellen som teller. */
+#near .roles .choice { grid-template: "img" minmax(0, 1fr) "name" auto "text" auto / 1fr; height: clamp(9.6em, 26vh, 14em); padding: 0 0 .7em; text-align: center; }
+#near .roles .choice i { clip-path: polygon(0 0, 100% 0, 100% 86%, 0 100%); }
+#near .roles .choice .icon { width: 3.4em; height: 3.4em; margin: 0 0 .3em; }
+#near .roles .choice b { margin-top: .2em; font-size: 1.25em; }
+#near:not(.keys) .spell { display: none; }
+#near section[data-page="cloud"] footer { margin-top: auto; }
+
+/* ---------- Grafikkvalget i innstillingene ---------- */
+#gfx { margin-top: 4px; font-size: 15px; }
+#stage:not(.menu) #gfx { display: none; } /* et bytte laster siden på nytt */
+#gfx .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 4px; }
+#gfx p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.25; opacity: .75; }
+
+/* iPad: større knapper å kjøre med. */
 @media (min-height: 700px) and (min-width: 700px) {
   body.app #touch { --t: 1.3; }
-  #near { display: flex; flex-direction: column; justify-content: safe center; }
-  #near > * { width: 100%; }
+  #near section:is([data-page="code"], [data-page="cloud"]) { padding-top: 5vh; }
 }
 
-/* Smalt iPad-vindu: kolonnene under hverandre. */
-@media (max-width: 700px) { #near .cols { grid-template-columns: minmax(0, 1fr); } }
+/* Stående iPad og smale vinduer: gruppene under hverandre. */
+@media (max-aspect-ratio: 1/1) {
+  #near { font-size: clamp(14px, 2.4vw, 26px); }
+  #near .groups { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ---------- Liggende iPhone (og lave vinduer) ---------- */
 @media (max-height: 500px) {
@@ -130,12 +170,6 @@ body.app #campaign :is(button, label) { touch-action: pan-x pan-y; } /* kampanje
   body.app #racecenter:is(.n2, .n4) { display: none; }
   body.app #intro { top: 62%; max-width: 46%; }
   body.app #intro b { font-size: 3.4vw; } /* «Kaptein Makrell» og de lengste banenavnene på én linje */
-
-  /* Kontrollervalget er det viktigste på telefonen. */
-  #near .joining .pad { background: #ffd400; color: #10131a; order: 1; min-height: 56px; font-size: 18px; }
-  #near .joining .screen { background: #2a3350; color: #fff; order: 2; }
-  #near h1 { font-size: 24px; }
-  #near section { gap: 6px; padding: 8px 10px; }
 
   body.app .panel { padding: 8px 16px; }
   body.app .panel h1 { font-size: 28px; }
@@ -148,52 +182,4 @@ body.app #campaign :is(button, label) { touch-action: pan-x pan-y; } /* kampanje
   body.app .result-scores .fast small { display: inline; margin-left: 4px; }
   body.app .taps { margin-top: 4px; }
   body.app .start { font-size: 14px; margin: 4px 0 0; }
-}
-
-/* Oppsettet uten rulling: start øverst, spillerne til venstre og banen til høyre. */
-@media (max-height: 500px) and (min-width: 700px) {
-  body.app .setup { grid-template: "top top bottom" auto "who race race" minmax(0, 1fr) / minmax(286px, 36%) auto minmax(0, 1fr); gap: 6px 10px;
-    padding-top: max(6px, var(--st)); padding-bottom: max(6px, var(--sb)); }
-  body.app .setup .top { flex-wrap: nowrap; justify-content: flex-start; }
-  body.app .setup .top h1, body.app .who h2, body.app .slot .dev, body.app .slot .rec { display: none; }
-  body.app .tools { gap: 6px; }
-  body.app .tools button, body.app #gfx { padding: 0 8px; font-size: 12.5px; }
-  body.app .tools kbd { display: none; } /* ikke plass, og hjelpen og musikken har egne knapper */
-  body.app .bottom { position: static; flex-wrap: nowrap; gap: 8px; }
-  body.app #join { display: flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1.15; }
-  body.app .setup .nearby { flex: none; padding: 0 10px; font-size: 14px; white-space: nowrap; }
-  body.app .setup #start { padding: 4px 14px 4px 58px; font-size: 22px; }
-  body.app .setup #start kbd:first-of-type { display: none; } /* Enter: her er det kontrollerens knapp som teller */
-
-  body.app .who { min-height: 0; gap: 4px; }
-  body.app #lobby { flex: 1; min-height: 0; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 4px; }
-  body.app .slot:not(.empty) { grid-template-columns: 46px 44px minmax(0, 1fr) 44px 44px; column-gap: 2px; }
-  body.app .slot .rig { grid-area: 1 / 1 / 3 / 2; }
-  body.app .slot .info { grid-area: 1 / 3; flex-wrap: nowrap; justify-content: center; padding: 0; overflow: hidden; white-space: nowrap; }
-  body.app .slot .info b { font-size: 12px; }
-  body.app .slot em { font-size: 11px; }
-  body.app .slot .car { display: contents; }
-  body.app .slot .car strong { grid-area: 2 / 3; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: center; font-size: 14px; line-height: 1.2; }
-  body.app .slot .pick { grid-row: 1 / 3; align-self: center; }
-  body.app .slot .pick[data-d="-1"] { grid-column: 2; }
-  body.app .slot .pick[data-d="1"] { grid-column: 4; }
-  body.app .slot .x { position: static; grid-area: 1 / 5 / 3 / 6; align-self: center; }
-
-  body.app .race { gap: 4px; min-height: 0; }
-  body.app .row { padding: 0 8px; gap: 0 8px; border-left-width: 3px; }
-  body.app .row h2 { font-size: 13px; }
-  body.app .row.line { flex: 0 0 auto; grid-template-columns: 84px 1fr; }
-  body.app .row[data-row="biome"] { padding-top: 2px; }
-  body.app .row[data-row="biome"] h2, body.app .row[data-row="track"] h2 { display: none; }
-  body.app .biomes { grid-template-columns: repeat(9, minmax(44px, auto)); gap: 2px; }
-  body.app .setup .biome { font-size: 9px; padding: 0; }
-  body.app .biome i { height: 30px; margin-bottom: 1px; font-size: 16px; }
-  body.app .row[data-row="track"] { flex: 1 1 0; min-height: 0; grid-template-columns: minmax(0, 1fr) 52px; grid-template-rows: minmax(0, 1fr); padding-top: 4px; padding-bottom: 2px; }
-  body.app .row[data-row="track"] .opts { grid-area: 1 / 1; height: 100%; min-height: 0; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 5px; }
-  body.app .setup .deal { grid-area: 1 / 2; align-self: stretch; text-align: center; font-size: 11px; line-height: 1.3; }
-  body.app .track > i { min-height: 0; margin-bottom: 2px; font-size: 26px; }
-  body.app .track b { font-size: 11.5px; }
-  body.app .track span { font-size: 10px; }
-  body.app .seg { max-width: none; }
-  body.app .setup .seg button { padding: 0 4px; font-size: 14px; }
 }

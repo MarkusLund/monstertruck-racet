@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { BTN, mockGamepads, open, state, advance, startRace, padSet, padAxis, teleport, driveAll } from './helpers.js';
+import { BTN, mockGamepads, open, startLive, state, advance, startRace, padSet, padAxis, teleport, driveAll } from './helpers.js';
 
 const L = (page) => page.evaluate(() => window.__game.game.track.length);
 
@@ -15,11 +15,11 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe('Startskjerm', () => {
-  test('viser spillerne, banevalget og innstillingene, og styringen på hjelpesiden', async ({ page }) => {
+  test('viser spillerne, banen, reglene og START, og styringen på hjelpesiden', async ({ page }) => {
     await open(page);
     const menu = page.locator('#menu');
     await expect(menu).toBeVisible();
-    for (const w of ['MONSTERTRUCK', 'Spiller 1', 'Spiller 2', 'Miljø', 'Bane', 'Runder', 'Boter', 'Vanskelighet', 'START']) await expect(menu).toContainText(w);
+    for (const w of ['Raskt løp', 'Spiller 1', 'Spiller 2', 'Overraskelse', '3 runder', 'Ingen motstandere', 'START']) await expect(menu).toContainText(w);
     const help = page.locator('#help');
     await expect(help).toBeHidden();
     await page.keyboard.press('h');
@@ -66,7 +66,7 @@ test.describe('Startskjerm', () => {
 
   test('starter i sanntid (uten test-modus) og trucken kjører', async ({ page }) => {
     await open(page, { manual: false });
-    await page.keyboard.press('Enter');
+    await startLive(page);
     // Headless Chromium rendrer med programvare og er tregt, så grensene er romslige.
     await expect.poll(async () => (await state(page)).state, { timeout: 40000 }).toBe('racing');
     const d0 = (await state(page)).trucks[0].dist;

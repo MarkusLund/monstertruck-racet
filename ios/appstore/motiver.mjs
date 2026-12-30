@@ -79,7 +79,10 @@ async function kampanje({ context, e, enhet, sti }, profil, gjør = () => {}) {
 
 // Kobler telefoner til verten som kontrollere, gjennom «Spill sammen».
 async function telefoner({ context }, vert, antall, vindu) {
-  await vert.evaluate(() => { for (const v of ['[data-tap="near"]', '[data-near="share"]', '[data-near="close"]']) document.querySelector(v).click(); });
+  await vert.evaluate(() => {
+    window.__game.home.toggle(true);
+    for (const v of ['[data-home="together"]', '[data-near="host"]', '[data-near="race"]']) document.querySelector(v).click();
+  });
   const list = [];
   for (let n = 1; n <= antall; n++) {
     const page = await åpne(context, { ...vindu, safe: { b: 0 } }, { query: 'role=pad&join=vert&code=ABC234', navn: `telefon-${n}` });

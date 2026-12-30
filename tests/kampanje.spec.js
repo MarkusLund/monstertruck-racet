@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { open, mockGamepads, advance, state, padSet, BTN } from './helpers.js';
-import { mockApp, openApp } from './app-helpers.js';
+import { becomeHost, mockApp, openApp } from './app-helpers.js';
 import { BOSSES, CHAPTERS } from '../src/sim/campaign.js';
 import { TRUCKS } from '../src/sim/trucks.js';
 
@@ -8,7 +8,7 @@ import { TRUCKS } from '../src/sim/trucks.js';
 // skjermene i kampanje-skjerm.spec.js. Med SHOTS=mappe tas det bilder.
 const SHOTS = process.env.SHOTS;
 const KEY = 'monstertruck.kampanje.v1', SETUP = 'monstertruck.setup.v1', RECORDS = 'monstertruck.records.v1';
-const CIRCLE = 1, SQUARE = 2;
+const CIRCLE = 1, SQUARE = 2, DPAD_DOWN = 13;
 const MAKRELL = TRUCKS.findIndex((t) => t.id === 'makrellen');
 
 async function shot(page, name) {
@@ -22,6 +22,8 @@ const stored = (page, key) => page.evaluate((key) => JSON.parse(localStorage.get
 const events = async (page) => (await stored(page, KEY))?.profiles[0].events ?? {};
 const starsOn = (page) => page.locator('#campaign .big .got').count();
 const press = async (page, key) => { await page.keyboard.press(key); await advance(page, 0.05); };
+// Fra hovedmenyen, slik den som bare trykker på skjermen må gjøre det.
+const tapCampaign = async (page) => { await page.locator('#menu .back').tap(); await page.locator('[data-home="campaign"]').tap(); await advance(page, 0.05); };
 const tapPad = async (page, btn) => { await padSet(page, 0, btn, 1); await advance(page, 0.05); await padSet(page, 0, btn, 0); await advance(page, 0.05); };
 // En lagring med én eller flere figurer. Reven er den første, og `raced` er løpene som er kjørt og stjernene i dem.
 const raced = (...stars) => Object.fromEntries(stars.map((n, i) => [`fjord-${i + 1}`, { stars: n, tries: 1 }]));
@@ -237,13 +239,10 @@ test('hele kapitlet med tastatur, fra oppsettet til bossen er slått og tilbake'
 test('fra tom lagring, gjennom Fjorden og inn i det første løpet i Høstskogen med bare ✕ i menyene', async ({ page }) => {
   await mockGamepads(page);
   await open(page);
-  const hint = page.locator('#menu [data-do="campaign"] .pad');
-  await advance(page, 0.05);
-  await expect(hint).toBeHidden();
   await page.evaluate(() => window.__pads.connect(0));
-  await advance(page, 0.05);
-  await expect(hint).toBeVisible();
-  await tapPad(page, BTN.R2);
+  await tapPad(page, CIRCLE); // til hovedmenyen
+  await tapPad(page, DPAD_DOWN);
+  await tapPad(page, BTN.CROSS);
   await expect(title(page)).toHaveText('Hvem er du?');
   await tapPad(page, BTN.CROSS);
   await expect(title(page)).toHaveText('Fjorden');
@@ -293,14 +292,13 @@ test('fra tom lagring, gjennom Fjorden og inn i det første løpet i Høstskogen
   expect((await state(page))).toMatchObject({ state: 'countdown', net: { seed: 4, aiSlots: 3 } });
   await toRacing(page);
 
-  // ○ går ett steg om gangen helt hjem: løpskortet, kapitlet, kartet og oppsettet.
+  // ○ går ett steg om gangen helt hjem: løpskortet, kapitlet, kartet og hovedmenyen.
   await press(page, 'Escape');
   for (const name of ['Gresskarrundkjøringa', 'Høstskogen', 'Kartet']) {
     await expect(title(page)).toHaveText(name);
     await tapPad(page, CIRCLE);
   }
-  await expect(page.locator('#menu')).toBeVisible();
-  await expect(page.locator('#menu .slot').first()).toContainText('Spiller 1'); // ○ tok ikke spilleren ut
+  await expect(page.locator('#home')).toBeVisible();
   expect(await page.evaluate(() => window.__game.host.off.size)).toBe(0);
 });
 
@@ -321,12 +319,11 @@ test('med to kontrollere styrer begge, og den som kjører får vibrasjon uansett
   }
 });
 
-test('R2 på en Joy-Con og C med Cmd åpner ikke kampanjen, og hjelpen går foran', async ({ page }) => {
+test('R2 og C med Cmd åpner ikke kampanjen, og hjelpen går foran', async ({ page }) => {
   await mockGamepads(page);
   await open(page);
-  await page.evaluate(() => window.__pads.connect(0, { id: 'Joy-Con (L)' }));
+  await page.evaluate(() => window.__pads.connect(0));
   await tapPad(page, BTN.R2);
-  await expect(page.locator('#menu [data-do="campaign"] .pad')).toBeHidden();
   await expect(page.locator('#campaign')).toBeHidden();
   for (const mod of ['Meta', 'Control']) {
     await page.keyboard.press(`${mod}+c`);
@@ -451,8 +448,8 @@ test('et avbrutt løp teller ikke, og Esc går ett steg om gangen', async ({ pag
   await expect(title(page)).toHaveText('Kartet');
   await press(page, 'Escape');
   await expect(page.locator('#menu')).toBeVisible();
-  await press(page, 'Escape'); // gjør ingenting i oppsettet
-  await expect(page.locator('#menu')).toBeVisible();
+  await press(page, 'Escape'); // og fra oppsettet til hovedmenyen
+  await expect(page.locator('#home')).toBeVisible();
 });
 
 test('truck og nivå velges på løpskortet, og bossen beholder trucken sin', async ({ page }) => {
@@ -1469,7 +1466,7 @@ test.describe('Medspilleren', () => {
     await openApp(page);
     const pads = async (...slots) => { await page.evaluate((slots) => window.__native('pads', slots.map((slot) => ({ slot, id: 'DualSense', a: [0, 0, 0, 0], b: Array(17).fill(0) }))), slots); await advance(page, 0.05); };
     await advance(page, 0.05);
-    await page.locator('#menu [data-do="campaign"]').click();
+    await press(page, 'c');
     await page.locator('#campaign [data-id="fjord-1"]').click();
     await expect(page.locator('#campaign .join')).toHaveCount(0); // bare én å styre med
     await pads(0, 1);
@@ -1726,7 +1723,7 @@ test.describe('Appen', () => {
     await openApp(page, 'ai=2');
     await advance(page, 0.05);
     const tap = async (what) => { await page.locator(`#campaign [data-do="${what}"]`).first().tap(); await advance(page, 0.05); };
-    await page.locator('#menu [data-do="campaign"]').tap();
+    await tapCampaign(page);
     await expect(title(page)).toHaveText('Fjorden');
     await page.locator('#campaign [data-id="fjord-1"]').tap();
     await tap('start');
@@ -1756,7 +1753,7 @@ test.describe('Appen', () => {
     await tap('back');
     await tap('map');
     await tap('close');
-    await expect(page.locator('#menu')).toBeVisible();
+    await expect(page.locator('#home')).toBeVisible();
   });
 
   test('fra tom lagring, gjennom Fjorden og inn i det første løpet i Høstskogen med bare berøring på 844×390', async ({ page }) => {
@@ -1766,8 +1763,7 @@ test.describe('Appen', () => {
     await openApp(page);
     await advance(page, 0.05);
     const tap = async (selector) => { await page.locator(`#campaign ${selector}`).first().tap(); await advance(page, 0.05); };
-    await page.locator('#menu [data-do="campaign"]').tap();
-    await advance(page, 0.05);
+    await tapCampaign(page);
     await tap('[data-id="sel"]');
     await expect(title(page)).toHaveText('Fjorden');
     await tap('.card.next');
@@ -1812,8 +1808,7 @@ test.describe('Appen', () => {
     const setup = () => page.evaluate((k) => [localStorage.getItem(k), window.__game.host.ai, window.__game.host.lvl, JSON.stringify(window.__game.host.setup), [...window.__game.host.off].join()], SETUP);
     const before = await setup();
     const tap = async (selector) => { await page.locator(`#campaign ${selector}`).first().tap(); await advance(page, 0.05); };
-    await page.locator('#menu [data-do="campaign"]').tap();
-    await advance(page, 0.05);
+    await tapCampaign(page);
     await expect(title(page)).toHaveText('Hvem er du?');
     await shot(page, '1-figurvalg');
     await tap('[data-id="rev"]');
@@ -1859,6 +1854,7 @@ test.describe('Appen', () => {
     await shot(page, '10-kapittel-klart');
     await tap('.cleared [data-do="close"]');
     await expect(page.locator('#campaign')).toBeHidden();
+    await page.locator('[data-home="race"]').tap();
     await expect(page.locator('#menu')).toBeVisible();
     expect(await setup()).toEqual(before);
     await shot(page, '11-oppsettet');
@@ -1880,8 +1876,7 @@ test.describe('Appen', () => {
     await page.evaluate(() => window.__native('pads', [0, 1].map((slot) => ({ slot, id: 'DualSense', a: [0, 0, 0, 0], b: Array(17).fill(0) }))));
     await advance(page, 0.05);
     const tap = async (selector) => { await page.locator(`#campaign ${selector}`).first().tap(); await advance(page, 0.05); };
-    await page.locator('#menu [data-do="campaign"]').tap();
-    await advance(page, 0.05);
+    await tapCampaign(page);
     await shot(page, '13-hvem-skal-kjore');
     await tap('[data-id="a"]');
     await tap('[data-id="fjord-1"]');
@@ -1909,7 +1904,7 @@ test.describe('Appen', () => {
     expect(await page.evaluate(() => window.__game.campaign.choices().map((c) => c.wish))).toContain(MAKRELL);
     expect(await profiles(page)).toMatchObject([{ id: 'a', figure: 'rev', seen: WON.seen }]);
     await advance(page, 0.05);
-    await page.locator('#menu [data-do="campaign"]').click();
+    await press(page, 'c');
     await expect(title(page)).toHaveText('Kartet');
     await page.locator('#campaign .world[data-id="fjord"]').click();
     await page.locator('#campaign [data-id="fjord-1"]').click();
@@ -1933,7 +1928,7 @@ test.describe('Appen', () => {
     const from = async (id, msg) => { await page.evaluate(([id, text]) => window.__native('data', id, text), [id, JSON.stringify(msg)]); await advance(page, 0.3); };
     const status = (id) => page.evaluate((id) => window.__posts.filter((m) => m.c === 'send' && m.to === id).map((m) => JSON.parse(m.text)).filter((m) => m.t === 'padst').at(-1), id);
     await advance(page, 0.05);
-    await page.locator('#menu [data-do="campaign"]').click();
+    await press(page, 'c');
     await page.locator('#campaign [data-id="fjord-1"]').click();
     await expect(page.locator('#campaign .join')).toHaveText('Bli medTelefon');
     await button(page, 'mate').click();
@@ -1972,7 +1967,7 @@ test.describe('Appen', () => {
     });
     const color = (id) => page.evaluate((id) => window.__posts.filter((m) => m.c === 'send' && m.to === id).map((m) => JSON.parse(m.text)).filter((m) => m.t === 'padst').at(-1).c, id);
     await advance(page, 0.05);
-    await page.locator('#menu [data-do="campaign"]').click();
+    await press(page, 'c');
     await page.locator('#campaign [data-id="fjord-1"]').click();
     await button(page, 'mate').click();
     await advance(page, 0.3);
@@ -1991,7 +1986,7 @@ test.describe('Appen', () => {
     await openApp(page);
     await page.evaluate(() => window.__native('pads', [0, 1].map((slot) => ({ slot, id: 'DualSense', a: [0, 0, 0, 0], b: Array(17).fill(0) }))));
     await advance(page, 0.05);
-    await page.locator('#menu [data-do="campaign"]').click();
+    await press(page, 'c');
     await page.locator('#campaign [data-id="fjord-1"]').click();
     await expect(page.locator('#campaign .join')).toHaveText('Bli medKontroller 2');
     await page.evaluate(() => {
@@ -2022,14 +2017,12 @@ test.describe('Appen', () => {
     await mockApp(host);
     await store(host, KEY, REV);
     await openApp(host);
-    await host.locator('[data-tap="near"]').click();
-    await host.locator('[data-near="share"]').click();
-    await host.locator('[data-near="close"]').click();
+    await becomeHost(host);
     await advance(host, 0.05);
     await mockApp(phone, { device: 'a' });
     await phone.goto('/?manual=1&app&role=pad&join=vert&code=ABC234');
     await host.waitForFunction(() => [...window.__game.host.peers.values()].some((p) => p.pad));
-    await host.locator('#menu [data-do="campaign"]').click();
+    await press(host, 'c');
     await advance(host, 0.3);
     const nav = async (d) => { await phone.locator(`.menu [data-nav="${d}"]`).tap(); await advance(host, 0.3); };
     await expect(phone.locator('#pad')).toHaveAttribute('data-view', 'menu');

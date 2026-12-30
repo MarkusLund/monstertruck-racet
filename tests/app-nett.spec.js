@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { registerHooks } from 'node:module';
-import { mockApp, openApp } from './app-helpers.js';
+import { becomeHost, mockApp, openApp, posts } from './app-helpers.js';
 import { advance, state } from './helpers.js';
 import { Net } from '../src/net.js';
 import { SIM_VERSION } from '../src/sim/version.js';
 import { readInput, takeInput, IDLE } from '../src/sim/remote.js';
 
 const wait = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 60_000 });
-const posts = (page, c) => page.evaluate((c) => window.__posts.filter((m) => m.c === c), c);
 
 // Vert og klienter i samme nettleserkontekst, koblet sammen av FakeNet. options gjelder tapene i nettet.
 async function newPage(context, query, options) {
@@ -22,9 +21,7 @@ async function newPage(context, query, options) {
 
 async function openHost(context, options) {
   const host = await newPage(context, '', options);
-  await host.locator('[data-tap="near"]').click();
-  await host.locator('[data-near="share"]').click();
-  await host.locator('[data-near="close"]').click(); // ellers går tastene til panelet
+  await becomeHost(host);
   return host;
 }
 

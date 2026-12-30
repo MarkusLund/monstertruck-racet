@@ -3,7 +3,7 @@
 import { $, esc, setText } from '../util.js';
 import { goTo, joinCloud, newCode } from './connect.js';
 import { app } from './native.js';
-import { NearbyPanel } from './nearby.js';
+import { NearbyPanel, connected } from './nearby.js';
 import { TouchControls } from './touch.js';
 
 const MARKUP = [
@@ -20,22 +20,38 @@ const MARKUP = [
     </div>`],
   ['#help .lead', 'afterend', '<p class="lead touchhelp">Styr med venstre tommel. Høyre tommel har <b>gass</b>, <b>hopp</b> og <b>brems</b>, og kan holde gassen og hoppe samtidig. Kobler du til kontrollere, får hver av dem sin egen spiller på delt skjerm.</p>'],
   ['#stage', 'beforeend', '<div id="near" class="hidden"></div>'], // utenfor menyen, så den også kan vises hos en som ikke kom inn
-  ['#menu .tools', 'afterbegin', `<select id="gfx" aria-label="Grafikk">
-      <option value="auto">Grafikk: auto</option><option value="batteri">Grafikk: batteri</option><option value="pent">Grafikk: pent</option></select>`],
   ['#client-you', 'afterend', '<p class="taps"><button data-tap="leave">Forlat spillet</button></p>'],
   ['#again', 'afterend', '<p class="taps" id="after"><button data-tap="again" class="main">Kjør igjen</button><button data-tap="menu">Bytt bane eller truck</button></p>'],
 ];
 const GFX_KEY = 'monstertruck.gfx'; // leses ved oppstart, så et bytte laster siden på nytt
-const L2 = 6; // åpner «Spill sammen» fra menyen med kontroller
+const GFX = [['auto', 'Auto'], ['batteri', 'Spar batteri'], ['pent', 'Penest']];
+
+// Grafikkvalget i innstillingene. Gir en funksjon som låser det: et bytte laster siden på nytt, og da mister verten alle.
+function addGfx() {
+  const now = localStorage.getItem(GFX_KEY) || 'auto';
+  document.querySelector('#sound .buttons').insertAdjacentHTML('beforebegin', `<div id="gfx"><b>Grafikk</b><div class="opts">
+    ${GFX.map(([id, name]) => `<button data-gfx="${id}" aria-pressed="${id === now}">${name}</button>`).join('')}</div><p></p></div>`);
+  const el = $('gfx'), buttons = [...el.querySelectorAll('button')];
+  el.addEventListener('click', (e) => {
+    const id = e.target.closest('button')?.dataset.gfx;
+    if (id && id !== now) { localStorage.setItem(GFX_KEY, id); location.reload(); }
+  });
+  return (locked) => {
+    for (const b of buttons) b.disabled = locked;
+    setText(el.querySelector('p'), locked ? 'Låst mens du er vert: et bytte ville koblet ut vennene dine.' : 'Spillet starter på nytt når du bytter.');
+  };
+}
 
 export function createAppScreen() {
   document.body.classList.add('app');
   for (const [at, where, html] of MARKUP) document.querySelector(at).insertAdjacentHTML(where, html);
-  let game = null; // { role, net, input, again, toMenu, restart } fra mount
+  let game = null; // { role, net, input, again, toMenu, restart, setup } fra mount
+  let lockGfx = null;
   let asked = null, askedAt = 0; // knappen som venter på det andre trykket, og når den ble trykket på
   const touch = new TouchControls($('touch'));
   const near = new NearbyPanel($('near'), {
     share: (on, opts) => game.net.share(on, opts),
+    race: () => { near.toggle(false); game.setup(); },
     join: (id, code, role) => goTo({ role, join: id, code }),
     newCode,
     cloud: joinCloud,
@@ -43,20 +59,12 @@ export function createAppScreen() {
     settings: () => app.post('settings'),
     browse: (on) => app.post('browse', { on, p2p: true }), // Swift kobler bare til uten ruter når verten har valgt det
   });
-  app.on('rooms', (rooms, problem) => near.update({ rooms, ...(problem ? { share: { problem } } : {}) }));
-  const gfx = $('gfx');
-  gfx.value = localStorage.getItem(GFX_KEY) || 'auto';
-  gfx.addEventListener('mousedown', (e) => e.stopPropagation()); // menyen stopper ellers musa fra å åpne lista
-  gfx.addEventListener('change', () => { localStorage.setItem(GFX_KEY, gfx.value); location.reload(); });
+  app.on('rooms', (rooms, problem) => near.update({ rooms, problem }));
 
-  // Kontrollerne: hint om taster vises bare når en er koblet til, og L2 åpner «Spill sammen» hos verten.
-  let l2 = false;
+  // Hint om taster vises bare når en kontroller er koblet til.
+  const hasPad = () => game.input.pads.some(Boolean);
   function watchPads() {
-    const { input, role } = game, pads = input.pads.filter(Boolean);
-    document.body.classList.toggle('pads', pads.length > 0);
-    const held = pads.some((p) => p.buttons[L2]?.pressed);
-    if (held && !l2 && role === 'host' && !$('menu').classList.contains('hidden') && $('campaign').classList.contains('hidden')) near.toggle(true, true);
-    l2 = held;
+    document.body.classList.toggle('pads', hasPad());
     requestAnimationFrame(watchPads);
   }
 
@@ -77,7 +85,7 @@ export function createAppScreen() {
   }
 
   const taps = {
-    near: () => near.toggle(true, !!game.input.pads.some(Boolean)),
+    near: () => near.toggle(true, hasPad(), 'host'), // «Vis koden» i oppsettet: tilbake går rett dit igjen
     again: () => game.again(),
     menu: () => game.toMenu(),
     leave: () => goTo(),
@@ -88,14 +96,17 @@ export function createAppScreen() {
   return {
     touch,
     overlay: near,
+    together: (keys) => near.toggle(true, keys), // fra hovedmenyen
+    leave: () => goTo(), // en klient går ut av spillet, til hovedmenyen
     mount(parts) {
       game = parts;
+      lockGfx = addGfx(); // innstillingene er på plass nå
       if (game.role === 'host') {
         near.update({ share: { name: game.net.room } });
-        game.net.handlers.hosting = (on, problem, code = '') => near.update({ share: { on, code, problem: problem || null } });
+        game.net.handlers.hosting = (on, problem, code) => near.update({ share: { on, code: code || '', problem: problem || null } });
       } else {
         const params = new URLSearchParams(location.search);
-        const failed = (reason) => near.fail(reason, params.get('join'), params.get('code') || '', !!game.input.pads.some(Boolean));
+        const failed = (reason) => near.fail(reason, params.get('join'), params.get('code') || '', hasPad());
         app.on('joinfail', failed);
         if (game.net) game.net.handlers.ended = failed;
       }
@@ -116,16 +127,17 @@ export function createAppScreen() {
       $('restart').classList.toggle('hidden', !campaign);
       $('after').classList.toggle('hidden', $('back').classList.contains('hidden')); // knappene gjør det samme som Enter og Esc
       near.update({ share: { peers } });
-      gfx.disabled = near.share.on; // et bytte laster siden på nytt, og da ville alle blitt koblet ut
+      lockGfx(near.share.on);
       keepAwake(live);
       if (live) near.toggle(false);
     },
     stage: keepAwake,
     haptic(strong, weak) { if (touch.on) app.post('haptic', { strong, weak }); },
+    // Det oppsettet viser om de andre: koden hos verten, og romkoden i et rom på nett.
     hostJoin({ peers }) {
-      const { on, name } = near.share;
-      return { menu: `<button class="nearby" data-tap="near">Spill sammen</button> ${peers ? `${peers} ${peers === 1 ? 'enhet' : 'enheter'} koblet til` : on ? `Åpent som <b>${esc(name)}</b>` : ''}`, bar: '' };
+      const { on, code } = near.share;
+      return { menu: on ? `<span>Kode <b>${esc(code)}</b></span> <span>${connected(peers)}</span> <button class="nearby" data-tap="near">Vis koden</button>` : '', bar: '' };
     },
-    clientJoin: () => '<button class="nearby" data-tap="leave">Forlat spillet</button>',
+    clientJoin: ({ cloud, room }) => (cloud ? `<span>Romkode <b>${esc(room)}</b></span>` : ''),
   };
 }

@@ -30,6 +30,7 @@ Du kan også bygge en statisk versjon med `npm run build` (legges i `dist/`) og 
 | Hopp   | □                              | Mellomrom           | Mellomrom                   | høyre ⇧                     |
 | Start  | ✕ / Options                    | Enter / Mellomrom   | Enter / Mellomrom           | Enter / Mellomrom           |
 | Bytt truck (i menyen) | □ eller L1 / R1 | Q / E               | Q / E                       | , / .                       |
+| Tilbake (i menyen)    | ○               | Esc                 | Esc                         | Esc                         |
 
 - Tastene følger hvor mange som er med. Er spiller 2 tatt ut (`P`), eller spiller du på nett, har du hele tastaturet. Kjører spiller 1 med kontroller, styrer spiller 2 med piltastene og hopper med mellomrom.
 - Koble DualSense-kontrollerne til Macen via Bluetooth. Nettlesere viser ikke kontrollere før du har trykket en knapp på dem mens spillet er åpent. Den første kontrolleren blir spiller 1, den andre spiller 2.

@@ -87,4 +87,26 @@ test.describe('Joy-Con 2 via UDP-broen', () => {
     expect(t[3].speed).toBeGreaterThan(2);
     expect(t[2].speed).toBeLessThan(t[3].speed - 1); // banen kan skråne litt, så de andre kan rulle noe
   });
+
+  test('bremseknappen går tilbake i menyen og tar ingen ut av løpet', async ({ page }) => {
+    await open(page);
+    await page.evaluate(async () => {
+      const { toPad } = await import('/src/web/joycon.js');
+      window.__down = 0;
+      window.__game.input.bridge = { pads: () => [toPad(0, { b: window.__down, lx: 0, ly: 0 }, 'Joy-Con 2 (R)')], rumble() {} };
+    });
+    await advance(page, 0.1);
+    await page.locator('[data-to="rules"]').click();
+    const brake = async () => {
+      await page.evaluate(() => { window.__down = 0x20; }); // SL
+      await advance(page, 0.05);
+      await page.evaluate(() => { window.__down = 0; });
+      await advance(page, 0.05);
+    };
+    await brake();
+    await expect(page.locator('#start')).toBeVisible();
+    await expect(page.locator('#lobby .slot[data-key="l0"]')).toHaveCount(1);
+    await brake();
+    await expect(page.locator('#home')).toBeVisible();
+  });
 });

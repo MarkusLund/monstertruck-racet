@@ -400,7 +400,7 @@ test.describe('Innhold og valg', () => {
     await expect(page.locator('#campaign .confetti')).toBeHidden();
   });
 
-  test('knappen «Kampanje» i oppsettet kaller act.campaign', async ({ page }) => {
+  test('knappen «Kampanje» hos en klient kaller act.campaign', async ({ page }) => {
     const n = await page.evaluate(async () => {
       const { Menu } = await import('/src/menu.js');
       const el = document.querySelector('#menu').cloneNode(true);
@@ -936,39 +936,6 @@ test('fra bosseieren til oppsettet på en iPhone med hakk, bare med hovedknappen
   }
   await render(page, null);
   await expect(page.locator('#campaign')).toBeHidden();
-  await expect(page.locator('#menu [data-do="campaign"]')).toBeVisible();
+  await expect(page.locator('#start')).toBeVisible();
   await shot('oppsettet');
 });
-
-// Knappen i oppsettet skal synes, og ikke skyve bort noe eller dekke de andre knappene øverst.
-for (const [width, height] of SIZES) {
-  test(`«Kampanje» har plass i oppsettet i ${width}x${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    const check = async (text) => {
-      const got = await page.evaluate(() => {
-        const row = [...document.querySelectorAll('#menu .tools > *, #menu .bottom > *, #menu .nearby')].filter((e) => e.checkVisibility() && e.offsetWidth && e.id !== 'join');
-        const over = [];
-        row.forEach((a, i) => row.slice(i + 1).forEach((b) => {
-          const x = a.getBoundingClientRect(), y = b.getBoundingClientRect();
-          if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1) over.push(`${a.textContent} dekker ${b.textContent}`);
-        }));
-        const r = document.querySelector('[data-do="campaign"]').getBoundingClientRect();
-        return { over, inside: r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, who: document.querySelector('.who').getBoundingClientRect().top };
-      });
-      expect(got, text).toMatchObject({ over: [], inside: true });
-      return got.who;
-    };
-    await open(page, { query: 'ai=4' });
-    const who = await check('nett');
-    if (height < 500) expect(who).toBeLessThanOrEqual(53); // som før knappen kom
-    await mockApp(page);
-    await openApp(page, 'ai=4');
-    await page.evaluate(() => window.__game.advance(0.1));
-    const app = await check('appen');
-    if (height < 500 && width > 700) expect(app).toBeLessThanOrEqual(56);
-    await page.addStyleTag({ content: 'body.app { --sl: 47px; --sr: 47px; --sb: 21px; }' });
-    await page.evaluate(() => { window.__native('peer', 1, true); document.body.classList.add('pads'); window.__game.advance(0.1); });
-    const pads = await check('appen med hakk, kontroller og en enhet til');
-    if (height < 500 && width > 700) expect(pads).toBeLessThanOrEqual(56);
-  });
-}

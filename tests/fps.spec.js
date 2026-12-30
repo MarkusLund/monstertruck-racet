@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { mockGamepads, open, state } from './helpers.js';
+import { mockGamepads, open, startLive, state } from './helpers.js';
 
 // Sanntid: spillet går av seg selv. (Headless Chromium rendrer med programvare og er tregt, derfor romslig grense.)
 test('sanntid: nedtellingen går av seg selv og spillet kommer i gang', async ({ page }) => {
   await mockGamepads(page);
   await open(page, { manual: false });
-  await page.keyboard.press('Enter');
+  await startLive(page);
   await expect.poll(async () => (await state(page)).state, { timeout: 40000 }).toBe('racing');
   await page.keyboard.down('w');
   const t0 = (await state(page)).trucks[0].dist;

@@ -1,43 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { startRace, advance, state } from './helpers.js';
-import { mockApp, openApp } from './app-helpers.js';
+import { frames, layout, mockApp, native, openApp, pad } from './app-helpers.js';
 
 const SIZES = [['iphone-844', 844, 390], ['iphone-932', 932, 430], ['ipad-1180', 1180, 820], ['ipad-1366', 1366, 1024]];
 const SHOTS = process.env.SHOTS;
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
-const native = (page, ...args) => page.evaluate((args) => window.__native(...args), args);
-const posts = (page, c) => page.evaluate((c) => window.__posts.filter((m) => m.c === c), c);
-const L2 = 6, CROSS = 0, CIRCLE = 1, UP = 12, DOWN = 13, RIGHT = 15;
-
-const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-// I appen kommer kontrollerne fra Swift. `down` er knappene som holdes (null: ingen kontroller).
-async function pad(page, down = []) {
-  await native(page, 'pads', down ? [{ slot: 0, id: 'DualSense', a: [0, 0, 0, 0], b: Array.from({ length: 17 }, (_, i) => +down.includes(i)) }] : []);
-  await advance(page, 0.05);
-  await frames(page);
-}
-const press = async (page, btn) => { await pad(page, [btn]); await pad(page); };
-
-// Alt som treffes av `selectors` og vises, skal ligge innenfor skjermen uten å dekke hverandre.
-const layout = (page, selectors) => page.evaluate((selectors) => {
-  const boxes = [...document.querySelectorAll(selectors)].filter((e) => e.checkVisibility({ opacityProperty: false }))
-    .map((e) => ({ name: e.id || e.className || e.textContent.trim().slice(0, 20), r: e.getBoundingClientRect(), e }));
-  const bad = [];
-  for (const [i, a] of boxes.entries()) {
-    if (a.r.left < -0.5 || a.r.top < -0.5 || a.r.right > innerWidth + 0.5 || a.r.bottom > innerHeight + 0.5) bad.push(`${a.name} utenfor`);
-    if (a.e.matches('button, select') && (a.r.width < 43.5 || a.r.height < 43.5)) bad.push(`${a.name} for liten ${a.r.width | 0}x${a.r.height | 0}`);
-    for (const b of boxes.slice(i + 1)) {
-      if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
-      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-      // Gass, hopp og brems er runde, så bare sirklene teller.
-      const round = a.e.matches('.tb') && b.e.matches('.tb');
-      const apart = round && Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) >= (a.r.width + b.r.width) / 2;
-      if (w > 1 && h > 1 && !apart) bad.push(`${a.name} dekker ${b.name}`);
-    }
-  }
-  return bad;
-}, selectors);
-
 const app = async (page, query) => { await mockApp(page); await openApp(page, query); };
 const center = async (page, sel) => { const b = await page.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 const touches = (cdp, type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
@@ -86,79 +53,6 @@ test.describe('berøring', () => {
     await advance(page, 0.2);
     expect((await state(page)).state).toBe('menu');
   });
-
-  test('nærpanelet med berøring: vert med kode, og bli med med kode', async ({ page }) => {
-    await app(page);
-    await page.locator('[data-tap="near"]').tap();
-    await expect(page.locator('#near')).toBeVisible();
-    await expect(page.locator('#near kbd')).toHaveCount(0);
-    await expect(page.locator('#near')).not.toContainText(/Bluetooth|http/);
-    expect((await posts(page, 'browse')).at(-1)).toMatchObject({ on: true });
-
-    await page.locator('[data-near="share"]').tap();
-    expect(await posts(page, 'host')).toHaveLength(1);
-    await native(page, 'hosting', true, null, 'K7P2QX');
-    await expect(page.locator('#near .hostinfo .cells')).toHaveText('K7P2QX');
-    await expect(page.locator('#near .p2p input')).toBeDisabled();
-    await native(page, 'peer', 2, true);
-    await advance(page, 0.2);
-    await expect(page.locator('#near .count')).toHaveText('1 enhet er koblet til');
-    await native(page, 'hosting', false, 'denied');
-    await expect(page.locator('#near .problem')).toContainText('Lokalt nettverk');
-
-    await native(page, 'rooms', [{ id: 'abc', name: 'Team Lava 4', ok: true }, { id: 'x', name: '<b>Gammel</b>', ok: false }]);
-    await expect(page.locator('#near .rooms')).toContainText('<b>Gammel</b> har en annen versjon');
-    await expect(page.locator('[data-role="pad"]')).toBeDisabled();
-    await page.locator('[data-code="near"] input').fill('ab 12-cd9');
-    await expect(page.locator('[data-code="near"] .cells')).toHaveText('AB12CD');
-    await expect(page.locator('#near')).toBeVisible();
-    await page.locator('[data-role="pad"]').tap();
-    await page.waitForURL(/role=pad&join=abc&code=AB12CD/);
-  });
-
-  test('en klient som ikke kommer inn får vite hvorfor', async ({ page }) => {
-    await mockApp(page);
-    await page.goto('/?manual=1&app&role=client&join=abc&code=AAAAAA');
-    await page.waitForFunction(() => !!window.__game);
-    for (const [reason, text] of [['code', 'Feil kode'], ['full', 'fullt'], ['version', 'annen versjon'], ['denied', 'Lokalt nettverk'], ['timeout', 'Fikk ikke svar']]) {
-      await native(page, 'joinfail', reason);
-      await expect(page.locator('#near .problem')).toContainText(text);
-    }
-    await expect(page.locator('[data-code="near"] .cells')).toHaveText('AAAAAA');
-    await page.locator('[data-near="close"]').tap();
-    await page.waitForURL((u) => !u.search.includes('role=client'));
-  });
-
-  test('grafikkvalget huskes og laster siden på nytt', async ({ page }) => {
-    await app(page);
-    await page.evaluate(() => { window.__before = true; });
-    await page.locator('#gfx').selectOption('batteri');
-    await page.waitForFunction(() => !window.__before && !!window.__game);
-    await expect(page.locator('#gfx')).toHaveValue('batteri');
-    expect(await page.evaluate(() => localStorage.getItem('monstertruck.gfx'))).toBe('batteri');
-  });
-});
-
-test('nærpanelet med kontroller: L2 åpner, koden skrives med d-pad og ○ lukker', async ({ page }) => {
-  await app(page);
-  await pad(page);
-  await press(page, L2);
-  await expect(page.locator('#near')).toBeVisible();
-  await expect(page.locator('[data-near="share"]')).toHaveClass(/at/);
-  await press(page, CROSS);
-  expect(await posts(page, 'host')).toHaveLength(1);
-
-  await native(page, 'rooms', [{ id: 'abc', name: 'Team Lava 4', ok: true }]);
-  await press(page, DOWN); // til spillet i lista
-  await press(page, CROSS); // velger det og går til koden
-  await expect(page.locator('[data-code="near"]')).toHaveClass(/at/);
-  for (const btn of [UP, RIGHT, UP, UP, RIGHT, DOWN, RIGHT, UP, RIGHT, UP, RIGHT, UP]) await press(page, btn);
-  await expect(page.locator('[data-code="near"] .cells')).toHaveText('AB9AAA');
-  await press(page, CROSS);
-  await expect(page.locator('[data-role="pad"]')).toHaveClass(/at/);
-  await press(page, CIRCLE);
-  await expect(page.locator('#near')).toBeHidden();
-  expect((await state(page)).state).toBe('menu');
 });
 
 for (const [name, width, height] of SIZES) {
@@ -179,16 +73,6 @@ for (const [name, width, height] of SIZES) {
     expect(await layout(page, menu)).toEqual([]);
     await pad(page, null);
     await advance(page, 0.2);
-
-    await page.locator('[data-tap="near"]').click();
-    await shot(page, `${name}-naer`);
-    expect(await layout(page, '#near button, #near .code, #near .p2p')).toEqual([]);
-    await page.locator('[data-near="share"]').click();
-    await native(page, 'hosting', true, null, 'K7P2QX');
-    await native(page, 'rooms', [{ id: 'abc', name: 'Team Lava 4', ok: true }, { id: 'def', name: 'Team Komet 12', ok: true }]);
-    await shot(page, `${name}-naer-vert`);
-    expect(await layout(page, '#near button, #near .code, #near .p2p, #near .cells.show')).toEqual([]);
-    await page.locator('[data-near="close"]').click();
 
     await startRace(page);
     await advance(page, 2);
