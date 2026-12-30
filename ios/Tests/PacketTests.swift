@@ -106,3 +106,10 @@ struct PairCodeTests {
         #expect(await PairCode.key("ABC234", salt: Data("salz".utf8)) != key)
     }
 }
+
+struct ClientTests {
+    @Test func ugyldigeSpillernumreFraVertenAvvises() throws {
+        let numbers = try #require(JSONSerialization.jsonObject(with: Data("[1, 65535, 0, -1, 65536, 9e18, 1.5, \"1\", null]".utf8)) as? [Any])
+        #expect(numbers.map(Client.number) == [1, 65535, nil, nil, nil, nil, nil, nil, nil])
+    }
+}

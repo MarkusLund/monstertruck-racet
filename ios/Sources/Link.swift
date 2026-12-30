@@ -15,7 +15,7 @@ final class Link {
     var limit: RateLimit?
 
     let tcp: NWConnection
-    private(set) var number = 0
+    private(set) var number: UInt16 = 0
     private(set) var fast = false
     private var udp: NWConnection?
     private var makeUDP: (() -> NWConnection?)?
@@ -58,9 +58,9 @@ final class Link {
     }
 
     /// Slår på UDP når partene er enige om nøklene. Klienten åpner forbindelsen (`makeUDP`), og verten svarer på den.
-    func arm(number: Int, seal: Data, open: Data, makeUDP: (() -> NWConnection?)? = nil) {
+    func arm(number: UInt16, seal: Data, open: Data, makeUDP: (() -> NWConnection?)? = nil) {
         self.number = number
-        sealer = Sealer(key: seal, number: UInt16(number))
+        sealer = Sealer(key: seal, number: number)
         opener = Opener(key: open)
         self.makeUDP = makeUDP
         connectUDP()

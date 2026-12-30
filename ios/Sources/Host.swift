@@ -5,6 +5,7 @@ import Network
 final class Host {
     typealias Emit = (String, [Any]) -> Void
     private static let maxPeers = 8 // fire medspillere og noen tilskuere
+    private static let maxKnown = 200 // så mange ulike spillere huskes i én økt
 
     private(set) var id = "" // tilfeldig for hver økt, så ingen kan spores på den
     private let emit: Emit
@@ -153,7 +154,8 @@ final class Host {
     private func admit(_ link: Link, _ pid: String, version: String) {
         let known = numbers[pid]
         let why = banned.contains(pid) ? "kick" : version != self.version ? "version"
-            : links.count >= Self.maxPeers && known.flatMap({ links[$0] }) == nil ? "full" : nil
+            : links.count >= Self.maxPeers && known.flatMap({ links[$0] }) == nil ? "full"
+            : known == nil && numbers.count >= Self.maxKnown ? "full" : nil
         if let why { return link.close(why, control: ["c": "no", "why": why]) }
         wrong = 0
         let number = known ?? numbers.count + 1
@@ -162,7 +164,7 @@ final class Host {
         links[number] = link
 
         let up = Data.random(32), down = Data.random(32)
-        link.arm(number: number, seal: down, open: up)
+        link.arm(number: UInt16(number), seal: down, open: up)
         link.limit = RateLimit()
         link.onControl = nil
         link.onText = { [weak self] text in self?.emit("data", [number, text]) }

@@ -136,7 +136,7 @@ final class Client {
     }
 
     private func welcome(_ link: Link, _ message: [String: Any], p2p: Bool) {
-        guard let number = message["id"] as? Int, let up = key(message["up"]), let down = key(message["down"]) else { return fail("version") }
+        guard let number = Self.number(message["id"]), let up = key(message["up"]), let down = key(message["down"]) else { return fail("version") }
         deadline?.cancel()
         attempt?.cancel()
         trouble.clear()
@@ -147,8 +147,11 @@ final class Client {
             remote = .hostPort(host: host, port: port)
         }
         link.arm(number: number, seal: up, open: down, makeUDP: { remote.map { NWConnection(to: $0, using: Wire.udp(p2p: p2p)) } })
-        emit("hello", [number])
+        emit("hello", [Int(number)])
     }
+
+    /// Nummeret verten har gitt oss. Verten kan være hvem som helst, så et tall utenfor 1–65535 må avvises her.
+    static func number(_ value: Any?) -> UInt16? { (value as? Int).flatMap { UInt16(exactly: $0) }.flatMap { $0 > 0 ? $0 : nil } }
 
     private func key(_ value: Any?) -> Data? { (value as? String).flatMap { Data(base64Encoded: $0) }.flatMap { $0.count == 32 ? $0 : nil } }
 

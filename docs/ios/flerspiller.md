@@ -186,7 +186,7 @@ Swift → JS, `window.__native(type, …)`:
 
 ### Tilkobling
 1. Verten lytter med TCP og annonserer `_monstertruck._tcp`. TXT: `v`, tilfeldig økt-id, salt og `p2p`. Ikke `pid`: en fast id kan spores ([TN3213]). **[B]**
-2. Verten viser en kode på 6 tegn og en QR-kode. Nøkkelen er PBKDF2 (kode, salt, 200 000 runder) og brukes som TLS-PSK.
+2. Verten viser en kode på 6 tegn og en QR-kode. Nøkkelen er PBKDF2 (kode, salt, 200 000 runder) og brukes som TLS-PSK. **Kjent begrensning:** en falsk vert på samme nett kan gjette koden i etterkant ut fra ett forsøk på å koble til (ca. 30 biter). Koden gjelder bare for økta og gir bare adgang til spillet, så det er godtatt. En løsning krever en PAKE-protokoll, f.eks. SPAKE2+.
 3. Inne i TLS: klienten sender `pid` og versjon, verten svarer med nummer, UDP-port og nøkkel for UDP. Samme `pid` gir samme nummer, og ny forbindelse erstatter den gamle.
 4. UDP-pakke: retning, løpenummer og forseglet innhold. Forkast gamle numre. Bruk egen nøkkel per retning, så et løpenummer aldri brukes to ganger med samme nøkkel. Livstegn hvert sekund.
 5. Kommer UDP aldri fram, går alt over TCP. Klienten leter gjerne med direkte Wi-Fi på, men stopper letingen før den kobler til. Bare verter med `p2p=1` får direkteforbindelse. **[A]**
