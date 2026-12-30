@@ -129,7 +129,8 @@
 #campaign .card.next .no { background: var(--sun); color: #10131a; }
 #campaign .card .go { position: absolute; right: -6px; top: -14px; padding: .1em .6em; border-radius: 6px; background: var(--sun); color: #10131a; font-size: 1.25em; font-weight: 900; font-style: italic; transform: rotate(6deg); animation: nudge 1.1s ease-in-out infinite; }
 #campaign .card .text { display: flex; flex-direction: column; align-items: flex-start; gap: .2em; padding: 0 .15em; }
-#campaign .card .text b { max-width: 100%; font-size: clamp(11px, 8.4cqi, 1.15em); line-height: 1.15; font-weight: 900; font-style: italic; hyphens: auto; overflow-wrap: anywhere; }
+#campaign .card .text b { max-width: 100%; font-size: clamp(11px, 8.4cqi, 1.15em); line-height: 1.15; font-weight: 900; font-style: italic; hyphens: auto; overflow-wrap: anywhere;
+  hyphenate-limit-chars: auto auto 4; -webkit-hyphenate-limit-after: 4; }
 #campaign .card.t-boss .text b { font-size: clamp(16px, 9.6cqi, 2em); color: var(--sun); }
 #campaign .card .star { width: 1.7em; height: 1.7em; }
 #campaign .card.t-boss .star { width: 2em; height: 2em; }
@@ -206,7 +207,7 @@
 #campaign .boss em { position: absolute; left: 0; top: .5em; padding: .1em .5em; border-radius: 6px; background: var(--sun); color: #10131a; font-size: 1.2em; font-weight: 900; transform: translateX(-50%) rotate(-8deg); }
 #campaign .boss .softer { border-radius: 10px; text-align: center; }
 #campaign .event .facts { grid-area: facts; }
-#campaign blockquote { position: relative; z-index: 1; padding: .5em .9em; border-radius: 12px; background: #eef0f5; color: #10131a; font-weight: 800; }
+#campaign blockquote { position: relative; z-index: 1; padding: .5em .9em; border-radius: 12px; background: #eef0f5; color: #10131a; font-weight: 800; hyphens: auto; hyphenate-limit-chars: 12; }
 #campaign blockquote::after { content: ""; position: absolute; border: .7em solid transparent; border-top-color: #eef0f5; border-left-color: #eef0f5; left: 30%; top: calc(100% - 2px); }
 #campaign dl { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; }
 #campaign dl div { padding: .4em .7em .5em; border-radius: 8px; background: var(--plate); font-weight: 700; font-size: max(12.5px, .9em); }

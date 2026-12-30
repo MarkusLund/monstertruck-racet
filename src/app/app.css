@@ -19,6 +19,9 @@ body.app .vp.narrow .alerts { top: calc(152px * var(--k)); }
 /* Knappene står øverst midt på bildet. Med delt skjerm flyttes det som ellers ville ligget der ned under dem. */
 body.app .vp.midcard .card, body.app .vp.midplace .place { top: calc(56px + var(--st)); }
 body.app .vp.narrow.midcard .alerts { top: calc(152px * var(--k) + 44px + var(--st)); }
+/* Kortet med et kampanjeoppdrag er like høyt på en liten skjerm, så meldingene må under det. */
+body.app .vp.narrow:has(.mission) .alerts { top: calc(136px + var(--st)); }
+body.app .vp.narrow.midcard:has(.mission) .alerts { top: calc(180px + var(--st)); }
 body.app .toast { top: calc(58px + var(--st)); }
 /* Med fingrene på skjermen er hjørnene nederst opptatt, så farten står som et tall under plasseringen. */
 body.app.driving .vp .speedo { top: calc(96px * var(--k) + var(--st)); bottom: auto; right: auto; left: max(16px, var(--sl)); width: auto; height: auto; }

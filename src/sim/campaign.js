@@ -209,6 +209,9 @@ const MISSIONS = {
 // Tallene som gir ★★ og ★★★ i et oppdrag.
 const limitsOf = (event, lvl) => event[event.type][cleanLevel(lvl)];
 
+// De to tallene i et oppdrag, eller null for et løp og en boss.
+export const missionGoals = (event, lvl) => (MISSIONS[event.type] ? limitsOf(event, lvl) : null);
+
 export const cleanLevel = (lvl) => count(lvl, HARD);
 
 // Det som er lagret om ett løp: { stars, tries, best?, … }. Felt fra senere utgaver blir med videre.
@@ -377,7 +380,13 @@ export function unseenPrizes(profile) {
   return [...trucks, ...skins].filter((prize) => !profile.seen?.includes(prizeKey(prize)));
 }
 const prizeKey = ({ kind, id }) => `${kind}:${id}`;
-export const seePrize = (profile, prize) => ({ ...profile, seen: [...(profile.seen ?? []), prizeKey(prize)] });
+const see = (profile, what) => ({ ...profile, seen: [...(profile.seen ?? []), what] });
+export const seePrize = (profile, prize) => see(profile, prizeKey(prize));
+
+// Finalen vises én gang for hver figur, når alle bossene er slått.
+const FINALE = 'finale';
+export const finaleDue = (profile) => CHAPTERS.every((c) => hasBeaten(profile, c.events.at(-1).boss)) && !profile.seen?.includes(FINALE);
+export const seeFinale = (profile) => see(profile, FINALE);
 
 function owns(profile, kind, id) {
   const i = GOODS[kind]?.findIndex((x) => x.id === id) ?? -1;

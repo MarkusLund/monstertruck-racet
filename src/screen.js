@@ -29,7 +29,7 @@ export function createScreen(ctx, side, client) {
   let joinText = '';
   let huds = [];
   let viewsKey = '';
-  function buildViews(views, center) {
+  function buildViews(views, center, mission) {
     const rects = layoutViews(views.length);
     viewsEl.innerHTML = '';
     huds = views.map((ti, k) => {
@@ -39,7 +39,7 @@ export function createScreen(ctx, side, client) {
       const cls = [views.length > 2 && 'small', (views.length === 2 || views.length === 5) && 'narrow', cross && r.y > 0 && 'low', cross && r.x > 0 && r.y === 0 && 'right'];
       // Kortet eller plasseringen i en øverste rute kan havne midt på skjermen, der appen har knappene sine.
       if (r.y === 0 && r.w < 1) cls.push(r.x < 0.5 && r.x + r.w >= 0.5 && 'midcard', r.x <= 0.5 && r.x + r.w > 0.5 && 'midplace');
-      return new PlayerHud(viewsEl, ti, truckName(ti), r, cls.filter(Boolean).join(' '), colorAt(ti));
+      return new PlayerHud(viewsEl, ti, truckName(ti), r, cls.filter(Boolean).join(' '), colorAt(ti), mission?.type);
     });
   }
 
@@ -55,8 +55,9 @@ export function createScreen(ctx, side, client) {
     // Minikart og stilling midt på skjermen: alltid for tilskuere, og på vertens delte skjerm.
     const center = spec || (role === 'host' && views.length > 1);
     const showCenter = center && live;
-    const key = `${views.map((i) => `${i} ${colorAt(i)}`).join()}|${game.trucks.length}|${center}|${truckName(game.trucks.length - 1)}`;
-    if (key !== viewsKey) { viewsKey = key; buildViews(views, center); }
+    const mission = ctx.campaign?.mission; // bare hos verten, i et kampanjeoppdrag
+    const key = `${views.map((i) => `${i} ${colorAt(i)}`).join()}|${game.trucks.length}|${center}|${truckName(game.trucks.length - 1)}|${mission?.type}`;
+    if (key !== viewsKey) { viewsKey = key; buildViews(views, center, mission); }
     if (stageEl.className !== showState) {
       setClass(stageEl, showState);
       platform.stage?.(live);
@@ -68,7 +69,7 @@ export function createScreen(ctx, side, client) {
       raceCenter.update(game, { badge: spec ? (watch || side.campaign ? 'Tilskuer' : 'Tilskuer · du er med i neste løp') : '', join: joinText, name: truckName, now: force ? Infinity : now });
     }
 
-    if (live || force) for (const h of huds) if (game.trucks[h.ti]) h.update(game.trucks[h.ti], game, stats, now, force);
+    if (live || force) for (const h of huds) if (game.trucks[h.ti]) h.update(game.trucks[h.ti], game, stats, now, force, mission);
     if (force || now - menuAt >= MENU_EVERY) { menuAt = now; updatePanels(views, spec, playing, showState); }
   }
 

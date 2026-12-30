@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { open, mockGamepads, advance, state, padSet, BTN } from './helpers.js';
 import { mockApp, openApp } from './app-helpers.js';
+import { BOSSES, CHAPTERS } from '../src/sim/campaign.js';
 import { TRUCKS } from '../src/sim/trucks.js';
 
 // Kampanjen koblet sammen med verten: fra oppsettet, gjennom løpene og tilbake. Reglene testes i kampanje-regler.spec.js og
@@ -36,6 +37,21 @@ async function toRacing(page) {
   expect((await state(page)).state).toBe('racing');
 }
 
+// Kjører resten av løpet på ekte med kontroller 1: R2 er inne, og stikka følger midten av veien.
+const drive = (page) => page.evaluate(() => {
+  const g = window.__game, { game } = g, { track, trucks: [t] } = game, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  window.__pads.set(0, 7, 1);
+  for (let n = 0; n < 60 * 240 && game.state === 'racing'; n++) {
+    const p = track.pts[(t.nearest.index + 9) % track.count];
+    window.__pads.axis(0, 0, Math.max(-1, Math.min(1, wrap(Math.atan2(p.z - t.z, p.x - t.x) - t.theta) * 2.2)));
+    g.simulate(1 / 60);
+  }
+  window.__pads.axis(0, 0, 0);
+  const s = g.state();
+  if (s.state !== 'finished') throw new Error('kom ikke i mål');
+  return s;
+});
+
 // Kjører truck `winner` over streken med de andre litt bak, og til resultatet kan trykkes på (wait).
 async function finish(page, { winner = 0, coins = 0, wait = 1.7 } = {}) {
   await page.evaluate(([winner, coins]) => {
@@ -53,10 +69,15 @@ async function finish(page, { winner = 0, coins = 0, wait = 1.7 } = {}) {
   await advance(page, wait);
 }
 
-// Åpner et løp fra oppsettet og starter det.
-async function startEvent(page, id) {
+// Åpner et løp fra oppsettet og starter det. Er flere verdener åpne, begynner kampanjen på kartet.
+async function openEvent(page, id) {
   await press(page, 'c');
-  await page.locator(`#campaign [data-id="${id}"]`).click();
+  const [world] = id.split('-');
+  if (await title(page).textContent() === 'Kartet') await page.locator(`#campaign .world[data-id="${world}"]`).click();
+  await page.locator(`#campaign .card[data-id="${id}"]`).click();
+}
+async function startEvent(page, id) {
+  await openEvent(page, id);
   await press(page, 'Enter');
   await expect(page.locator('#campaign')).toBeHidden();
 }
@@ -174,7 +195,11 @@ test('hele kapitlet med tastatur, fra oppsettet til bossen er slått og tilbake'
   await expect(page.locator('#campaign .cleared')).toContainText('Du har klart Fjorden!');
   await expect(page.locator('#campaign .sum')).toContainText('11/12');
 
-  // Ut igjen: oppsettet, valgene og rekordene er som før.
+  await expect(at(page)).toHaveText(/^Neste verdenHøstskogen/);
+
+  // Ut igjen, over kartet: oppsettet, valgene og rekordene er som før.
+  await press(page, 'Escape');
+  await expect(title(page)).toHaveText('Kartet');
   await press(page, 'Escape');
   await expect(page.locator('#campaign')).toBeHidden();
   await expect(page.locator('#menu')).toBeVisible();
@@ -203,11 +228,13 @@ test('hele kapitlet med tastatur, fra oppsettet til bossen er slått og tilbake'
   await page.reload();
   await page.waitForFunction(() => !!window.__game);
   await press(page, 'c');
+  await expect(page.locator('#campaign .sum')).toContainText('11/96');
+  await page.locator('#campaign .world[data-id="fjord"]').click();
   await expect(page.locator('#campaign .sum')).toContainText('11/12');
   await expect(page.locator('[data-id="fjord-1"] .star.on')).toHaveCount(3);
 });
 
-test('hele kapitlet med bare ✕ i menyene, fra figurvalget til oppsettet', async ({ page }) => {
+test('fra tom lagring, gjennom Fjorden og inn i det første løpet i Høstskogen med bare ✕ i menyene', async ({ page }) => {
   await mockGamepads(page);
   await open(page);
   const hint = page.locator('#menu [data-do="campaign"] .pad');
@@ -228,6 +255,17 @@ test('hele kapitlet med bare ✕ i menyene, fra figurvalget til oppsettet', asyn
     await toRacing(page);
     expect((await state(page)).trucks[0].speed, 'R2 gir gass').toBeGreaterThan(0);
 
+    // Det første løpet kjøres på ekte.
+    if (n === 1) {
+      const { trucks: [me] } = await drive(page);
+      await padSet(page, 0, BTN.R2, 0);
+      await advance(page, 1.7);
+      await expect(title(page)).toHaveText(['Tre stjerner!', 'To stjerner!', 'I mål!'][Math.min(me.place, 3) - 1]);
+      expect((await events(page))['fjord-1']).toMatchObject({ tries: 1, stars: Math.max(1, 4 - me.place) });
+      await tapPad(page, BTN.CROSS);
+      continue;
+    }
+
     // Knapper som holdes eller trykkes i målgangen trykker ikke på resultatet.
     await padSet(page, 0, BTN.CROSS, 1);
     await finish(page, { coins: 30, wait: 1.15 });
@@ -242,13 +280,25 @@ test('hele kapitlet med bare ✕ i menyene, fra figurvalget til oppsettet', asyn
   await tapPad(page, BTN.CROSS);
   await expect(title(page)).toHaveText('Du vant et nytt mønster!');
   await tapPad(page, BTN.CROSS);
-  await expect(page.locator('#campaign .sum')).toContainText('12/12');
-  await expect(at(page)).toHaveText(/^Hjem/);
+  await expect(page.locator('#campaign .cleared')).toContainText('Du har klart Fjorden!Høstskogen er åpen nå');
+  await expect(at(page)).toHaveText(/^Neste verdenHøstskogen/);
   await tapPad(page, BTN.CROSS);
-  await expect(page.locator('#menu')).toBeVisible();
-  await tapPad(page, BTN.R2);
-  await expect(title(page)).toHaveText('Fjorden'); // premiene er sett
-  await tapPad(page, CIRCLE);
+  await expect(title(page)).toHaveText('Høstskogen');
+  await expect(page.locator('#campaign .card.locked')).toHaveCount(3);
+  await expect.poll(async () => (await state(page)).net.seed, 'banen bak følger verdenen').toBe(4);
+  await tapPad(page, BTN.CROSS);
+  await expect(title(page)).toHaveText('Gresskarrundkjøringa');
+  await tapPad(page, BTN.CROSS);
+  await expect(page.locator('#campaign')).toBeHidden();
+  expect((await state(page))).toMatchObject({ state: 'countdown', net: { seed: 4, aiSlots: 3 } });
+  await toRacing(page);
+
+  // ○ går ett steg om gangen helt hjem: løpskortet, kapitlet, kartet og oppsettet.
+  await press(page, 'Escape');
+  for (const name of ['Gresskarrundkjøringa', 'Høstskogen', 'Kartet']) {
+    await expect(title(page)).toHaveText(name);
+    await tapPad(page, CIRCLE);
+  }
   await expect(page.locator('#menu')).toBeVisible();
   await expect(page.locator('#menu .slot').first()).toContainText('Spiller 1'); // ○ tok ikke spilleren ut
   expect(await page.evaluate(() => window.__game.host.off.size)).toBe(0);
@@ -267,7 +317,7 @@ test('med to kontrollere styrer begge, og den som kjører får vibrasjon uansett
     await advance(page, 1);
     expect((await state(page)).trucks[0].speed, `kontroller ${pad + 1}`).toBeGreaterThan(5);
     await padSet(page, pad, BTN.R2, 0);
-    for (let n = 0; n < 3; n++) await press(page, 'Escape');
+    for (let n = 0; n < 4; n++) await press(page, 'Escape');
   }
 });
 
@@ -336,6 +386,8 @@ test('et avbrutt løp teller ikke, og Esc går ett steg om gangen', async ({ pag
   await press(page, 'Escape');
   await expect(title(page)).toHaveText('Fjorden');
   await press(page, 'Escape');
+  await expect(title(page)).toHaveText('Kartet');
+  await press(page, 'Escape');
   await expect(page.locator('#menu')).toBeVisible();
   await press(page, 'Escape'); // gjør ingenting i oppsettet
   await expect(page.locator('#menu')).toBeVisible();
@@ -344,8 +396,7 @@ test('et avbrutt løp teller ikke, og Esc går ett steg om gangen', async ({ pag
 test('truck og nivå velges på løpskortet, og bossen beholder trucken sin', async ({ page }) => {
   await store(page, KEY, saveOf(figure({ events: raced(1, 1, 1, 3), seen: ['truck:makrellen'] })));
   await open(page, { query: 'ai=1' });
-  await press(page, 'c');
-  await page.locator('[data-id="fjord-4"]').click();
+  await openEvent(page, 'fjord-4');
   while ((await page.locator('#campaign .truck strong').textContent()) !== 'Makrellen') await page.locator('#campaign [data-do="truck"][data-d="1"]').click();
   await page.locator('#campaign [data-do="lvl"][data-i="2"]').click();
   const { profiles: [p] } = await stored(page, KEY);
@@ -355,7 +406,7 @@ test('truck og nivå velges på løpskortet, og bossen beholder trucken sin', as
 
   // Vertens eget oppsett har fortsatt sin truck og sitt nivå.
   await toRacing(page);
-  for (let i = 0; i < 3; i++) await press(page, 'Escape');
+  for (let i = 0; i < 4; i++) await press(page, 'Escape');
   await expect(page.locator('#menu')).toBeVisible();
   await expect(page.locator('#menu .slot').first().locator('strong')).toHaveText('Glød');
   expect(await page.evaluate(() => window.__game.host.lvl)).toBe(1);
@@ -416,7 +467,7 @@ test('to på tastaturet i oppsettet: den første kjører alene i kampanjen, og e
   await open(page);
   await startEvent(page, 'fjord-1');
   expect(await page.evaluate(() => window.__game.host.slots[0])).toMatchObject({ kind: 'local', k: 0 });
-  await press(page, 'Escape'); await press(page, 'Escape'); await press(page, 'Escape');
+  for (let i = 0; i < 4; i++) await press(page, 'Escape');
   await page.locator('#lobby [data-do="seat"][data-key="l0"]').click();
   await startEvent(page, 'fjord-1');
   expect(await page.evaluate(() => window.__game.host.slots[0])).toMatchObject({ kind: 'local', k: 1 });
@@ -454,6 +505,7 @@ test('nettadressen: knappen laster siden som vert uten nett, og «Hjem» går ti
   await expect(title(page)).toHaveText('Tre stjerner!');
   expect(sockets.length, 'ingen nettforbindelse').toBe(before);
   await page.locator('#campaign [data-do="chapter"]').click();
+  await page.locator('#campaign [data-do="map"]').click();
   await page.locator('#campaign [data-do="close"]').click();
   await page.waitForURL((u) => !u.searchParams.has('kampanje'));
   await page.waitForFunction(() => window.__game?.role === 'client');
@@ -465,6 +517,8 @@ test('?kampanje på localhost åpner kampanjen direkte', async ({ page }) => {
   await open(page, { query: 'kampanje' });
   await expect(title(page)).toHaveText('Fjorden');
   await advance(page, 0.05);
+  await press(page, 'Escape');
+  await expect(title(page)).toHaveText('Kartet');
   await press(page, 'Escape');
   await page.waitForURL((u) => !u.searchParams.has('kampanje'));
   await page.waitForFunction(() => !!window.__game);
@@ -505,21 +559,29 @@ test.describe('Figurene og premiene', () => {
     await expect(page.locator('#campaign .sum')).toHaveText('10/12643 poeng');
     const old = JSON.parse(BUILD2).profiles[0];
     expect(await profiles(page)).toEqual([{ ...old, figure: 'gaupe', seen: ['truck:makrellen', 'skin:bolger'] }]);
+    // Høstskogen er åpen, og hovedknappen går dit.
+    await expect(at(page)).toHaveText(/^Neste verdenHøstskogen/);
     await press(page, 'Enter');
+    await expect(title(page)).toHaveText('Høstskogen');
+    for (let i = 0; i < 2; i++) await press(page, 'Escape');
     await expect(page.locator('#menu')).toBeVisible();
 
-    // Aldri igjen: verken nå, etter en ny innlasting eller i en annen fane.
-    await press(page, 'c');
+    // Aldri igjen: verken nå, etter en ny innlasting eller i en annen fane. Kartet viser veien videre.
+    const onMap = async (p) => {
+      await press(p, 'c');
+      await expect(title(p)).toHaveText('Kartet');
+      await expect(at(p)).toContainText('Høstskogen');
+    };
+    await onMap(page);
+    await page.locator('#campaign .world[data-id="fjord"]').click();
     await expect(title(page)).toHaveText('Fjorden');
     await expect(page.locator('#campaign .cleared')).toBeHidden();
     await page.reload();
     await page.waitForFunction(() => !!window.__game);
-    await press(page, 'c');
-    await expect(title(page)).toHaveText('Fjorden');
+    await onMap(page);
     const other = watch(await context.newPage());
     await open(other);
-    await press(other, 'c');
-    await expect(title(other)).toHaveText('Fjorden');
+    await onMap(other);
     expect(other.errors).toEqual([]);
   });
 
@@ -531,7 +593,7 @@ test.describe('Figurene og premiene', () => {
     await button(page, 'drive').click();
     await expect(title(page)).toHaveText('Du vant et nytt mønster!');
     await button(page, 'drive').click();
-    await expect(title(page)).toHaveText('Fjordsløyfa'); // det første som mangler stjerner
+    await expect(title(page)).toHaveText('Gresskarrundkjøringa'); // det første i verdenen som nettopp ble åpnet
     await expect(page.locator('#campaign .truck strong')).toHaveText('Makrellen');
     expect((await profiles(page))[0].look).toMatchObject({ truck: 'makrellen', skin: 'bolger' });
     await press(page, 'Enter');
@@ -581,19 +643,492 @@ test.describe('Figurene og premiene', () => {
     await expect(title(page)).toHaveText('Du vant en ny truck!');
     await press(page, 'Enter');
     await expect(page.locator('#campaign .cleared')).toBeVisible();
-    await expect(at(page)).toHaveText(/^Hjem/);
+    await expect(at(page)).toHaveText(/^Neste verdenHøstskogen/);
   });
 
-  test('står bossen for andre gang, er det ingen ny premie, men banneret kommer', async ({ page }) => {
+  test('slås bossen for andre gang, er det ingen ny premie, men veien videre og banneret er der', async ({ page }) => {
     await store(page, KEY, saveOf(figure({ ...WON, events: raced(2, 2, 2, 3) })));
     await open(page);
     await startEvent(page, 'fjord-4');
     await toRacing(page);
     await finish(page);
-    await expect(at(page)).toHaveText(/^Alle løpene/);
-    await press(page, 'Enter');
+    await expect(at(page)).toHaveText(/^Neste verdenHøstskogen/);
+    await button(page, 'chapter').click(); // «Alle løpene»
+    await expect(title(page)).toHaveText('Fjorden');
     await expect(page.locator('#campaign .cleared')).toBeVisible();
   });
+});
+
+// En figur som har slått bossene i de første verdenene og sett premiene. over: egne felt, og `events` legges til.
+const through = (worlds, { events = {}, ...over } = {}) => {
+  const won = CHAPTERS.slice(0, worlds);
+  return figure({
+    events: { ...Object.fromEntries(won.flatMap((c) => c.events.map((e) => [e.id, { stars: 3, tries: 1 }]))), ...events },
+    seen: won.flatMap((c) => [`truck:${TRUCKS.find((t) => t.boss === c.events.at(-1).boss).id}`, `skin:${c.skin}`]), ...over,
+  });
+};
+const world = (page, id) => page.locator(`#campaign .world[data-id="${id}"]`);
+const PHONES = [[844, 390], [667, 375]];
+// Bilder i begge telefonstørrelsene.
+async function phones(page, name) {
+  if (!SHOTS) return;
+  const before = page.viewportSize();
+  for (const [width, height] of PHONES) {
+    await page.setViewportSize({ width, height });
+    await advance(page, 0);
+    await shot(page, `${name}-${width}x${height}`);
+  }
+  await page.setViewportSize(before);
+}
+
+test.describe('Verdenene', () => {
+  // Slik lagringen er i dagens utgave på TestFlight: figuren er valgt, Makrellen er vunnet, og premiene er sett.
+  const TODAY = '{"v":1,"active":"k3f9","profiles":[{"id":"k3f9","figure":"rev","lvl":0,"help":1,"earned":812,"events":{"fjord-1":{"stars":3,"tries":2,"best":66.3},"fjord-2":{"stars":2,"tries":1,"best":71.2},"fjord-3":{"stars":2,"tries":3},"fjord-4":{"stars":3,"tries":2,"best":89.4}},"owned":["farge:rosa"],"seen":["truck:makrellen","skin:bolger"],"look":{"truck":"makrellen","color":"rosa","skin":null,"flame":null}}]}';
+
+  test('dagens utgave: den som har slått Makrellen, åpner på kartet, og Høstskogen er neste', async ({ page }) => {
+    await store(page, KEY, TODAY);
+    await open(page);
+    await press(page, 'c');
+    await expect(title(page)).toHaveText('Kartet');
+    await expect(page.locator('#campaign .world:not(.locked)')).toHaveCount(2);
+    await expect(at(page)).toHaveText(/^\s*Kjør!\s+Høstskogen0\/12\s*$/);
+    await expect(page.locator('#campaign .sum')).toHaveText('10/96512 poeng');
+    await phones(page, 'kart-dagens-utgave');
+    for (const name of ['Høstskogen', 'Gresskarrundkjøringa']) { await press(page, 'Enter'); await expect(title(page)).toHaveText(name); }
+    expect(await profiles(page)).toEqual(JSON.parse(TODAY).profiles);
+    await press(page, 'Enter');
+    expect(await rider(page, 0)).toEqual({ model: MAKRELL, look: { color: 'rosa', skin: null, flame: null } });
+    expect(await page.evaluate(() => window.__game.host.assists.map(Boolean))).toEqual([true, false, false, false]);
+  });
+
+  test('en ny figur går rett til Fjorden, og kan se kartet derfra', async ({ page }) => {
+    await open(page);
+    await press(page, 'c');
+    await press(page, 'Enter');
+    await expect(title(page)).toHaveText('Fjorden');
+    await button(page, 'map').click();
+    await expect(title(page)).toHaveText('Kartet');
+    await expect(page.locator('#campaign .world.locked')).toHaveCount(7);
+    await expect(at(page)).toContainText('Fjorden');
+    await world(page, 'host').click(); // låst
+    await expect(title(page)).toHaveText('Kartet');
+    await expect(world(page, 'host').locator('.why')).toBeVisible();
+    await button(page, 'garage').click();
+    await expect(title(page)).toHaveText('Garasjen');
+    await press(page, 'Escape');
+    await expect(title(page)).toHaveText('Kartet');
+    await button(page, 'figures').click();
+    await press(page, 'Escape');
+    await expect(title(page)).toHaveText('Kartet');
+    await press(page, 'Enter');
+    await expect(title(page)).toHaveText('Fjorden');
+  });
+
+  test('etter tre tap mot bossen går hovedknappen til neste verden, og bossen kan prøves igjen', async ({ page }) => {
+    await store(page, KEY, unlocked());
+    await open(page);
+    await startEvent(page, 'fjord-4');
+    for (let n = 1; n <= 3; n++) {
+      await toRacing(page);
+      await finish(page, { winner: 1 });
+      if (n < 3) await expect(at(page), `tap ${n}`).toHaveText(/^Prøv igjen/);
+      if (n < 3) await expect(page.locator('#campaign .onward')).toHaveCount(0);
+      if (n < 3) await press(page, 'Enter');
+      if (n === 1) await press(page, 'Enter'); // kortet med tilbudet om hjelp
+    }
+    await expect(at(page)).toHaveText(/^Neste verdenHøstskogen/);
+    await expect(button(page, 'retry')).toHaveText('Prøv igjen');
+    await phones(page, 'resultat-tre-tap');
+    await press(page, 'Enter');
+    await expect(title(page)).toHaveText('Høstskogen');
+    for (let i = 0; i < 2; i++) await press(page, 'Enter');
+    expect(await state(page)).toMatchObject({ state: 'countdown', net: { seed: 4 } });
+    expect((await events(page))['fjord-4']).toEqual({ stars: 1, tries: 3 });
+
+    // Neste gang åpner kampanjen på kartet, og hovedknappen går videre, ikke tilbake til bossen.
+    for (let i = 0; i < 4; i++) await press(page, 'Escape');
+    await press(page, 'c');
+    await expect(at(page)).toContainText('Høstskogen');
+    await expect(world(page, 'fjord').locator('.beaten')).toHaveCount(0);
+
+    // Er den neste verdenen påbegynt, er det en ny sjanse mot bossen som er først, og seieren gir trucken.
+    await press(page, 'Enter');
+    for (let i = 0; i < 2; i++) await press(page, 'Enter');
+    await toRacing(page);
+    await finish(page);
+    for (let i = 0; i < 3; i++) await press(page, 'Escape');
+    await startEvent(page, 'fjord-4');
+    await toRacing(page);
+    await finish(page, { winner: 1 });
+    await expect(at(page)).toHaveText(/^Prøv igjen/);
+    await expect(page.locator('#campaign .onward')).toHaveText(/^Neste verdenHøstskogen/);
+    await press(page, 'Enter');
+    await toRacing(page);
+    await finish(page);
+    await press(page, 'Enter');
+    await expect(title(page)).toHaveText('Du vant en ny truck!');
+    await press(page, 'Enter');
+    await expect(at(page)).toHaveText(/^Neste verdenHøstskogen/);
+  });
+
+  test('fra den ene bossen til den neste verdenen med bare hovedknappen, gjennom alle åtte, og finalen vises én gang', async ({ page }) => {
+    test.setTimeout(300_000);
+    const almost = CHAPTERS.flatMap((c, i) => c.events.slice(0, i ? 4 : 3)).filter((e) => !e.boss);
+    await store(page, KEY, saveOf(figure({ events: Object.fromEntries(almost.map((e) => [e.id, { stars: 3, tries: 1 }])) })));
+    await open(page);
+    await press(page, 'c');
+    for (const [i, c] of CHAPTERS.entries()) {
+      const boss = BOSSES[c.events.at(-1).boss], next = CHAPTERS[i + 1];
+      await expect(title(page)).toHaveText(c.name);
+      await expect(page.locator('#campaign .page')).toHaveClass(/\bchapter\b/);
+      await expect(page.locator('#campaign .note')).toBeHidden();
+      if ([1, 4, 7].includes(i)) await phones(page, `kapittel-${c.id}`);
+      await press(page, 'Enter');
+      await expect(title(page)).toHaveText(boss.name);
+      await press(page, 'Enter');
+      await expect(page.locator('#intro-hint')).toContainText(boss.tip);
+      expect((await rider(page, 1)).model).toBe(boss.truck);
+      await toRacing(page);
+      await finish(page);
+      await expect(title(page)).toHaveText(`Du slo ${boss.name}!`);
+      if (i === 7) await phones(page, 'resultat-siste-boss');
+      await press(page, 'Enter');
+      await expect(title(page)).toHaveText('Du vant en ny truck!');
+      await expect(page.locator('#campaign .message')).toContainText(TRUCKS[boss.truck].name);
+      await press(page, 'Enter');
+      await expect(title(page)).toHaveText('Du vant et nytt mønster!');
+      await press(page, 'Enter');
+      if (!next) break;
+      await expect(page.locator('#campaign .cleared')).toContainText(`Du har klart ${c.name}!${next.name} er åpen nå`);
+      await press(page, 'Enter');
+    }
+    await expect(title(page)).toHaveText('Du slo alle bossene!');
+    await expect(page.locator('#campaign .parade b')).toHaveCount(8);
+    await expect(page.locator('#campaign .message')).toContainText('Rev er mesteren!96 av 96 stjerner');
+    await phones(page, 'finale');
+    expect((await profiles(page))[0].seen).toHaveLength(17); // åtte trucker, åtte mønstre og finalen
+    await press(page, 'Enter');
+    await expect(title(page)).toHaveText('Kartet');
+    await phones(page, 'kart-alt-klart');
+    await press(page, 'Escape');
+
+    // Den kommer ikke igjen, heller ikke når den siste bossen slås på nytt.
+    await startEvent(page, 'mane-4');
+    await toRacing(page);
+    await finish(page);
+    await expect(at(page)).toHaveText(/^Alle løpene/);
+    await press(page, 'Enter');
+    await expect(page.locator('#campaign .cleared')).toContainText('Du har klart Månen!Alle verdenene er åpne');
+    await press(page, 'Enter');
+    await expect(page.locator('#menu')).toBeVisible();
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game);
+    await press(page, 'c');
+    await expect(title(page)).toHaveText('Kartet');
+  });
+
+  test('mangler det en boss, venter finalen til den er slått, og den er bare for figuren som har klart det', async ({ page }) => {
+    const nearly = through(8, { events: { 'by-4': { stars: 1, tries: 3 } } });
+    nearly.seen = nearly.seen.filter((x) => x !== 'truck:trommelen');
+    await store(page, KEY, saveOf(nearly, through(8, { id: 'b', figure: 'ugle', seen: [...through(8).seen, 'finale'] })));
+    await open(page);
+    await press(page, 'c');
+    await page.locator('#campaign [data-id="a"]').click();
+    await expect(title(page)).toHaveText('Kartet');
+    await expect(at(page)).toContainText('Byen'); // den som mangler
+    await world(page, 'by').click();
+    await page.locator('#campaign .card[data-id="by-4"]').click();
+    await press(page, 'Enter');
+    await toRacing(page);
+    await finish(page);
+    await press(page, 'Enter');
+    await expect(title(page)).toHaveText('Du vant en ny truck!');
+    await button(page, 'drive').click(); // «Kjør den nå» hopper ikke over den
+    await expect(title(page)).toHaveText('Du slo alle bossene!');
+    expect((await profiles(page))[0].look.truck).toBe('trommelen');
+    await press(page, 'Escape');
+    await expect(title(page)).toHaveText('Kartet');
+    await button(page, 'figures').click();
+    await page.locator('#campaign [data-id="b"]').click();
+    await expect(title(page)).toHaveText('Kartet');
+  });
+
+  test('banen bak følger verdenen, og kartet bygger ingen nye', async ({ page }) => {
+    await store(page, KEY, saveOf(through(3)));
+    await open(page);
+    await page.evaluate(() => {
+      const { game } = window.__game, build = game.newRace;
+      window.__built = [];
+      game.newRace = (seed) => { window.__built.push(seed); build.call(game, seed); };
+    });
+    const seed = async () => (await state(page)).net.seed;
+    const settle = () => page.waitForTimeout(600); // lenger enn ventetiden i previewTrack
+    await press(page, 'c');
+    await expect.poll(seed).toBe(232); // Ørkenen er neste
+    for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft']) await press(page, key);
+    await settle();
+    await world(page, 'orken').click();
+    await settle();
+    await press(page, 'Escape');
+    await settle();
+    expect(await page.evaluate(() => window.__built)).toEqual([232]);
+    await world(page, 'strand').click();
+    await expect.poll(seed).toBe(354);
+    await press(page, 'Escape');
+    await settle();
+    await world(page, 'strand').click();
+    await page.locator('#campaign .card[data-id="strand-3"]').click();
+    await expect.poll(seed).toBe(58);
+    await press(page, 'Escape');
+    await settle();
+    expect(await page.evaluate(() => window.__built)).toEqual([232, 354, 58]);
+  });
+
+  test('bosser uten evne kjører uten varsel, og Komet varsler det han skal til å bruke', async ({ page }) => {
+    await store(page, KEY, saveOf(through(7, { events: { 'mane-1': { stars: 1, tries: 1 }, 'mane-2': { stars: 1, tries: 1 }, 'mane-3': { stars: 1, tries: 1 } } })));
+    await open(page);
+    // Kjører litt med bossen foran eller bak, og gir varslene og det han fikk.
+    const watchBoss = (ahead) => page.evaluate((ahead) => {
+      const g = window.__game, { game, sound } = g, found = { warned: [], used: [] };
+      const event = sound.event;
+      sound.event = (e) => { if (e.type === 'boss') found.warned.push(e.text); if (e.type === 'item' && e.truck === 1) found.used.push(e.item); event.call(sound, e); };
+      g.quiet();
+      for (let i = 0; i < 45 * 4; i++) { g.teleport(0, 200); g.teleport(1, ahead ? 240 : 160); g.simulate(0.25); }
+      delete sound.event;
+      return found;
+    }, ahead);
+    for (const id of ['host-4', 'strand-4']) {
+      await startEvent(page, id);
+      await toRacing(page);
+      expect(await watchBoss(true), id).toEqual({ warned: [], used: [] });
+      for (let i = 0; i < 4; i++) await press(page, 'Escape');
+    }
+    await startEvent(page, 'mane-4');
+    await toRacing(page);
+    const { warn, moves } = BOSSES.komet;
+    for (const [ahead, items] of [[true, moves.lead], [false, moves.behind]]) {
+      const { warned, used } = await watchBoss(ahead);
+      expect(new Set(used), ahead ? 'foran' : 'bak').toEqual(new Set(items));
+      expect(warned.slice(0, used.length)).toEqual(used.map((item) => warn[item]));
+    }
+  });
+});
+
+test.describe('Oppdragene', () => {
+  const hud = async (page, i = 0) => {
+    const m = page.locator(`.vp${i} .mission`);
+    return [await m.locator('p').textContent(), await m.locator('.got').count()];
+  };
+  const goals = (id) => { const e = CHAPTERS.flatMap((c) => c.events).find((x) => x.id === id); return e[e.type][0]; };
+  const listen = (page) => page.evaluate(() => { const { sound } = window.__game, { event } = sound; window.__stars = 0; sound.event = (e) => { if (e.type === 'star') window.__stars++; event.call(sound, e); }; });
+  const plings = (page) => page.evaluate(() => window.__stars);
+  // Trucken knuser n vrak som står rett foran den.
+  const crush = (page, n) => page.evaluate((n) => {
+    const g = window.__game, [t] = g.game.trucks;
+    for (let k = 0; k < n; k++) {
+      const count = g.stats.trucks[0].wrecks;
+      g.addWreck(200);
+      g.teleport(0, 188);
+      for (let i = 0; i < 90 && g.stats.trucks[0].wrecks === count; i++) { t.vx = Math.cos(t.theta) * 22; t.vz = Math.sin(t.theta) * 22; g.simulate(1 / 60); }
+    }
+    g.advance(0);
+  }, n);
+  const start = async (page, id) => {
+    await startEvent(page, id);
+    await toRacing(page);
+    await page.evaluate(() => window.__game.quiet());
+    await listen(page);
+  };
+  const all = () => saveOf(through(8, { seen: [...through(8).seen, 'finale'] }));
+
+  test('myntjakt: tallet går mot det neste målet, og hver stjerne som sikres, høres én gang', async ({ page }) => {
+    await store(page, KEY, all());
+    await open(page);
+    await start(page, 'fjord-2');
+    const coin = async (score) => {
+      await page.evaluate((score) => {
+        const g = window.__game, [t] = g.game.trucks;
+        t.score = score - 1;
+        g.addCoin(0, 206);
+        g.teleport(0, 200);
+        for (let i = 0; i < 90 && t.score < score; i++) { t.vx = Math.cos(t.theta) * 15; t.vz = Math.sin(t.theta) * 15; g.simulate(1 / 60); }
+        g.advance(0);
+      }, score);
+      return [...await hud(page), await plings(page)];
+    };
+    await advance(page, 0);
+    expect(await hud(page)).toEqual(['0/15', 1]);
+    expect(await coin(14)).toEqual(['14/15', 1, 0]);
+    expect(await coin(15)).toEqual(['15/30', 2, 1]);
+    expect(await coin(16)).toEqual(['16/30', 2, 1]);
+    expect(await coin(30)).toEqual(['30', 3, 2]);
+    await expect(page.locator('.vp0 .score')).toBeHidden(); // myntene står i oppdraget
+    await finish(page, { coins: 31 });
+    await expect(page.locator('#campaign .achieved')).toHaveText('31 mynter');
+    expect(await starsOn(page)).toBe(3);
+  });
+
+  test('vrakfest: vraket som knuses i samme steg som målgangen, teller også', async ({ page }) => {
+    await store(page, KEY, saveOf(through(1, { events: { 'host-1': { stars: 1, tries: 1 } } })));
+    await open(page);
+    await start(page, 'host-2');
+    expect(goals('host-2')).toEqual([3, 6]);
+    await crush(page, 2);
+    expect([...await hud(page), await plings(page)]).toEqual(['2/3', 1, 0]);
+    await page.evaluate(() => {
+      const g = window.__game, { game } = g, [t] = game.trucks;
+      g.teleport(0, game.track.length - 0.2, 0, game.laps - 1);
+      t.vx = Math.cos(t.theta) * 30; t.vz = Math.sin(t.theta) * 30;
+      game.events.push({ type: 'crush', truck: 0, x: t.x, z: t.z, k: 0 });
+      g.simulate(1 / 60);
+    });
+    expect((await state(page)).state).toBe('finished');
+    expect((await events(page))['host-2']).toMatchObject({ stars: 2, tries: 1 });
+    await advance(page, 1.7);
+    await expect(page.locator('#campaign .achieved')).toHaveText('3 vrak');
+    await expect(title(page)).toHaveText('To stjerner!');
+  });
+
+  test('stilshow: vrak på rad gir stilpoeng, og stjernene følger dem', async ({ page }) => {
+    await store(page, KEY, all());
+    await open(page);
+    await start(page, 'orken-2');
+    expect(goals('orken-2')).toEqual([300, 700]);
+    await crush(page, 2);
+    expect(await hud(page)).toEqual(['150/300', 1]);
+    await crush(page, 1);
+    expect([...await hud(page), await plings(page)]).toEqual(['300/700', 2, 1]);
+    await finish(page);
+    await expect(page.locator('#campaign .achieved')).toHaveText('300 stilpoeng');
+    expect(await starsOn(page)).toBe(2);
+  });
+
+  test('mot klokka: stjernene er der fra start og går tapt én om gangen, uten lyd', async ({ page }) => {
+    await store(page, KEY, saveOf(through(2, { events: { 'strand-1': { stars: 1, tries: 1 } } })));
+    await open(page);
+    await start(page, 'strand-2');
+    expect(goals('strand-2')).toEqual([108, 91]);
+    const at = async (time) => { await page.evaluate((time) => { window.__game.game.time = time; window.__game.advance(1 / 60); }, time); return hud(page); };
+    expect(await at(20)).toEqual(['0:20/1:31', 3]);
+    expect(await at(90.9)).toEqual(['1:30/1:31', 3]);
+    expect(await at(91.2)).toEqual(['1:31/1:48', 2]);
+    expect(await at(110)).toEqual(['1:50', 1]);
+    expect(await at(99)).toEqual(['1:39/1:48', 2]);
+    expect(await page.evaluate(() => window.__stars)).toBe(1); // bare fordi testen spolte tilbake
+    await finish(page);
+    await expect(page.locator('#campaign .achieved')).toHaveText(/^1:(39|40),\d$/);
+    expect(await starsOn(page)).toBe(2);
+  });
+
+  test('vanlige løp og bossen har ikke noe nytt i HUD-en', async ({ page }) => {
+    await store(page, KEY, unlocked());
+    await open(page);
+    for (const id of ['fjord-1', 'fjord-4']) {
+      await startEvent(page, id);
+      await toRacing(page);
+      await expect(page.locator('.mission')).toHaveCount(0);
+      await expect(page.locator('.vp0 .score')).toBeVisible();
+      for (let i = 0; i < 3; i++) await press(page, 'Escape');
+      if (id === 'fjord-1') await press(page, 'Escape');
+    }
+    await press(page, 'Escape');
+    await press(page, 'Enter');
+    await toRacing(page);
+    await expect(page.locator('.mission')).toHaveCount(0);
+  });
+
+  for (const [id, unit] of [['fjord-2', 'mynt'], ['host-2', 'vrak'], ['strand-2', null], ['orken-2', 'stilpoeng']]) {
+    test(`et helt oppdrag på ekte i appen: ${id}`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await mockApp(page);
+      const before = all(); // løpet er kjørt før, men uten stjerner
+      before.profiles[0].events[id] = { stars: 0, tries: 1 };
+      await store(page, KEY, before);
+      await openApp(page);
+      const e = CHAPTERS.flatMap((c) => c.events).find((x) => x.id === id);
+      const pads = (axis, gas) => page.evaluate(([axis, gas]) => window.__native('pads', [{ slot: 0, id: 'DualSense', a: [axis, 0, 0, 0], b: Array.from({ length: 17 }, (_, i) => (i === 7 ? gas : 0)) }]), [axis, gas]);
+      await pads(0, 0);
+      await startEvent(page, id);
+      await toRacing(page);
+      const drive = (seconds) => page.evaluate((seconds) => {
+        const g = window.__game, { game } = g, { track, trucks: [t] } = game;
+        for (let n = 0; n < 60 * seconds && game.state === 'racing'; n++) {
+          const p = track.pts[(t.nearest.index + 9) % track.count], a = Math.atan2(p.z - t.z, p.x - t.x) - t.theta;
+          window.__native('pads', [{ slot: 0, id: 'DualSense', a: [Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2.2)), 0, 0, 0], b: Array.from({ length: 17 }, (_, i) => (i === 7 ? 1 : 0)) }]);
+          g.simulate(1 / 60);
+        }
+        g.advance(0);
+      }, seconds);
+      await drive(30);
+      await phones(page, `oppdrag-${e.type}`);
+      const [, live] = await hud(page);
+      expect(live).toBeGreaterThan(0);
+      await drive(240);
+      const s = await state(page), [me] = s.stats, time = await page.evaluate(() => window.__game.game.finishTime);
+      expect(s.state).toBe('finished');
+      const n = { coins: s.trucks[0].score, wrecks: me.wrecks, style: me.style }[e.type];
+      const stars = 1 + e[e.type][0].filter((limit) => (e.type === 'time' ? time < limit + 0.1 : n >= limit)).length;
+      expect((await events(page))[id]).toMatchObject({ stars, tries: 2 });
+      await advance(page, 1.7);
+      expect(await starsOn(page)).toBe(stars);
+      if (unit) await expect(page.locator('#campaign .achieved')).toHaveText(new RegExp(`^${n} ${unit}`));
+      await phones(page, `resultat-${e.type}`);
+    });
+  }
+
+  for (const app of [false, true]) {
+    test(`to spillere ${app ? 'i appen' : 'på nett'}: hver sitt tall, stjernene til den beste, og HUD-en får plass`, async ({ page }) => {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await store(page, KEY, all());
+      if (app) {
+        await mockApp(page);
+        await openApp(page);
+        await page.evaluate(() => window.__native('pads', [0, 1].map((slot) => ({ slot, id: 'DualSense', a: [0, 0, 0, 0], b: Array(17).fill(0) }))));
+      } else await open(page);
+      await advance(page, 0.05);
+      for (const [id, values, text] of [['fjord-2', [4, 17], ['4/30', '17/30']], ['orken-2', [1250, 350], ['1250', '350']], ['strand-2', null, ['0:09/1:31', '0:09/1:31']]]) {
+        await openEvent(page, id);
+        if (!await page.locator('#campaign .guest').count()) await button(page, 'mate').click();
+        await press(page, 'Enter');
+        await toRacing(page);
+        await page.evaluate((values) => {
+          const g = window.__game;
+          values?.forEach((n, i) => { g.game.trucks[i].score = g.stats.trucks[i].style = n; });
+          g.game.time = 9;
+          g.advance(1 / 60);
+        }, values);
+        await expect(page.locator('.vp')).toHaveCount(2);
+        for (const i of [0, 1]) expect((await hud(page, i))[0], `${id}, spiller ${i + 1}`).toBe(text[i]);
+        const got = (await hud(page))[1];
+        expect(got).toBe(id === 'fjord-2' ? 2 : 3);
+        expect((await hud(page, 1))[1]).toBe(got);
+        for (const [width, height] of PHONES) {
+          await page.setViewportSize({ width, height });
+          await page.evaluate(() => {
+            const g = window.__game;
+            for (const truck of [0, 1]) g.game.events.push({ type: 'lap', truck, lap: 1, last: true }, { type: 'trick', truck, kind: 1 });
+            g.advance(1 / 60);
+          });
+          await page.waitForTimeout(900); // bannerne er på plass, og panelet i midten har tonet inn etter nedtellingen
+          const bad = await page.evaluate(() => [...document.querySelectorAll('.vp')].flatMap((vp) => {
+            const box = (el) => el?.checkVisibility() && el.getBoundingClientRect(), v = vp.getBoundingClientRect(), card = box(vp.querySelector('.card')), out = [];
+            if (card.left < v.left || card.right > v.right || card.top < v.top || card.bottom > v.bottom) out.push('kortet er utenfor');
+            for (const el of [...vp.querySelectorAll('.place, .kmh, .banner b, .pop b, .fx, .meter'), ...document.querySelectorAll('#appbar, #racecenter:not(.hidden)')]) {
+              const b = box(el);
+              if (b?.width && Math.min(b.right, card.right) - Math.max(b.left, card.left) > 4 && Math.min(b.bottom, card.bottom) - Math.max(b.top, card.top) > 4) out.push(`kortet dekker ${el.className || el.id || el.parentElement.className}`);
+            }
+            return out;
+          }));
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/to-spillere-${app ? 'app' : 'nett'}-${id}-${width}x${height}.png` });
+          expect(bad, `${id} i ${width}x${height}`).toEqual([]);
+        }
+        await page.setViewportSize({ width: 844, height: 390 });
+        for (let i = 0; i < 4; i++) await press(page, 'Escape');
+        await expect(page.locator('#menu')).toBeVisible();
+      }
+    });
+  }
 });
 
 test.describe('Garasjen', () => {
@@ -632,7 +1167,14 @@ test.describe('Garasjen', () => {
     expect(await colorOf(page, '#campaign .truck .side')).toBe(ROSA);
     await button(page, 'trucks').click();
     await expect(title(page)).toHaveText('Velg truck');
-    await expect(page.locator('#campaign .item.locked')).toHaveCount(1); // Makrellen
+    // De åtte bosstruckene er låst, også dem på de neste arkene.
+    const locked = new Set();
+    for (let i = 0; i < 4; i++) {
+      for (const id of await page.locator('#campaign .item.locked').evaluateAll((all) => all.map((el) => el.dataset.id))) locked.add(id);
+      if (await page.locator('#campaign [data-do="sheet"]').count()) await page.locator('#campaign [data-do="sheet"][data-d="1"]').click();
+    }
+    expect([...locked].sort()).toEqual(TRUCKS.filter((t) => t.boss).map((t) => t.id).sort());
+    while (!await page.locator('#campaign [data-id="troll"]').count()) await page.locator('#campaign [data-do="sheet"][data-d="1"]').click();
     await page.locator('#campaign [data-id="troll"]').click();
     await page.locator('#campaign [data-do="back"][data-id="done"]').click();
     await expect(title(page)).toHaveText('Geitostrundkjøringa');
@@ -681,7 +1223,8 @@ test.describe('Kjørehjelpen', () => {
     await page.keyboard.up('s');
 
     // Uten hjelp står den, og et vanlig løp har aldri hjelp.
-    for (let i = 0; i < 3; i++) await press(page, 'Escape');
+    for (let i = 0; i < 4; i++) await press(page, 'Escape');
+    await expect(page.locator('#menu')).toBeVisible();
     await press(page, 'Enter');
     await toRacing(page);
     await page.evaluate(() => { window.__game.quiet(); window.__game.simulate(4); });
@@ -785,6 +1328,7 @@ test.describe('Medspilleren', () => {
     await press(page, 'Enter');
     await expect(title(page)).toHaveText('Du vant en ny truck!');
     await press(page, 'Enter');
+    await expect(at(page)).toHaveText(/^Neste verdenHøstskogen/);
     await button(page, 'figures').click();
     await page.locator('#campaign [data-id="b"]').click();
     await expect(title(page)).toHaveText('Du vant en ny truck!');
@@ -795,10 +1339,11 @@ test.describe('Medspilleren', () => {
     await expect(page.locator('.vp')).toHaveCount(1);
   });
 
-  // Åpner et løp når det er flere figurer å velge mellom.
+  // Åpner et løp når det er flere figurer å velge mellom og flere verdener er åpne.
   async function startEvent2(page, id) {
     await press(page, 'c');
     await press(page, 'Enter');
+    await page.locator('#campaign .world[data-id="fjord"]').click();
     await page.locator(`#campaign [data-id="${id}"]`).click();
     await press(page, 'Enter');
   }
@@ -907,6 +1452,21 @@ test.describe('Vanlig spill', () => {
     expect(await colorOf(page, '#result-scores tr.first')).toBe(ROSA);
   });
 
+  test('alle de åtte bosstruckene er med når de er vunnet, og kan kjøres i et vanlig løp', async ({ page }) => {
+    await store(page, KEY, saveOf(through(8)));
+    await open(page, { query: 'ai=4' });
+    await page.keyboard.press('KeyP'); // alene, så alle er ledige
+    await advance(page, 0.05);
+    const seen = [];
+    for (let i = 0; i < 18; i++) { seen.push(await name(page).textContent()); await next(page); await advance(page, 0.05); }
+    expect([...seen].sort()).toEqual(TRUCKS.map((t) => t.name).sort());
+    while (await name(page).textContent() !== 'Tallerkenen') { await next(page); await advance(page, 0.05); }
+    await press(page, 'Enter');
+    const models = await page.evaluate(() => window.__game.game.trucks.map((t) => t.model));
+    expect(models[0]).toBe(17);
+    expect(models.slice(1).every((m) => m < 10), 'botene kjører bare de frie').toBe(true);
+  });
+
   test('uten fremgang er det bare de ti frie og plassens farger, og et gammelt valg av en låst truck gjelder ikke', async ({ page }) => {
     await store(page, SETUP, { trucks: { l0: MAKRELL, l1: 'min:borte' }, alone: true });
     await open(page, { query: 'ai=4' });
@@ -977,6 +1537,8 @@ test.describe('Andre enheter', () => {
     await press(host, 'Escape');
     await wait(client, () => window.__game.client.status === 'campaign');
     await expect(client.locator('#results')).toBeHidden();
+    await press(host, 'Escape');
+    await expect(title(host)).toHaveText('Kartet');
     await press(host, 'Escape');
     await wait(client, () => window.__game.client.status === 'lobby' && window.__game.client.slot !== null);
     await expect(client.locator('#menu')).toBeVisible();
@@ -1067,8 +1629,51 @@ test.describe('Appen', () => {
     await tap('next');
     await expect(title(page)).toHaveText('Fjordsløyfa');
     await tap('back');
+    await tap('map');
     await tap('close');
     await expect(page.locator('#menu')).toBeVisible();
+  });
+
+  test('fra tom lagring, gjennom Fjorden og inn i det første løpet i Høstskogen med bare berøring på 844×390', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await mockApp(page);
+    await openApp(page);
+    await advance(page, 0.05);
+    const tap = async (selector) => { await page.locator(`#campaign ${selector}`).first().tap(); await advance(page, 0.05); };
+    await page.locator('#menu [data-do="campaign"]').tap();
+    await advance(page, 0.05);
+    await tap('[data-id="sel"]');
+    await expect(title(page)).toHaveText('Fjorden');
+    await tap('.card.next');
+    await tap('[data-do="help"][data-i="2"]'); // kjørehjelpen kjører, så det første løpet går på ekte uten kontroller
+    await tap('.main');
+    await expect(page.locator('#touch')).toBeVisible();
+    await toRacing(page);
+    for (let i = 0; i < 40 && (await state(page)).state !== 'finished'; i++) await page.evaluate(() => { for (let n = 0; n < 50 && window.__game.game.state !== 'finished'; n++) window.__game.simulate(0.1); });
+    await advance(page, 1.7);
+    expect((await events(page))['fjord-1']).toMatchObject({ tries: 1 });
+    for (const name of ['Fjordsløyfa', 'Fjordraketten', 'Kaptein Makrell']) {
+      await tap('.main');
+      await expect(title(page)).toHaveText(name);
+      await tap('.main');
+      await toRacing(page);
+      await finish(page, { coins: 30 });
+    }
+    await expect(title(page)).toHaveText('Du slo Kaptein Makrell!');
+    while (await page.locator('#campaign .onward').count() === 0) await tap('.main'); // premiene
+    await expect(page.locator('#campaign .cleared')).toContainText('Høstskogen er åpen nå');
+    await tap('.main');
+    await expect(title(page)).toHaveText('Høstskogen');
+    await tap('[data-do="map"]');
+    await expect(title(page)).toHaveText('Kartet');
+    await tap('.world.next');
+    await expect(title(page)).toHaveText('Høstskogen');
+    await tap('.card.next');
+    await expect(title(page)).toHaveText('Gresskarrundkjøringa');
+    await tap('.main');
+    await expect(page.locator('#campaign')).toBeHidden();
+    expect(await state(page)).toMatchObject({ state: 'countdown', net: { seed: 4 } });
   });
 
   test('fra figurvalget, over bossen og hjem til oppsettet med bare berøring på 844×390', async ({ page }) => {
@@ -1180,7 +1785,8 @@ test.describe('Appen', () => {
     expect(await profiles(page)).toMatchObject([{ id: 'a', figure: 'rev', seen: WON.seen }]);
     await advance(page, 0.05);
     await page.locator('#menu [data-do="campaign"]').click();
-    await expect(title(page)).toHaveText('Fjorden');
+    await expect(title(page)).toHaveText('Kartet');
+    await page.locator('#campaign .world[data-id="fjord"]').click();
     await page.locator('#campaign [data-id="fjord-1"]').click();
     await page.locator('#campaign [data-do="lvl"][data-i="1"]').click();
     const saves = () => page.evaluate(() => window.__posts.filter((m) => m.c === 'save').map((m) => m.text));
@@ -1303,9 +1909,9 @@ test.describe('Appen', () => {
     const nav = async (d) => { await phone.locator(`.menu [data-nav="${d}"]`).tap(); await advance(host, 0.3); };
     await expect(phone.locator('#pad')).toHaveAttribute('data-view', 'menu');
 
-    // Opp til «Hjem», ned igjen og inn på løpet.
+    // Opp til «Kart», ned igjen og inn på løpet.
     await nav('up');
-    await expect(at(host)).toHaveText(/^Hjem/);
+    await expect(at(host)).toHaveText(/^Kart/);
     await nav('down');
     await nav('ok');
     await expect(title(host)).toHaveText('Geitostrundkjøringa');

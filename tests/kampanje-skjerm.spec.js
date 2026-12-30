@@ -141,6 +141,7 @@ const VIEWS = {
   'resultat-klokka': { ...RESULT, id: 'strand-2', type: 'time', biome: 'strand', achieved: '1:39,2', stars: 2, before: 1, goals: ['Kom i mål', 'Kjør på 1:48', 'Kjør på 1:31'].map((text, i) => ({ stars: i + 1, text, done: i < 2 })) },
   'resultat-videre': { ...WON, biome: 'fjord', nextWorld: HOST, boss: { ...WON.boss, truck: 10, look: null } },
   'resultat-tap-apen': { ...LOST, biome: 'fjord', nextWorld: HOST, boss: { ...LOST.boss, truck: 10, look: null } },
+  'resultat-tap-videre': { ...LOST, main: 'world', biome: 'fjord', nextWorld: HOST, boss: { ...LOST.boss, truck: 10, look: null } },
   'premie-host': { ...PRIZE, name: 'Geviret', text: 'Trucken til Elgar er din nå.', model: 11, biome: 'host' },
   finale: { screen: 'finale', worlds: worldMap(9), figure: REV },
 };
@@ -495,6 +496,13 @@ test.describe('Verdenskartet', () => {
     await expect(page.locator('#campaign .main')).toHaveText(/^Prøv igjen/);
     await page.locator('#campaign').getByRole('button', { name: /^Neste verden/ }).click();
     expect(await calls(page)).toEqual([['chapter', 'host'], ['chapter', 'host']]);
+    // Er den ikke påbegynt (main: 'world'), er den hovedknappen også etter et tap.
+    await render(page, null);
+    await render(page, { ...VIEWS['resultat-tap-apen'], main: 'world' });
+    await expect(page.locator('#campaign .main')).toHaveText(/^Neste verden/);
+    await expect(page.locator('#campaign').getByRole('button', { name: 'Prøv igjen' })).toBeVisible();
+    await nav(page, 0, 0, true);
+    expect(await calls(page)).toEqual([['chapter', 'host']]);
     // En premie går foran alt.
     await render(page, null);
     await render(page, { ...TO_PRIZE, nextWorld: HOST });

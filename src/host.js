@@ -439,8 +439,8 @@ export function createHost(ctx) {
     });
     host.boss?.step(game);
     game.step(lastInputs);
-    if (host.plan && game.state === 'finished') ctx.campaign.finished();
     ctx.emit(game.events, game.seed, game.trucks.length, game.time);
+    if (host.plan) ctx.campaign[game.state === 'finished' ? 'finished' : 'racing'](); // etter emit, så vrak og stilpoeng fra dette steget er telt
     const screens = peersWhere(false).length;
     if (screens) host.log.add(game.events);
     buzzPads(game.events);

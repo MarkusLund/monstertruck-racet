@@ -10,7 +10,7 @@ import { createAssist } from '../src/sim/assist.js';
 import { createBoss } from '../src/sim/boss.js';
 import {
   CHAPTERS, BOSSES, FIGURES, PRICES, TYPE_NAMES, eventById, goalsFor, starsFor, isOpen, isCleared, chapterOpen, worldMap, strengthFor, planRace, settle, settleMate, teamResult,
-  shop, buy, wear, balance, ownsTruck, unlockedTrucks, unseenPrizes, seePrize,
+  shop, buy, wear, balance, ownsTruck, unlockedTrucks, unseenPrizes, seePrize, missionGoals, finaleDue, seeFinale,
 } from '../src/sim/campaign.js';
 import { SKINS } from '../src/sim/looks.js';
 import { FREE_TRUCKS, TRUCKS } from '../src/sim/trucks.js';
@@ -318,6 +318,23 @@ test.describe('Kartet', () => {
     const r = settle(old, eventById('host-1'), 0, done({ place: 2, score: 10 }));
     expect(r.profile).toMatchObject({ earned: 643 + 90, events: { ...old.events, 'host-1': { stars: 2, tries: 1 } } });
     expect(isOpen('host-2', r.profile.events)).toBe(true);
+  });
+
+  test('finalen kommer når alle åtte bossene er slått, i hvilken rekkefølge som helst, og bare én gang', () => {
+    const won = (list) => ({ ...START, events: Object.fromEntries(list.map((c) => [c.events.at(-1).id, { stars: 3, tries: 1 }])) });
+    for (const missing of CHAPTERS) expect(finaleDue(won(CHAPTERS.filter((c) => c !== missing))), missing.id).toBe(false);
+    const all = won(CHAPTERS);
+    expect(finaleDue(all)).toBe(true);
+    expect(finaleDue({ ...all, seen: undefined })).toBe(true);
+    const seen = seeFinale({ ...all, seen: ['truck:makrellen'] });
+    expect([seen.seen, finaleDue(seen)]).toEqual([['truck:makrellen', 'finale'], false]);
+    expect(unseenPrizes(seeFinale(all))).toHaveLength(8); // den er ikke en premie
+  });
+
+  test('bare oppdragene har tall å vise underveis', () => {
+    for (const e of CHAPTERS.flatMap((c) => c.events)) {
+      for (const lvl of [0, 1, 2]) expect(missionGoals(e, lvl), e.id).toEqual(['race', 'boss'].includes(e.type) ? null : e[e.type][lvl]);
+    }
   });
 
   test('medspilleren får bare myntene der eget kart ikke er åpent ennå', () => {

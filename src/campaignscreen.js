@@ -7,6 +7,7 @@ import { mulberry } from './sim/game.js';
 import { colorOf } from './sim/looks.js';
 import { buildTrack } from './sim/track.js';
 import { TRUCKS } from './sim/trucks.js';
+import { COIN, TYPE_ICONS, icon, star } from './campaignicons.js';
 import { PLACES, bossLook, roadSvg, sceneSvg } from './campaignmap.js';
 import { figureOrder, figureSvg } from './figures.js';
 import { GROUND, drawTrack } from './minimap.js';
@@ -25,12 +26,9 @@ const HELP_LABELS = ['Av', 'Litt', 'Mye'];
 const TABS = [['truck', 'Truck'], ['color', 'Farge'], ['skin', 'Mønster'], ['flame', 'Flamme']];
 
 const kbd = (...keys) => keys.map((k) => ` <kbd>${k}</kbd>`).join('');
-const star = (cls = '') => `<svg class="star ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.5 1.2 6.4-5.7-3.2-5.7 3.2 1.2-6.4-4.7-4.5 6.4-.8z"/></svg>`;
 const stars = (n, max) => `<span class="stars" role="img" aria-label="${n} av ${max} stjerner">${Array.from({ length: max }, (_, i) => star(i < n ? 'on' : '')).join('')}</span>`;
 const LOCK = '<svg class="lock" viewBox="0 0 24 24" role="img" aria-label="Låst"><path d="M7 10V7.5a5 5 0 0 1 10 0V10"/><rect x="4.5" y="10" width="15" height="11" rx="2.5"/></svg>';
-const COIN = '<i class="coin-icon"></i>';
 const TICK = '<svg class="tick" viewBox="0 0 24 24" role="img" aria-label="Klart"><path d="M5 13l5 5 9-11"/></svg>';
-const icon = (d) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICONS = {
   cup: icon('M7 4h10v6a5 5 0 0 1-10 0zM7 6H3c0 4 2 6 4 6M17 6h4c0 4-2 6-4 6M12 15v5M8 20h8'),
   home: icon('M3 12l9-8 9 8M6 10v10h12V10M10 20v-6h4v6'),
@@ -47,14 +45,6 @@ const ICONS = {
   all: icon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'),
   plus: icon('M12 5v14M5 12h14'),
   map: icon('M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'),
-};
-// Løpstypene har hvert sitt bilde, for de minste leser ikke navnet. Bossen har trucken sin.
-const TYPE_ICONS = {
-  race: icon('M5 21V4h14l-3.5 4.5L19 13H5'),
-  coins: COIN,
-  wrecks: icon('M12 2.5l2.3 5.2 5.2-2.2-2 5.3 4.5 3.2-5.5 1.2.5 5.3-4.5-3-4.5 3 .5-5.3L3 14l4.5-3.2-2-5.3 5.2 2.2z'),
-  time: icon('M12 8a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM12 11.5v3.5l2.5 1.5M9.5 3h5M12 3v5M18 6.5l1.8 1.8'),
-  style: icon('M2 21h11l7-6.5V21M4 13C5 6 12 3 18 6M18.5 1.5L18.8 6.5 14 8'),
 };
 const CROWN = '<svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Slått på Vanskelig"><path d="M3 19L2 7l6 5 4-8 4 8 6-5-1 12z"/></svg>';
 // En farge fra visningen: tekst til CSS, eller et tall som i COLORS og FLAMES.
@@ -219,9 +209,9 @@ const SCREENS = {
     const { boss, mate, nextWorld } = view;
     const labels = { chapter: 'Alle løpene', retry: view.stars < 3 ? 'Prøv igjen' : 'Kjør igjen', next: 'Neste løp' }, icons = { chapter: ICONS.all, retry: ICONS.retry, next: ICONS.next };
     // Venter det en premie, er den det eneste å velge. Ellers står hovedknappen til høyre for de andre. Etter en seier over bossen
-    // er det den neste verdenen, og er den åpen etter et tap, kan man gå dit uten å vinne.
-    const prize = !!view.mainText && !Object.values(labels).includes(view.mainText), onward = !prize && !!nextWorld, won = onward && boss?.beaten;
-    const main = won ? 'world' : view.main === 'retry' ? 'retry' : view.next ? 'next' : 'chapter';
+    // er det den neste verdenen, og er den åpen etter et tap, kan man gå dit uten å vinne (main: 'world' når den ikke er påbegynt).
+    const prize = !!view.mainText && !Object.values(labels).includes(view.mainText), onward = !prize && !!nextWorld, ahead = onward && (boss?.beaten || view.main === 'world');
+    const main = ahead ? 'world' : view.main === 'retry' ? 'retry' : view.next ? 'next' : 'chapter';
     const shown = prize ? [main] : ['chapter', 'retry', 'world', 'next'].filter((id) => id !== main && (id !== 'next' || view.next) && (id !== 'world' || onward)).concat(main);
     if (prize) icons[main] = ICONS.prize;
     if (view.mainText) labels[main] = view.mainText;
@@ -229,7 +219,7 @@ const SCREENS = {
     const big = [0, 1, 2].map((i) => `<span class="${i < view.stars ? (i < view.before ? 'got' : 'got new') : i < view.before ? 'had' : ''}" style="--n:${Math.max(0, i - view.before)}">${star()}${star('on')}</span>`).join('');
     const party = view.stars === 3 || boss?.beaten;
     return {
-      main: won ? `chapter ${nextWorld.id}` : `${main} `,
+      main: ahead ? `chapter ${nextWorld.id}` : `${main} `,
       parts: {
         confetti: party ? confetti() : '',
         head: `${home()}<h1>${esc(view.title)}</h1>`,
@@ -237,7 +227,7 @@ const SCREENS = {
         goals: `<div>${view.achieved ? `<p class="achieved t-${esc(view.type)}">${TYPE_ICONS[view.type] ?? ''}${esc(view.achieved)}</p>` : ''}${goalList(view.goals)}${calmer(view)}</div>`,
         points: `<ul>${view.parts.map((p) => `<li>${esc(p.label)} <b data-count="${p.n}">+${p.n}</b></li>`).join('')}</ul>
           <p>${COIN}<strong data-count="${view.points}">+${view.points}</strong> poeng</p><p class="total">Du har ${view.total} poeng</p>${mate ? `<p class="mate">${figureSvg(mate.figure)}<span>${esc(mate.name)} <b>+${mate.points}</b></span></p>` : ''}`,
-        actions: shown.map((id) => (id === 'world' ? nextWorldButton(nextWorld, won) : `<button class="${id === main ? 'main' : ''}" data-do="${id}">${icons[id]}${esc(labels[id])}${id === main ? kbd('Enter', '✕') : ''}</button>`)).join(''),
+        actions: shown.map((id) => (id === 'world' ? nextWorldButton(nextWorld, ahead) : `<button class="${id === main ? 'main' : ''}" data-do="${id}">${icons[id]}${esc(labels[id])}${id === main ? kbd('Enter', '✕') : ''}</button>`)).join(''),
       },
     };
   },

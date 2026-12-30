@@ -1,6 +1,6 @@
 # Kampanje for én spiller
 
-Plan, 30. desember 2026. Etappe 1–4 er bygget, resten er plan. Koden i planen er lest på grenen `ios-app` (`4a4012c`), før etappe 1.
+Plan, 30. desember 2026. Etappe 1–5 og 7 er bygget. Etappe 6 (utseende over nett) er plan. Koden i planen er lest på grenen `ios-app` (`4a4012c`), før etappe 1.
 
 ### Etappe 1: det som ble annerledes enn planen
 - **Kaptein Makrell** har fått egne tall: rakettstart hver gang, sterkt gummibånd (`rubber` 0,3 og `chase` 0,9), og han søler hvert 12. sekund i stedet for hvert 14. Det første varselet kommer etter 3 sekunder når han leder. Målt ble løpene jevnere, og modellen «Liten» vinner fortsatt 75–100 prosent på Lett og Middels.
@@ -23,6 +23,17 @@ Plan, 30. desember 2026. Etappe 1–4 er bygget, resten er plan. Koden i planen 
 - **«Min truck»** finnes for figurer som har valgt farge, mønster eller flamme. Den står etter truckene med navnet på figuren under. En telefon som kontroller blar i det samme, for trucken vises på vertens skjerm.
 - **En telefon som kontroller** får fargen til trucken sin i `padst` (`c`, id-en i `COLORS`). Fargen til andre skjermer hører til etappe 6.
 - **`rewards`** fra oppgjøret viser hva løpet ga, men skjermene bruker `unseenPrizes`.
+
+### Etappe 5 og 7: det som ble annerledes enn planen
+- **De to etappene kom samtidig,** så ingen verden står som «Kommer» på kartet.
+- **Kampanjen åpner på kartet** når Høstskogen er åpen. En ny figur kommer rett til Fjorden, og kartet er ett trykk unna. Den som har slått en boss uten å ha sett premien, begynner med premien og kapitlet hans, og «Neste verden» er hovedknappen der.
+- **«Hjem» fra et kapittel** går om kartet.
+- **Tre forsøk på bossen uten seier** åpner neste verden, og da er «Neste verden» hovedknappen i resultatet til man har kjørt et løp der. «Prøv igjen» står ved siden av.
+- **Oppdraget vises i kortet øverst i ruta:** tallet mot det neste målet og tre stjerner. Den neste fylles underveis. Mot klokka er alle tatt fra start, og den ytterste tømmes. Første stjerne er tent hele tiden, for den får alle som fullfører. Rundetidene er borte fra kortet så lenge, og myntene når det ikke er dem det gjelder.
+- **Med medspiller** har hver rute sitt eget tall, men stjernene følger den beste av dere, som i resultatet.
+- **Finalen vises når alle åtte bossene er slått,** ikke når Kaptein Komet er det: man kan komme til Månen forbi en boss man ikke har slått. Den vises én gang per figur (`finale` i `profile.seen`).
+- **Bakgrunnen** er en bane fra verdenen. Kartet beholder den som er der, så det bygges ingen baner mens man blar.
+- **Protokollen er den samme.** En eldre app som ser på en ny boss, viser «Bot 1».
 
 Merking: **[K]** lest i koden, **[S]** simulert i node med spillets egen simulering (metoden står i del 5), **[A]** antatt og må prøves.
 

@@ -21,7 +21,7 @@ src/
   input.js rumble.js                                 inndata
   sound.js engine-sound.js music.js                  lyd
   menu.js hud.js stats.js moves.js minimap.js racecenter.js records.js style.css    UI
-  campaign.js campaignscreen.js figures.js progress.js campaign.css    kampanjen (kom senere, se docs/kampanje.md)
+  campaign.js campaignscreen.js campaignmap.js campaignicons.js figures.js progress.js campaign.css    kampanjen (kom senere, se docs/kampanje.md)
   sim/     ai biomes evlog fences game pads powerups setup surfaces terrain track tracknames truck trucks wrecks
            version (NY i P6)
   sim/biomes/     by fjord host mane orken sno strand vulkan

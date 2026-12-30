@@ -130,7 +130,7 @@ test.describe('Lyd', () => {
       const events = [{ type: 'tick' }, { type: 'go' }];
       for (const truck of [0, 2, 9]) {
         events.push({ type: 'coin', truck }, { type: 'land', truck }, { type: 'lap', truck, lap: 1 }, { type: 'lap', truck, lap: 2 },
-          { type: 'bump', truck, other: 1, power: 20 }, { type: 'bump', truck, power: 6 }, { type: 'finish', truck });
+          { type: 'bump', truck, other: 1, power: 20 }, { type: 'bump', truck, power: 6 }, { type: 'star', truck }, { type: 'finish', truck });
         for (const item of ['turbo', 'shield', 'rocket', 'oil', 'mine', 'barricade']) events.push({ type: 'item', truck, item });
         for (const cause of ['rocket', 'mine', 'shield', 'spin']) for (const shielded of [false, true]) events.push({ type: 'hit', truck, cause, shielded });
         for (const why of ['off', 'water', 'rocket']) events.push({ type: 'rescue', truck, why });

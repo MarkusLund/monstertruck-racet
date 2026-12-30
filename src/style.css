@@ -106,6 +106,19 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6
 .vp.small .card { padding: 4px 9px; }
 .vp.small .pname { font-size: 12px; } .vp.small .score-val { font-size: 17px; } .vp.small .score-label { font-size: 12px; } .vp.small .lap { font-size: 13px; } .vp.small .laptime { font-size: 12px; }
 .vp.small .lapbest { display: none; }
+/* Kampanjeoppdragene: tallet mot det neste målet og stjernene som fylles, i stedet for myntene og rundetidene. */
+.vp .score:has(+ .mission), .vp .mission ~ :is(.laptime, .lapbest) { display: none; }
+.vp .mission { display: flex; flex-direction: column; align-items: flex-end; margin: 1px 0 2px; }
+.vp .mission p { display: flex; align-items: baseline; margin: 0; line-height: 1.1; }
+.vp .mission :is(.icon, .coin-icon) { flex: none; width: 20px; height: 20px; align-self: center; margin-right: 6px; }
+.vp .mission .icon { fill: none; stroke: #ffd400; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.vp .mission b { font-size: 27px; font-weight: 900; } .vp .mission small { font-size: 17px; font-weight: 800; opacity: .8; }
+.vp .mission div { display: flex; gap: 2px; }
+.vp .mission div i { position: relative; width: 24px; height: 24px; }
+.vp .mission .star { position: absolute; inset: 0; width: 100%; height: 100%; fill: rgba(255, 255, 255, .14); stroke: rgba(255, 255, 255, .55); stroke-width: 1.6; stroke-linejoin: round; }
+.vp .mission .star.on { fill: #c79a1e; stroke: none; } /* på vei */
+.vp .mission .got .star.on { fill: #ffd400; stroke: #a86f00; }
+@media (max-height: 560px) { #views:has(.mission) ~ #racecenter.n2 { display: none; } } /* lav skjerm: panelet i midten ville dekket oppdraget */
 .coin-icon { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(#ffe066 40%, #f5b800 42%); border: 2px solid #a86f00; }
 
 /* Meldinger øverst i ruta, under hverandre så de aldri dekker hverandre. */

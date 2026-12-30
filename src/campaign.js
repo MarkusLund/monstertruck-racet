@@ -2,8 +2,8 @@
 // lagringen i progress.js og visningen i campaignscreen.js, og verten kjører løpet (startPlan i host.js).
 import { biomeForSeed } from './sim/biomes.js';
 import {
-  BOSSES, CHAPTERS, FIGURES, TYPE_NAMES, balance, buy, cleanRecord, eventById, goalsFor, isCleared, isOpen, ownsTruck, planRace, seePrize, settle, settleMate, shop,
-  teamResult, unlockedTrucks, unseenPrizes, wear,
+  BOSSES, CHAPTERS, FIGURES, TYPE_NAMES, balance, buy, chapterOpen, cleanRecord, eventById, finaleDue, goalsFor, isCleared, isOpen, missionGoals, ownsTruck, planRace,
+  seeFinale, seePrize, settle, settleMate, shop, starsFor, teamResult, unlockedTrucks, unseenPrizes, wear, worldMap,
 } from './sim/campaign.js';
 import { mulberry } from './sim/game.js';
 import { FLAMES, SKINS, assignLooks, cleanLook } from './sim/looks.js';
@@ -18,18 +18,29 @@ import { $ } from './util.js';
 
 const RESULT_AFTER = 1.2; // sekunder med vanlig målgang før resultatet
 const HANDS_OFF = 0.4; // og så lenge etterpå teller ingen trykk, for spilleren kan fortsatt styre, hoppe eller gi gass
-const [chapter] = CHAPTERS;
 
+const chapterById = (id) => CHAPTERS.find((c) => c.id === id);
+const chapterOfBoss = (boss) => CHAPTERS.find((c) => c.events.some((e) => e.boss === boss));
+const biomeOf = (chapter) => biomeForSeed(chapter.events[0].seed);
 const nameOf = ({ boss, seed }) => (boss ? BOSSES[boss].name : trackName(seed, biomeForSeed(seed), pickStyle(mulberry(seed))));
 const starsOf = (profile, events) => events.reduce((sum, e) => sum + cleanRecord(profile.events[e.id]).stars, 0);
+const clock = (time) => fmtTime(time).replace('.', ','); // «1:39,2»
 const hasLook = ({ color, skin, flame }) => !!(color || skin || flame);
 
 // Det spilleren får se under nedtellingen: mottrekket mot bossen, ellers hva som gir stjerner («Ta 15 mynter for to stjerner, 30 mynter for tre»).
 function introFor(event, lvl) {
   if (event.boss) return BOSSES[event.boss].tip;
   const [, two, three] = goalsFor(event, lvl);
-  return `${two.text} for to stjerner, ${three.text.replace(/^\S+ /, '')} for tre`;
+  return `${two.text} for to stjerner, ${three.text.replace(/^(Slå tiden|\S+) /, '')} for tre`;
 }
+
+// Det som ble klart i et oppdrag, til resultatet.
+const ACHIEVED = {
+  coins: ({ score }) => `${score} ${score === 1 ? 'mynt' : 'mynter'}`,
+  wrecks: ({ wrecks }) => `${wrecks} vrak`,
+  style: ({ style }) => `${style} stilpoeng`,
+  time: ({ time }) => clock(time),
+};
 
 function titleFor(event, { stars, before, bestTime }, team) {
   if (event.boss) return stars === 3 ? `${team ? 'Dere' : 'Du'} slo ${BOSSES[event.boss].name}!` : 'Bra kjørt!';
@@ -50,13 +61,15 @@ function truckOf(profile) {
 }
 
 export function createCampaign(ctx, host) {
-  const { platform, game } = ctx;
+  const { platform, game, stats, sound } = ctx;
   const progress = createProgress(undefined, { backup: platform.savedGame?.() ?? null, onSave: platform.saveGame ?? null });
   // Hvor vi er, eller null når kampanjen er lukket. back: dit «Tilbake» går.
-  // { screen: 'figures', back } | { screen: 'chapter', cleared } | { screen: 'event', id } | { screen: 'garage', tab, confirm, back } | { screen: 'prize', prize, then }
-  // { screen: 'race' | 'finish' | 'result', id, mate, settled, own }: 'race' er selve løpet og 'finish' målgangen, og da er skjermen skjult.
-  // mate er figuren til medspilleren, og own det den fikk.
+  // { screen: 'figures', back } | { screen: 'map' } | { screen: 'chapter', world, cleared } | { screen: 'event', id } | { screen: 'garage', tab, confirm, back }
+  // | { screen: 'prize', prize, then } | { screen: 'finale' }
+  // { screen: 'race' | 'finish' | 'result', id, mate, mission, result, settled, own }: 'race' er selve løpet og 'finish' målgangen, og da er skjermen skjult.
+  // mate er figuren til medspilleren, og own det den fikk. mission er hvordan det ligger an i et oppdrag (se racing).
   let at = null;
+  let seed = null; // banen bak skjermene når den er valgt (se backdrop)
   let mateId; // figuren til medspilleren: null er en gjest, og undefined er ikke valgt (da er det den første av de andre)
 
   const recordOf = (id) => cleanRecord(progress.profile.events[id]);
@@ -66,13 +79,28 @@ export function createCampaign(ctx, host) {
     return ownsTruck(progress.profile, model) ? model : 0;
   }
 
-  // Løpet vi anbefaler nå: det første som ikke er kjørt, så det siste som ikke er klart (bossen), så det første som mangler stjerner.
-  function recommended() {
+  // Løpet vi anbefaler i et kapittel: det første som ikke er kjørt, så det siste som ikke er klart (bossen), så det første som mangler stjerner.
+  function recommended(chapter) {
     const list = chapter.events.map((e) => ({ e, record: recordOf(e.id) }));
     return (list.find(({ record }) => !record.tries && !record.stars) ?? list.findLast(({ e, record }) => !isCleared(e, record))
       ?? list.find(({ record }) => record.stars < 3))?.e ?? null;
   }
-  const nextUp = () => recommended() ?? chapter.events[0];
+  const nextIn = (chapter) => recommended(chapter) ?? chapter.events[0];
+  // Løpet som er neste i hele kampanjen, i verdenen kartet anbefaler.
+  const nextUp = () => nextIn(chapterById(worldMap(progress.profile).find((w) => w.next)?.id) ?? CHAPTERS[0]);
+  // Verdenen etter en annen, slik skjermene viser den, eller null når den ikke er åpen ennå.
+  function worldAfter(id) {
+    const list = worldMap(progress.profile), next = list[list.findIndex((w) => w.id === id) + 1];
+    return next?.open ? { id: next.id, name: next.name, biome: next.biome } : null;
+  }
+
+  // Banen bak en skjerm er en fra verdenen den hører til. Er den som er der allerede derfra, blir den stående, og kartet og
+  // finalen beholder den også: en ny bane tar tid å bygge på en telefon.
+  function backdrop({ id, world, back, then }) {
+    if (id) return eventById(id).seed;
+    if (back ?? then) return backdrop(back ?? then);
+    return !world || chapterById(world).events.some((e) => e.seed === seed) ? seed : nextIn(chapterById(world)).seed;
+  }
 
   // ---------- Medspilleren ----------
   const others = () => progress.profiles.filter((p) => p.figure && p.id !== progress.profile.id);
@@ -108,11 +136,15 @@ export function createCampaign(ctx, host) {
         note: note() ?? (!profile.figure && starsOf(profile, all) ? 'Stjernene dine blir med til den du velger' : null),
       };
     },
+    map() {
+      const { profile } = progress;
+      return { screen: 'map', worlds: worldMap(profile), figure: figureOf(profile), points: balance(profile), garage: { news: !!onSale() }, note: note() };
+    },
     chapter() {
-      const { profile } = progress, next = recommended(), { bossLook } = lineup(), stars = starsOf(profile, chapter.events);
+      const chapter = chapterById(at.world), { profile } = progress, next = recommended(chapter), { bossLook } = lineup(), stars = starsOf(profile, chapter.events);
       return {
-        screen: 'chapter', name: chapter.name, points: balance(profile), stars, maxStars: chapter.events.length * 3, note: note(),
-        figure: figureOf(profile), garage: { news: !!onSale() }, cleared: at.cleared || !next,
+        screen: 'chapter', name: chapter.name, points: balance(profile), stars, maxStars: chapter.events.length * 3, note: note(), map: true,
+        figure: figureOf(profile), garage: { news: !!onSale() }, cleared: at.cleared || !next, nextWorld: worldAfter(chapter.id),
         cards: chapter.events.map((e) => ({
           id: e.id, type: e.type, typeName: TYPE_NAMES[e.type], name: nameOf(e), seed: e.seed, laps: e.laps, stars: recordOf(e.id).stars, maxStars: 3,
           open: isOpen(e.id, profile.events), next: e === next, ...(e.boss && { truck: BOSSES[e.boss].truck, look: bossLook }),
@@ -124,18 +156,20 @@ export function createCampaign(ctx, host) {
       const [own, other] = riders.map(({ truck: model, look }, slot) => ({ model, name: TRUCKS[model].name, look, slot }));
       return {
         screen: 'event', id: event.id, type: event.type, typeName: TYPE_NAMES[event.type], name: nameOf(event), seed: event.seed, laps: event.laps,
-        goals: goals(event, stars), stars, best: best ? fmtTime(best) : null, lvl, softer: plan(event).softer, help, offerHelp: needsHelp(event), truck: own,
+        goals: goals(event, stars), stars, best: best ? clock(best) : null, lvl, softer: plan(event).softer, help, offerHelp: needsHelp(event), truck: own,
         mate: seat && { on: seat.on, device: seat.device, ...(seat.on && { figure: mate && figureOf(mate), truck: other }) },
         boss: boss ? { name: boss.name, truck: boss.truck, look: bossLook, intro: boss.says.intro, trait: boss.trait, tip: boss.tip } : null,
       };
     },
     result() {
-      const event = eventById(at.id), { settled, own, team } = at, { stars, before, points, parts } = settled, boss = BOSSES[event.boss], beaten = stars === 3;
-      const prize = unseenPrizes(progress.profile).length > 0;
+      const event = eventById(at.id), { settled, own, team, result } = at, { stars, before, points, parts } = settled, boss = BOSSES[event.boss], beaten = stars === 3;
+      const prize = unseenPrizes(progress.profile).length > 0, nextWorld = boss ? worldAfter(event.chapter.id) : null;
+      // Etter et tap mot bossen er det å prøve igjen, men er neste verden åpen og ikke påbegynt, er den hovedknappen: ingen skal bli stående fast.
+      const waiting = !!nextWorld && chapterById(nextWorld.id).events.every((e) => !recordOf(e.id).tries);
       return {
-        screen: 'result', id: event.id, type: event.type, title: titleFor(event, settled, team), stars, before, points, parts, total: balance(progress.profile),
-        goals: goals(event, stars), softer: plan(event).softer, mate: own,
-        main: boss && !beaten && !prize ? 'retry' : 'next', next: prize || !!nextEvent(), ...(prize && { mainText: 'Se premien!' }),
+        screen: 'result', id: event.id, type: event.type, biome: biomeOf(event.chapter), title: titleFor(event, settled, team), stars, before, points, parts, total: balance(progress.profile),
+        goals: goals(event, stars), achieved: ACHIEVED[event.type]?.(result) ?? null, softer: plan(event).softer, mate: own, nextWorld,
+        main: !boss || beaten || prize ? 'next' : waiting ? 'world' : 'retry', next: prize || !!nextEvent(), ...(prize && { mainText: 'Se premien!' }),
         boss: boss ? { name: boss.name, truck: boss.truck, look: lineup().bossLook, says: beaten ? boss.says.lost : boss.says.won, beaten } : null,
       };
     },
@@ -143,11 +177,12 @@ export function createCampaign(ctx, host) {
       const { kind, id } = at.prize, { look } = progress.profile, base = { screen: 'prize', kind, slot: 0 };
       if (kind === 'truck') {
         const model = TRUCKS.findIndex((t) => t.id === id), { name, boss } = TRUCKS[model];
-        return { ...base, title: 'Du vant en ny truck!', name, text: `Trucken til ${BOSSES[boss].name} er din nå.`, model, look: cleanLook(look) };
+        return { ...base, biome: biomeOf(chapterOfBoss(boss)), title: 'Du vant en ny truck!', name, text: `Trucken til ${BOSSES[boss].name} er din nå.`, model, look: cleanLook(look) };
       }
       const { name } = SKINS.find((s) => s.id === id), from = CHAPTERS.find((c) => c.skin === id);
-      return { ...base, title: 'Du vant et nytt mønster!', name, text: `Du har samlet mange stjerner i ${from.name}.`, model: truck(), look: { ...cleanLook(look), skin: id } };
+      return { ...base, biome: biomeOf(from), title: 'Du vant et nytt mønster!', name, text: `Du har samlet mange stjerner i ${from.name}.`, model: truck(), look: { ...cleanLook(look), skin: id } };
     },
+    finale: () => ({ screen: 'finale', worlds: worldMap(progress.profile), figure: figureOf(progress.profile) }),
     garage() {
       const { tab, confirm, back } = at, model = truck(), swatch = (id) => FLAMES.find((f) => f.id === id)?.colors;
       return {
@@ -156,7 +191,10 @@ export function createCampaign(ctx, host) {
       };
     },
   };
-  const nextEvent = () => chapter.events[chapter.events.findIndex((e) => e.id === at.id) + 1];
+  function nextEvent() {
+    const { events } = eventById(at.id).chapter;
+    return events[events.findIndex((e) => e.id === at.id) + 1];
+  }
   // Fanen der det er noe figuren har råd til, ellers undefined. Fargene står sist, for på en telefon er de første av dem gratis.
   const onSale = () => { const all = goods(); return ['flame', 'skin', 'color'].find((kind) => all[kind].some((x) => x.state === 'buy')); };
 
@@ -173,22 +211,34 @@ export function createCampaign(ctx, host) {
   // Bytter skjerm. Ligger et ferdig løp bak, går spillet tilbake til startstreken.
   function go(next) {
     at = next;
+    seed = next && backdrop(next);
     if (host.state.plan) host.toMenu(); // tegner gjennom quit
     else render();
   }
 
-  // Viser premiene figuren har vunnet og ikke sett, én om gangen, og så skjermen `then`. En premie er sett når den er vist.
+  // Viser premiene figuren har vunnet og ikke sett, én om gangen, og så skjermen `then`. En premie er sett når den er vist. Er den
+  // siste bossen slått, kommer finalen etter premiene, og veien videre derfra er kartet.
   function showPrizes(then) {
-    const [prize] = unseenPrizes(progress.profile);
-    if (!prize) { go(then); return; }
-    progress.save(seePrize(progress.profile, prize));
-    go({ screen: 'prize', prize, then });
+    const { profile } = progress, [prize] = unseenPrizes(profile);
+    if (prize) {
+      progress.save(seePrize(profile, prize));
+      go({ screen: 'prize', prize, then });
+    } else if (finaleDue(profile)) {
+      progress.save(seeFinale(profile));
+      go({ screen: 'finale' });
+    } else go(then);
   }
-  // Kapitlet, med banneret når bossen nettopp er slått eller trucken hans nettopp er vist fram.
-  function toChapter(cleared = false) {
-    showPrizes({ screen: 'chapter', cleared: cleared || unseenPrizes(progress.profile).some((p) => p.kind === 'truck') });
+  // Et kapittel, med banneret når bossen nettopp er slått.
+  const toChapter = (world, cleared = false) => showPrizes({ screen: 'chapter', world, cleared });
+  const leaveResult = () => toChapter(eventById(at.id).chapter.id, !!eventById(at.id).boss && at.settled.stars === 3);
+  // Der en figur begynner: på kartet når det er flere verdener å velge mellom, ellers rett i den første. Er det en boss den har slått
+  // uten å ha sett premien, er det i kapitlet hans, med veien videre i banneret.
+  function enter() {
+    const { profile } = progress, won = unseenPrizes(profile).findLast((p) => p.kind === 'truck'), [first, second] = CHAPTERS;
+    if (won) toChapter(chapterOfBoss(TRUCKS.find((t) => t.id === won.id).boss).id, true);
+    else if (chapterOpen(second.id, profile)) showPrizes({ screen: 'map' });
+    else toChapter(first.id);
   }
-  const leaveResult = () => toChapter(!!eventById(at.id).boss && at.settled.stars === 3);
 
   function close() {
     if (platform.leaveCampaign) { platform.leaveCampaign(); return; }
@@ -219,6 +269,12 @@ export function createCampaign(ctx, host) {
   const turned = (profile, from, dir) => ({ ...profile.look, truck: TRUCKS[nextTruck(from, dir, [], unlockedTrucks([profile]))].id });
   const turnTruck = (dir) => choose({ look: turned(progress.profile, truck(), dir) });
 
+  // Resultatet til hver av spillerne nå, og de står alltid først. stats har telt det som skjedde i steget (se simStep i host.js).
+  const standings = () => game.trucks.slice(0, game.trucks.length - host.bots()).map((t, i) => {
+    const place = game.place(t), { wrecks, style } = stats.trucks[i];
+    return { finished: true, place, score: t.score, wrecks, style, time: place === 1 ? game.finishTime : null };
+  });
+
   const ready = () => game.state !== 'finished' || game.stateTime > RESULT_AFTER + HANDS_OFF;
   const act = {
     open: (id) => go({ screen: 'event', id }),
@@ -234,8 +290,8 @@ export function createCampaign(ctx, host) {
       render();
     },
     figures: () => go({ screen: 'figures', back: at }),
-    pick(id) { progress.select(id); toChapter(); },
-    create(figure) { progress.create(figure); toChapter(); },
+    pick(id) { progress.select(id); enter(); },
+    create(figure) { progress.create(figure); enter(); },
     garage: () => go({ screen: 'garage', tab: onSale() ?? 'truck', back: at }),
     tab: (tab) => go({ ...at, tab, confirm: undefined }),
     // Det første trykket på noe til salgs spør, og det neste kjøper og tar det på.
@@ -249,21 +305,27 @@ export function createCampaign(ctx, host) {
       render();
     },
     back() {
-      if (at.screen === 'chapter' || progress.newer) close();
+      if (at.screen === 'map' || progress.newer) close();
+      else if (at.screen === 'chapter' || at.screen === 'finale') act.map();
       else if (at.screen === 'prize') act.next();
       else if (at.screen === 'result') leaveResult();
       else if (at.back) go(at.back);
       else if (at.screen === 'figures') close();
-      else toChapter();
+      else toChapter(eventById(at.id).chapter.id);
     },
+    // Fra det siste løpet i en verden går det videre til den neste.
     next() {
-      if (at.screen === 'prize') showPrizes(at.then);
-      else if (nextEvent() && !unseenPrizes(progress.profile).length) go({ screen: 'event', id: nextEvent().id });
-      else leaveResult();
+      if (at.screen === 'prize') { showPrizes(at.then); return; }
+      const event = nextEvent(), world = worldAfter(eventById(at.id).chapter.id);
+      if (unseenPrizes(progress.profile).length || !(event ?? world)) leaveResult();
+      else if (event) go({ screen: 'event', id: event.id });
+      else toChapter(world.id);
     },
     // Etter det første tapet går «Prøv igjen» innom løpskortet, for der tilbys kjørehjelpen.
     retry() { if (needsHelp(eventById(at.id)) && recordOf(at.id).tries === 1) go({ screen: 'event', id: at.id }); else start(); },
-    chapter: leaveResult,
+    // En verden fra kartet, banneret eller resultatet, eller den løpet hører til.
+    chapter(id) { if (id) toChapter(id); else leaveResult(); },
+    map: () => go({ screen: 'map' }),
     // Tar på premien og går til løpet som er neste.
     drive() {
       const { kind, id } = at.prize;
@@ -278,7 +340,8 @@ export function createCampaign(ctx, host) {
     get truck() { return truck(); },
     get mateTruck() { return lineup().riders[1]?.truck; },
     get looks() { return lineup().riders.map((r) => r.look); }, // til telefonene
-    get seed() { const { id } = at?.back ?? at ?? {}; return (id ? eventById(id) : nextUp()).seed; }, // banen bak skjermene
+    get seed() { return seed ?? nextUp().seed; }, // banen bak skjermene
+    get mission() { return at?.mission ?? null; }, // til HUD-en
     nav(dir, confirm, back) { if (ready()) screen.nav(dir, confirm, back); },
     render, turnTruck,
     // Telefonen til medspilleren blar: i truckene figuren har, eller i dem gjesten kan velge i oppsettet.
@@ -298,18 +361,22 @@ export function createCampaign(ctx, host) {
       progress.refresh();
       host.holdSolo(true);
       if (!progress.profile.figure || others().length) go({ screen: 'figures' });
-      else toChapter();
+      else enter();
       host.sendLobby();
+    },
+    // Kalles etter hvert steg fram til mål. I et oppdrag regnes det ut hvordan det ligger an, og det høres når en stjerne er sikret.
+    // stars: stjernene det gir å komme i mål nå (av to spillere teller den beste), goals: tallene for ★★ og ★★★, og values: hver spillers eget tall.
+    racing() {
+      const event = eventById(at.id), { type } = event, { lvl } = progress.profile, limits = missionGoals(event, lvl);
+      if (!limits) return;
+      const { time } = game, results = standings(), stars = starsFor(event, lvl, { ...teamResult(results), place: 1, time });
+      if (stars > at.mission?.stars) sound.event({ type: 'star', truck: 0 });
+      at.mission = { type, stars, goals: limits, values: results.map((r) => ({ coins: r.score, wrecks: r.wrecks, style: r.style, time })[type]) };
     },
     // Kalles etter hvert steg når løpet er i mål. Fremgangen lagres med en gang, og resultatet vises litt senere.
     finished() {
       if (at.screen === 'race') {
-        const event = eventById(at.id), { lvl } = progress.profile;
-        const results = game.trucks.slice(0, game.trucks.length - host.bots()).map((t) => { // spillerne står alltid først
-          const place = game.place(t);
-          return { finished: true, place, score: t.score, time: place === 1 ? game.finishTime : null };
-        });
-        const team = teamResult(results);
+        const event = eventById(at.id), { lvl } = progress.profile, results = standings(), team = teamResult(results);
         progress.refresh(); // poengene legges til det som er lagret nå, også fra en annen fane
         const settled = settle(progress.profile, event, lvl, team, results[0]);
         progress.save(settled.profile);
@@ -321,7 +388,7 @@ export function createCampaign(ctx, host) {
             return mate.profile;
           });
         }
-        at = { ...at, screen: 'finish', settled, own };
+        at = { ...at, screen: 'finish', result: team, settled, own };
       } else if (at.screen === 'finish' && game.stateTime > RESULT_AFTER) {
         at.screen = 'result';
         render();

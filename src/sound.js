@@ -415,6 +415,7 @@ export class Sound {
     else if (e.type === 'boost') { this.boosted(e.truck); this.boost(w, e.tier || 1); }
     else if (e.type === 'rescue') this.rescue(e.why, w);
     else if (e.type === 'boss') { if (w.own) this.bossWarning(w); }
+    else if (e.type === 'star') { if (w.own) this.lap(true); } // en stjerne er sikret i et kampanjeoppdrag
     else if (e.type === 'lap') { if (w.own) this.lap(e.last ?? e.lap === LAPS - 1); }
     // 'finish' får fanfaren fra musikken når løpet går over i 'finished'.
   }

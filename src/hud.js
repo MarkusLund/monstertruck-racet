@@ -1,6 +1,7 @@
 // HUD-en i én spillerrute: plassering, kort (mynter og runde), meldinger, driftmåler og fartsmåler.
 // Elementene hentes én gang, og DOM-en røres bare når noe faktisk er endret, så HUD-en koster nesten ingenting per bilde.
 import { driftTier, DRIFT_TIERS } from './sim/truck.js';
+import { TYPE_ICONS, star } from './campaignicons.js';
 import { fmtTime } from './stats.js';
 
 const GAUGE_MAX = 240; // km/t ved fullt utslag
@@ -10,6 +11,7 @@ const NUMBER_EVERY = 70; // ms mellom hver gang farten skrives, så tallet er le
 const ROCKET_NEAR = 110;
 // Det simuleringen sier om triks, vrak og start vises større (og med poeng) i «pop», så det gjentas ikke nederst.
 const IN_POP = new Set(['KNUST!', 'RAKETTSTART!', 'TRIKS!', 'DOBBELT TRIKS!', 'TRIPPELT TRIKS!', 'Bommet på landingen!']);
+const STAR_STEPS = 20; // så mange trinn fylles en stjerne i
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 class Text {
@@ -23,6 +25,41 @@ class Style {
 class Class {
   constructor(el) { this.el = el; this.value = el.className; }
   set(v) { if (v !== this.value) { this.value = v; this.el.className = v; } }
+}
+
+// Oppdraget i kortet, i et kampanjeløp uten motstandere: ditt eget tall mot det neste målet, og de tre stjernene. Den som er neste, fylles
+// opp mens man nærmer seg. Mot klokka er alle tatt fra start, og den ytterste tømmes mens tiden går.
+class Mission {
+  constructor(el, type, ti) {
+    el.innerHTML = `<p>${TYPE_ICONS[type]}<b></b><small></small></p><div>${[0, 1, 2].map(() => `<i>${star()}${star('on')}</i>`).join('')}</div>`;
+    this.ti = ti;
+    this.time = type === 'time';
+    this.value = new Text(el.querySelector('b'));
+    this.goal = new Text(el.querySelector('small'));
+    this.stars = [...el.querySelectorAll(':scope > div i')];
+    this.got = this.stars.map((i) => new Class(i));
+    this.fill = this.stars.map((i) => new Style(i.lastChild, 'clipPath'));
+    this.last = 0;
+  }
+
+  // Det campaign.mission gir: { stars, goals: [★★, ★★★], values: tallet til hver spiller }.
+  update({ stars, goals, values }) {
+    const { time } = this, edge = time ? stars - 1 : stars; // stjernen som fylles eller tømmes
+    const to = goals[edge - 1], from = goals[time ? edge : edge - 2] ?? 0; // to er undefined når det ikke er flere mål
+    const show = (n) => (time ? fmtTime(n).slice(0, -2) : String(n)), k = to ? clamp((Math.max(...values) - from) / (to - from), 0, 1) : 0;
+    this.value.set(show(values[this.ti]));
+    this.goal.set(to ? `/${show(to)}` : '');
+    this.fill.forEach((fill, i) => {
+      const full = to && i === edge ? (time ? 1 - k : k) : i < stars ? 1 : 0;
+      this.got[i].set(i < stars ? 'got' : '');
+      fill.set(`inset(${Math.round((1 - full) * STAR_STEPS) * (100 / STAR_STEPS)}% 0px 0px)`);
+    });
+    if (this.last && stars !== this.last) {
+      const up = stars > this.last;
+      this.stars[Math.max(stars, this.last) - 1].animate([{ transform: 'none' }, { transform: up ? 'scale(2) rotate(-14deg)' : 'scale(.6)', offset: 0.3 }, { transform: up ? 'scale(.9) rotate(6deg)' : 'scale(1.1)', offset: 0.65 }, { transform: 'none' }], { duration: up ? 700 : 400, easing: 'ease-out' });
+    }
+    this.last = stars;
+  }
 }
 
 // Skalaen på fartsmåleren: strek for hver 20 km/t, tall for hver 60 (endene ville kollidert med farten i midten).
@@ -47,8 +84,8 @@ function gaugeSvg() {
 
 export class PlayerHud {
   // rect: ruta i brøkdeler av skjermen. cls: 'small' (kompakt utgave), 'narrow' (meldingene under kortet), 'low' (plassering
-  // og kort nederst) og 'right' (farten til høyre). color: fargen til trucken.
-  constructor(parent, ti, name, rect, cls, color) {
+  // og kort nederst) og 'right' (farten til høyre). color: fargen til trucken. mission: oppdragstypen i et kampanjeoppdrag.
+  constructor(parent, ti, name, rect, cls, color, mission) {
     this.ti = ti;
     const el = document.createElement('div');
     el.className = `vp vp${ti} ${cls}`;
@@ -56,7 +93,7 @@ export class PlayerHud {
     el.innerHTML = `<div class="lines"></div>
       <div class="place"><span class="pos" id="pos-${ti}"></span><span class="of"></span></div>
       <div class="card"><div class="pname"></div>
-        <div class="score"><span class="coin-icon"></span><span class="score-val" id="score-${ti}">0</span><span class="score-label">mynter</span></div>
+        <div class="score"><span class="coin-icon"></span><span class="score-val" id="score-${ti}">0</span><span class="score-label">mynter</span></div>${mission ? '<div class="mission"></div>' : ''}
         <div class="lap" id="lap-${ti}"></div><div class="laptime"></div><div class="lapbest"></div></div>
       <div class="alerts"><div class="banner"><b></b><small></small></div><div class="rocket-warn" id="rw-${ti}"></div><div class="wrong" id="wrong-${ti}">Feil vei!</div><div class="pop" id="pop-${ti}"><b></b><small></small></div></div>
       <div class="dash"><div class="fx" id="fx-${ti}"></div><div class="meter"><i></i><u></u><u></u></div></div>
@@ -82,6 +119,7 @@ export class PlayerHud {
     this.lines = new Class(q('.lines'));
     this.pop = q('.pop');
     this.banner = q('.banner');
+    this.mission = mission && new Mission(q('.mission'), mission, ti);
     this.speedAt = 0;
     this.lastPlace = 0;
   }
@@ -128,12 +166,13 @@ export class PlayerHud {
     return best >= ROCKET_NEAR ? '' : behind ? 'RAKETT BAKFRA! HOPP!' : 'RAKETT! HOPP!';
   }
 
-  // force: skriv også det som ellers bare oppdateres av og til.
-  update(t, game, stats, now, force) {
+  // force: skriv også det som ellers bare oppdateres av og til. mission: hvordan det ligger an i oppdraget.
+  update(t, game, stats, now, force, mission) {
     const racing = game.state === 'racing';
     this.setPlace(game.place(t), racing);
     this.of.set(game.trucks.length > 1 ? `/${game.trucks.length}` : '');
     this.score.set(String(t.score));
+    this.mission?.update(mission);
     this.lap.set(`Runde ${game.lap(t)}/${game.laps}`);
     const lapTime = racing ? stats.lapTime(this.ti, game.time) : null;
     this.lapTime.set(lapTime === null ? '' : fmtTime(lapTime));
