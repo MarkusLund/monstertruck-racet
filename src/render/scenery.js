@@ -4,7 +4,7 @@
 // Egen tilfeldighetsstrøm (ikke Math.random), så spillets tilfeldigheter ikke påvirkes av hva som tegnes.
 import * as THREE from 'three';
 import { posAt } from '../sim/track.js';
-import { groundHeight, roadDistance, terrainLevels } from '../sim/terrain.js';
+import { groundGrid, terrainLevels } from '../sim/terrain.js';
 import {
   HORIZON, DETAIL_RANGE, mulberry, clamp01, tileNoise, dataTexture, canvasTex, mergeGeometries,
   instancedCells, softBlob, resetDetailCells, getDetailCells,
@@ -97,36 +97,39 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
   const road = Math.max(base, top);
   const xs = axisCoords(n, inner, inner + HORIZON), zs = xs;
   const pos = new Float32Array(N1 * N1 * 3), col = new Float32Array(N1 * N1 * 3), uv = new Float32Array(N1 * N1 * 2);
-  const hs = new Float32Array(N1 * N1);
-  const edge = roadEdge(track), coarse = 440 / n;
-  for (let iz = 0; iz <= n; iz++) {
-    for (let ix = 0; ix <= n; ix++) {
-      const k = iz * N1 + ix;
-      const x = cx + xs[ix], z = cz + zs[iz];
-      const h = groundHeight(x, z);
-      hs[k] = h;
-      const d = roadDistance(x, z);
+  const { height, away } = groundGrid(Float64Array.from(xs, (x) => cx + x), Float64Array.from(zs, (z) => cz + z));
+  const hs = new Float32Array(height);
+  const edge = roadEdge(track), coarse = 440 / n, reach = 0.5 * coarse ** 3 + 3 + Math.max(...track.pts.map((p) => p.hw));
+  for (let iz = 0, k = 0; iz <= n; iz++) {
+    const z = cz + zs[iz], v = iz / n;
+    for (let ix = 0; ix <= n; ix++, k++) {
+      const x = cx + xs[ix], d = away[k];
       // Litt under veien, så asfalten aldri stikkes gjennom. Grovere nett (lave nivåer) må dukke dypere og lenger ut.
-      const dip = 0.16 * coarse * (1 - clamp01((edge(x, z, d) - 0.5 * coarse ** 3) / 3));
-      pos[k * 3] = x; pos[k * 3 + 1] = h - dip; pos[k * 3 + 2] = z;
-      uv[k * 2] = ix / n; uv[k * 2 + 1] = iz / n;
+      const dip = d < reach ? 0.16 * coarse * (1 - clamp01((edge(x, z, d) - 0.5 * coarse ** 3) / 3)) : 0;
+      pos[k * 3] = x; pos[k * 3 + 1] = height[k] - dip; pos[k * 3 + 2] = z;
+      uv[k * 2] = ix / n; uv[k * 2 + 1] = v;
     }
   }
   const tint = Array.from({ length: 4 }, () => ({ a: rand() * 6.3, b: rand() * 6.3 }));
-  for (let iz = 0; iz <= n; iz++) {
-    for (let ix = 0; ix <= n; ix++) {
-      const k = iz * N1 + ix, h = hs[k];
-      const x = pos[k * 3], z = pos[k * 3 + 2];
-      const l = iz * N1 + Math.max(0, ix - 1), r = iz * N1 + Math.min(n, ix + 1);
-      const u = Math.max(0, iz - 1) * N1 + ix, dn = Math.min(n, iz + 1) * N1 + ix;
-      const sx = xs[Math.min(n, ix + 1)] - xs[Math.max(0, ix - 1)], sz = zs[Math.min(n, iz + 1)] - zs[Math.max(0, iz - 1)];
-      const grade = Math.hypot((hs[r] - hs[l]) / sx, (hs[dn] - hs[u]) / sz);
+  // Bølgene i fargene er produkter av noe som bare følger x og noe som bare følger z, så sinusene regnes én gang per rad og kolonne.
+  const alongX = (f) => Float64Array.from({ length: N1 }, (_, i) => f(pos[i * 3])), alongZ = (f) => Float64Array.from({ length: N1 }, (_, i) => f(pos[i * N1 * 3 + 2]));
+  const ax = alongX((x) => Math.sin(x * 0.013 + tint[0].a)), az = alongZ((z) => Math.cos(z * 0.011 + tint[0].b));
+  const bx = alongX((x) => Math.sin(x * 0.05 + tint[1].a)), bz = alongZ((z) => Math.sin(z * 0.047));
+  const px = alongX((x) => Math.sin(x * 0.021 + tint[2].a)), pz = alongZ((z) => Math.cos(z * 0.019 + tint[2].b));
+  const at = { h: 0, rel: 0, grade: 0, cav: 0, wob: 0, patch: 0, road, water, x: 0, z: 0, tint }; // gjenbrukes for alle nodene
+  for (let iz = 0, k = 0; iz <= n; iz++) {
+    const up = iz ? N1 : 0, down = iz < n ? N1 : 0, sz = zs[Math.min(n, iz + 1)] - zs[Math.max(0, iz - 1)];
+    at.z = pos[k * 3 + 2];
+    for (let ix = 0; ix <= n; ix++, k++) {
+      const h = hs[k], left = ix ? 1 : 0, right = ix < n ? 1 : 0;
+      const l = hs[k - left], r = hs[k + right], u = hs[k - up], d = hs[k + down], sx = xs[ix + right] - xs[ix - left];
       // Hulninger blir mørkere (skygge i skar og raviner), rygger litt lysere.
-      const cav = ((hs[l] + hs[r] + hs[u] + hs[dn]) / 4 - h) / ((sx + sz) / 4);
-      const wob = Math.sin(x * 0.013 + tint[0].a) * Math.cos(z * 0.011 + tint[0].b) * 9 + Math.sin(x * 0.05 + tint[1].a) * Math.sin(z * 0.047) * 3;
-      const patch = 0.5 + 0.5 * Math.sin(x * 0.021 + tint[2].a) * Math.cos(z * 0.019 + tint[2].b);
-      const rel = h - road;
-      const c = visual.groundColor({ h, rel, grade, cav, wob, patch, road, water, x, z, tint });
+      const cav = ((l + r + u + d) / 4 - h) / ((sx + sz) / 4);
+      at.h = h; at.rel = h - road; at.cav = cav; at.x = pos[k * 3];
+      at.grade = Math.hypot((r - l) / sx, (d - u) / sz);
+      at.wob = ax[ix] * az[iz] * 9 + bx[ix] * bz[iz] * 3;
+      at.patch = 0.5 + 0.5 * px[ix] * pz[iz];
+      const c = visual.groundColor(at);
       const shade = Math.max(0.72, Math.min(1.15, 1 + cav * 0.9));
       col[k * 3] = c[0] * shade; col[k * 3 + 1] = c[1] * shade; col[k * 3 + 2] = c[2] * shade;
     }
@@ -136,8 +139,7 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
   for (let iz = 0; iz < n; iz++) {
     for (let ix = 0; ix < n; ix++) {
       const a = iz * N1 + ix, b = a + 1, c = a + N1, d = c + 1;
-      index.set([a, c, b, b, c, d], q);
-      q += 6;
+      index[q++] = a; index[q++] = c; index[q++] = b; index[q++] = b; index[q++] = c; index[q++] = d;
     }
   }
   // Normalene regnes på hele nettet (ingen sømmer), så deles det i biter som kan siles bort når de er utenfor synsfeltet.
@@ -174,11 +176,8 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
       const w = ix1 - ix0 + 1, hgt = iz1 - iz0 + 1;
       const P = new Float32Array(w * hgt * 3), C = new Float32Array(w * hgt * 3), Nm = new Float32Array(w * hgt * 3), U = new Float32Array(w * hgt * 2);
       for (let iz = iz0; iz <= iz1; iz++) {
-        for (let ix = ix0; ix <= ix1; ix++) {
-          const src = iz * N1 + ix, dst = (iz - iz0) * w + (ix - ix0);
-          for (let k = 0; k < 3; k++) { P[dst * 3 + k] = pos[src * 3 + k]; C[dst * 3 + k] = col[src * 3 + k]; Nm[dst * 3 + k] = nrm[src * 3 + k]; }
-          U[dst * 2] = uv[src * 2]; U[dst * 2 + 1] = uv[src * 2 + 1];
-        }
+        const src = iz * N1 + ix0, dst = (iz - iz0) * w;
+        for (const [to, from, k] of [[P, pos, 3], [C, col, 3], [Nm, nrm, 3], [U, uv, 2]]) to.set(from.subarray(src * k, (src + w) * k), dst * k);
       }
       const I = new Uint32Array((w - 1) * (hgt - 1) * 6);
       let j = 0;
@@ -237,7 +236,7 @@ export function buildScenery(track, visual, env, gfx) {
 
   // Biomets dekorasjon (trær, steiner, hus, skyer ...).
   const decor = visual.decorate({
-    track, cx, cz, inner, rand, levels, group, HORIZON,
+    track, cx, cz, inner, rand, levels, group, HORIZON, gfx,
     instancedCells, mergeGeometries, canvasTex, softBlob,
   });
 

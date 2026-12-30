@@ -10,6 +10,7 @@ import { Interpolator } from './interp.js';
 import { renderMoves } from './moves.js';
 import { Menu } from './menu.js';
 import { createCampaign } from './campaign.js';
+import { CampaignScreen } from './campaignscreen.js';
 import { createHost } from './host.js';
 import { createClient } from './client.js';
 import { createScreen } from './screen.js';
@@ -17,7 +18,15 @@ import { installHooks } from './testhooks.js';
 import { playerId } from './prefs.js';
 import { $ } from './util.js';
 
-// Felles oppstart for nettet (web/main.js) og appen (app/main.js). Alt som skiller dem ligger i platform.
+// Skjermdelene i HTML. En plattform uten nettleser (tv/) har sine egne med de samme metodene i platform.ui.
+const HTML = {
+  menu: (act) => new Menu($('menu'), act),
+  campaign: (act, settle) => new CampaignScreen($('campaign'), act, settle),
+  screen: createScreen,
+  soundPanel: (sound, blocked) => new SoundPanel($('stage'), sound, blocked),
+};
+
+// Felles oppstart for nettet (web/main.js) og appene (app/main.js og tv/main.js). Alt som skiller dem ligger i platform.
 export function start(platform, params) {
   const canvas = $('game');
   const input = new Input(window);
@@ -49,7 +58,7 @@ export function start(platform, params) {
   resize();
 
   // Delene deler dette objektet. Begge rollene lages alltid (testkrokene leser begge), og `side` er den som gjelder her.
-  const ctx = { platform, params, manual, room, role, watch, base, game, input, renderer, sound, stats, net: null, menu: null, campaign: null, toast: null, emit: raceEvents };
+  const ctx = { platform, params, manual, room, role, watch, base, game, input, renderer, sound, stats, net: null, menu: null, campaign: null, toast: null, ui: { ...HTML, ...platform.ui }, emit: raceEvents };
   const host = createHost(ctx), client = createClient(ctx), side = role === 'host' ? host : client;
 
   // Alt som skal reagere på hendelsene fra simuleringen, likt hos verten (etter hvert steg) og hos en klient (per øyeblikksbilde).
@@ -75,15 +84,15 @@ export function start(platform, params) {
 
   ctx.net = platform.connect(role, side.handlers, watch ? null : playerId());
   platform.watchGfx?.((gfx) => renderer.setGfx(gfx)); // appen: varme og strømsparing underveis
-  ctx.menu = new Menu($('menu'), side.act);
+  ctx.menu = ctx.ui.menu(side.act);
   if (role === 'host') ctx.campaign = createCampaign(ctx, host); // kjøres alltid på maskinen selv
-  const screen = createScreen(ctx, side, client);
+  const screen = ctx.ui.screen(ctx, side, client);
   ctx.toast = screen.toast;
-  ctx.soundPanel = new SoundPanel($('stage'), sound, () => platform.overlay?.open);
+  ctx.soundPanel = ctx.ui.soundPanel(sound, () => platform.overlay?.open);
   platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu, restart: () => ctx.campaign?.restart() });
 
   // Banen bak menyen følger valget. Å bygge en bane tar litt tid, så vi venter til markøren har stått stille et øyeblikk.
-  const PREVIEW_WAIT = 350;
+  const PREVIEW_WAIT = platform.previewWait ?? 350; // ms (Infinity: banen bak menyen byttes aldri)
   let previewWant = null, previewAt = 0;
   function previewTrack(setup, now) {
     const want = setup.seed ?? (setup.biome && suggestSeeds(setup)[0]);

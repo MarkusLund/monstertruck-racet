@@ -26,7 +26,7 @@ const kbd = (k) => (k ? ` <kbd>${esc(k)}</kbd>` : '');
 
 // Alt kortet viser om en bane. Å bygge den tar et par millisekunder, så det gjøres én gang per frø.
 const infos = new Map();
-function trackInfo(seed) {
+export function trackInfo(seed) {
   if (!infos.has(seed)) {
     if (infos.size > 60) infos.clear();
     const track = buildTrack(mulberry(seed)), biome = biomeForSeed(seed);

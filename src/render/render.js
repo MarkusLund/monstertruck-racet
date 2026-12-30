@@ -30,6 +30,7 @@ const STANDARD = {
   range: 1, rangeMany: 0.72, // rekkevidde for dekor ved 1–2 og 3–5 ruter
   decor: 1, decorShadow: true, // andel dekor som beholdes, og om den kaster skygge
   terrainCells: 440, groundTaps: 7, anisotropy: Infinity, cloudLight: true,
+  skyShare: 1, // bredde og høyde på de malte himlene (vulkan, høst, måne, by) i forhold til full størrelse
   particles: 1400, pointShare: 0, // største partikkel som andel av rutehøyden (0 = 900 px)
   raceFps: 0, raceFpsMany: 0, menuFps: 0, // bildetak (0 = ingen); brukes av main.js
 };
@@ -142,6 +143,7 @@ export class Renderer {
   // Bygger banen, bakken og dekorasjonen en gang. Den gamle verdenen frigjøres til slutt, så shaderne den deler med den nye blir værende.
   buildWorld(track, seed) {
     if (this.trackRef === track) return;
+    this.gfx.building?.(); // Apple TV viser en lasteskjerm imens
     this.trackRef = track;
     this.camReady = false;
     const old = this.world;

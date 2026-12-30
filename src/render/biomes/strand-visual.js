@@ -1,7 +1,7 @@
 // Utseendet til strand og palmer: tropisk kyst med gyllen sand, turkist hav, palmer, solsenger, strandhytter og seilbåter.
 // Samme form på default-eksporten som fjord-visual.js.
 import * as THREE from 'three';
-import { groundHeight, roadDistance } from '../../sim/terrain.js';
+import { groundGrid, groundHeight, roadDistance } from '../../sim/terrain.js';
 import { mix, clamp01, mergeGeometries, instancedCells } from '../scenery-util.js';
 
 // Bakkefarger (lineære RGB, ganges med den grå teksturen, så de er litt lysere enn de skal se ut).
@@ -285,8 +285,9 @@ function sea(track, cx, cz, inner, rand, levels, out) {
 // (Selve havet er ugjennomsiktig i scenery.js, så den lyse lagunefargen tegnes som et eget nett.)
 function shallows(track, cx, cz, inner, levels, out) {
   const W = levels.water, n = 240, size = inner * 2, step = size / n, x0 = cx - inner, z0 = cz - inner;
-  const depth = new Float32Array((n + 1) * (n + 1));
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) depth[j * (n + 1) + i] = W - groundHeight(x0 + i * step, z0 + j * step);
+  const at = (from) => Float64Array.from({ length: n + 1 }, (_, i) => from + i * step);
+  const depth = new Float32Array((n + 1) * (n + 1)), { height } = groundGrid(at(x0), at(z0));
+  for (let k = 0; k < depth.length; k++) depth[k] = W - height[k];
   const pos = [], col = [], idx = [];
   const used = new Map();
   const vert = (i, j) => {

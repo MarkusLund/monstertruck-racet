@@ -99,8 +99,8 @@ export function groundPatches(items, map, color, out) {
 
 // Himmelkuppel: sun = retningen mot sola, og color(d, noise, out) gir skjermfargen (0..1, sRGB) i retningen d. noise(x, z) er sømløs støy (0..1).
 // Tegnes etter alt det ugjennomsiktige, så bare pikslene som faktisk er himmel koster noe.
-export function skyDome({ cx, cz, rand, levels, group }, sun, color) {
-  const W = 1024, H = 384, THETA = Math.PI * 0.6, N = 256;
+export function skyDome({ cx, cz, rand, levels, group, gfx }, sun, color) {
+  const W = 1024 * gfx.skyShare, H = 384 * gfx.skyShare, THETA = Math.PI * 0.6, N = 256;
   const n = tileNoise(N, rand, [[4, 0.42], [8, 0.27], [16, 0.17], [32, 0.09], [64, 0.05]]);
   const noise = (x, z) => {
     const fx = (((x % N) + N) % N), fz = (((z % N) + N) % N);
@@ -126,6 +126,7 @@ export function skyDome({ cx, cz, rand, levels, group }, sun, color) {
       img.data[k + 3] = 255;
     }
   }
+  for (let k = W * H; k < 1024 * 384; k++) rand(); // like mange tall uansett størrelse, så pynten havner på samme sted på alle skjermene
   g.putImageData(img, 0, 0);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;

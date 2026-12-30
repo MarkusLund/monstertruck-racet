@@ -161,8 +161,8 @@ function smokeTexture() {
   const grid = new Float32Array(64 * 64).map(() => Math.random());
   const noise = (x, y) => {
     const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
-    const at = (a, b) => grid[(b & 63) * 64 + (a & 63)];
-    return (at(xi, yi) * (1 - su) + at(xi + 1, yi) * su) * (1 - sv) + (at(xi, yi + 1) * (1 - su) + at(xi + 1, yi + 1) * su) * sv;
+    const a = xi & 63, b = (xi + 1) & 63, r0 = (yi & 63) * 64, r1 = ((yi + 1) & 63) * 64;
+    return (grid[r0 + a] * (1 - su) + grid[r0 + b] * su) * (1 - sv) + (grid[r1 + a] * (1 - su) + grid[r1 + b] * su) * sv;
   };
   for (let c = 0; c < 4; c++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const u = x / S, v = y / S, o = c * 17.3;

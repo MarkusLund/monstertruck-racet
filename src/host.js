@@ -211,9 +211,10 @@ export function createHost(ctx) {
     }
   }
 
-  // En telefon har meldt seg som kontroller. Den første gjør vertens skjerm til bare skjerm, om ingen kontroller er koblet til her.
+  // En telefon har meldt seg som kontroller. Den første gjør vertens skjerm til bare skjerm, om ingen kontroller er koblet til her (og
+  // ingen kjørte med fjernkontrollen til Apple TV i det siste løpet).
   function addPad(p) {
-    if (!chose0 && !peersWhere(true).length && !input.pads.some(Boolean)) { host.off.add('l0'); auto0 = true; }
+    if (!chose0 && !peersWhere(true).length && !input.pads.some(Boolean) && !input.touch?.driven) { host.off.add('l0'); auto0 = true; }
     p.pad = true;
     p.told = ''; // telefonen har ingen status ennå
     const slot = host.slots.find((s) => s.kind === 'peer' && s.id === p.id); // tilbake midt i et løp
@@ -241,7 +242,7 @@ export function createHost(ctx) {
       else if (d === 'back') goMenu();
     } else if (game.state !== 'menu') return;
     else if (ctx.menu.helpOpen) { if (done) ctx.menu.toggleHelp(false); }
-    else if (d === 'ok') startRace();
+    else if (d === 'ok') { if (!ctx.menu.confirm?.()) startRace(); }
     else if (NAV[d]) ctx.menu.nav(NAV[d]);
   }
 
@@ -378,7 +379,7 @@ export function createHost(ctx) {
       const d = turnKeys(input, keys);
       if (d) turnTruck(`l${k}`, d);
     }
-    if (input.confirmPressed()) startRace();
+    if (input.confirmPressed() && !ctx.menu.confirm?.()) startRace(); // på Apple TV kan markøren stå på en knapp
   }
 
   // Det oppsettskjermen viser hos verten.

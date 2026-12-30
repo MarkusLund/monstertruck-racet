@@ -4,7 +4,7 @@ const wheel = (x, y) => `<circle cx="${x}" cy="${y}" r="4.6" class="dark"/><circ
 // Liten monstertruck sett fra siden, brukt i flere av ikonene.
 const truck = (attr = '') => `<g ${attr}><path class="body" d="M-12 -4h5l3 -6h9l2 6h5v6h-24z"/>${wheel(-7, 4)}${wheel(7, 4)}</g>`;
 
-const MOVES = [
+export const MOVES = [
   ['Drift', icon(`<path class="skid" d="M4 28C14 28 24 24 30 14M10 31C20 31 31 27 36 17"/>${truck('transform="translate(34 13) rotate(-24)"')}`),
     'Hold full sving med gass til måleren lyser <i class="y">gul</i>, <i class="o">oransje</i> eller <i class="b">blå</i>. Slipp for turbo.'],
   ['Hopp-drift', icon(`<path class="skid" d="M4 28C12 28 16 27 19 24"/><path class="line" d="M15 20q8 -16 18 -10"/>${truck('transform="translate(33 17) rotate(-16)"')}`),

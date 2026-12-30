@@ -62,7 +62,7 @@ const mix = (a, b, level) => { for (let i = 0; i < Math.min(a.length, b.length);
 const decay = (tau) => (t) => Math.exp(-t / tau);
 
 // midi: tonen bufferen er laget i (mangler for trommer). level: nivået instrumentet skal ha i miksen (toppen i bufferen er 1).
-const SAMPLES = {
+export const SAMPLES = {
   klokke: { midi: 76, level: 0.26, make: () => partials(76, 1.3, [[1, 1, 0.55], [2, 0.16, 0.4], [4, 0.12, 0.12], [5.4, 0.04, 0.05]]) },
   marimba: { midi: 72, level: 0.4, make: () => partials(72, 0.9, [[1, 1, 0.22], [3.93, 0.22, 0.06], [9.2, 0.04, 0.02]]) },
   stalpanne: { midi: 72, level: 0.32, make: () => partials(72, 1.2, [[1, 1, 0.36], [2, 0.5, 0.25], [3, 0.16, 0.14], [4.1, 0.07, 0.07]], 0.006) },

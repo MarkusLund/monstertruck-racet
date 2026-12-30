@@ -297,6 +297,7 @@ export class Input {
     const pad = this.pads[i];
     if (!pad) return null;
     const id = pad.id || '';
+    if (pad.name) return { name: pad.name, index: pad.index }; // Apple TV vet det selv (tv/pads.js)
     if (/joy-?con/i.test(id)) return { name: 'Joy-Con', index: pad.index };
     if (isSwitchPad(pad)) return { name: 'Switch 2', index: pad.index };
     const name = /dualsense|0ce6|0df2/i.test(id) ? 'DualSense' : /054c/i.test(id) ? 'PlayStation' : 'Kontroller';

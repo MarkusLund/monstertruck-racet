@@ -31,13 +31,13 @@ function groundColor({ grade, cav, wob, patch, x, z, tint }) {
 
 let milkyWay = null, earthTex = null; // tunge teksturer som bare lages én gang (render.js frigjør dem på skjermkortet mellom banene)
 
-function milkyWayTexture() {
+function milkyWayTexture(share) {
   if (milkyWay) return milkyWay;
   const rand = mulberry(90210), S = 256;
   const n = tileNoise(S, rand);
   const at = (u, v) => n[(Math.floor(v * S) & 255) * S + (Math.floor(u * S) & 255)];
   const pole = new THREE.Vector3(0.62, 0.52, -0.4).normalize(), core = new THREE.Vector3(0.45, 0.35, 0.95).normalize();
-  milkyWay = skyPanorama(1024, 512, rand, (d, out) => {
+  milkyWay = skyPanorama(1024 * share, 512 * share, rand, (d, out) => {
     const lat = d.x * pole.x + d.y * pole.y + d.z * pole.z;
     const toCore = Math.max(0, d.x * core.x + d.y * core.y + d.z * core.z);
     const cloud = at(d.x * 0.9 + d.y * 0.4 + 3, d.z * 0.9 - d.y * 0.5 + 3), fine = at(d.z * 2.3 + 5, d.x * 2.3 + d.y * 1.7 + 5);
@@ -95,9 +95,9 @@ function earthTexture() {
 }
 
 // Stjerner, Melkeveien, jorda og ei skarp, hvit sol. Jorda står litt til siden for startretningen, så den er det første man ser.
-function sky({ track, cx, cz, rand, levels }, out) {
+function sky({ track, cx, cz, rand, levels, gfx }, out) {
   const y = levels.base;
-  out.add(skyDome(cx, y, cz, milkyWayTexture()));
+  out.add(skyDome(cx, y, cz, milkyWayTexture(gfx.skyShare)));
   out.add(stars(cx, y, cz, rand, 2600, 1.5, -0.03, 0.85), stars(cx, y, cz, rand, 260, 2.8, 0, 1));
   const sunA = Math.atan2(SUN.z, SUN.x), startA = Math.atan2(track.pts[0].tz, track.pts[0].tx);
   const away = (a) => Math.abs(Math.atan2(Math.sin(a - sunA), Math.cos(a - sunA)));

@@ -4,6 +4,7 @@
 import { SPACING, RAMP_LEN, WALL_LAT, STYLES, alongFrom, smoothstep as smooth } from './track.js';
 import { BIOMES, biomeForSeed } from './biomes.js';
 import { trackName } from './tracknames.js';
+import { kernels } from './kernels.js';
 import fjord from './biomes/fjord.js';
 import orken from './biomes/orken.js';
 import sno from './biomes/sno.js';
@@ -89,7 +90,7 @@ function makeNoise(r) {
     }
     return h / norm;
   };
-  return { noise, fbm, ridged };
+  return { noise, fbm, ridged, tables: [p, gx, gz] };
 }
 
 const waves = (r, list, scale = 1) => list.map(([len, amp]) => {
@@ -129,6 +130,7 @@ export function setTerrain(track, seed) {
   profile.forEach((h, i) => { lo = Math.min(lo, h - Math.abs(active.bank[i]) * (track.pts[i].hw + 2)); }); // den lave kanten i doserte svinger teller med
   active.water = params.waterBelow ? params.waterBelow(lo, base, track, active.mem) : -Infinity; // vannflaten relativt til veien (fjorden ligger godt under det laveste punktet); -Infinity = ingen vann
   active.top = Math.max(...profile);
+  if (kernels.terrain) fillGrid(active);
   track.name = trackName(seed, biome, track.style);
   return active;
 }
@@ -205,11 +207,18 @@ function buildGrid({ track, profile, bank }) {
   const nx = Math.ceil((Math.max(...xs) + MARGIN - x0) / CELL) + 1;
   const nz = Math.ceil((Math.max(...zs) + MARGIN - z0) / CELL) + 1;
   const size = nx * nz;
+  const dist = new Float32Array(size), road = new Float32Array(size), cliff = new Float32Array(size), clear = new Float32Array(size), factor = new Float32Array(size);
+  const grid = { x0, z0, nx, nz, factor, dist, road, cliff, clear, h: new Float32Array(size).fill(NaN) };
+  const flatAt = flatPoints(track), cutAt = track.shortcuts.flatMap(shortcutPoints(track));
+  if (kernels.grid) {
+    const xz = (list) => Float64Array.from(list.flatMap((p) => [p.x, p.z]));
+    kernels.grid(Float64Array.from(pts.flatMap((p) => [p.x, p.z, p.nx, p.nz, p.tx, p.tz, p.hw])), profile, bank, xz(flatAt), xz(cutAt), Float64Array.of(x0, z0, nx, nz), CLIFF_IN, dist, road, cliff, clear, factor);
+    return grid;
+  }
   const near = nearestPoints(pts, x0, z0, nx, nz);
-  const dist = new Float32Array(size), road = new Float32Array(size), cliff = new Float32Array(size), clear = new Float32Array(size);
-  const flat = splat(flatPoints(track), FLAT_START + FLAT_FADE, x0, z0, nx, nz);
-  const cut = splat(track.shortcuts.flatMap(shortcutPoints(track)), CUT_REACH, x0, z0, nx, nz);
-  const factor = new Float32Array(size), loose = new Int32Array(size);
+  const flat = splat(flatAt, FLAT_START + FLAT_FADE, x0, z0, nx, nz);
+  const cut = splat(cutAt, CUT_REACH, x0, z0, nx, nz);
+  const loose = new Int32Array(size);
   let n = 0;
   for (let iz = 0, k = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++, k++) {
@@ -238,7 +247,7 @@ function buildGrid({ track, profile, bank }) {
       road[k] += ((road[k - 1] + road[k + 1] + road[k - nx] + road[k + nx]) / 4 - road[k]) * 1.5;
     }
   }
-  return { x0, z0, nx, nz, factor, dist, road, cliff, clear, h: new Float32Array(size).fill(NaN) };
+  return grid;
 }
 
 // Punkter der veien skal være uten småkuler: det brede startområdet, kryssingen og rampene.
@@ -393,6 +402,37 @@ function fillNode(g, k) {
   g.h[k] = Number.isFinite(y) ? y : g.road[k];
 }
 
+// Regner ut alle nodene på én gang med C++-koden (tallene står i samme rekkefølge i World.mm). Alle maskinene må ha det samme
+// terrenget, så noen av dem sjekkes mot JavaScript-koden. Er noe forskjellig, brukes den i stedet.
+let filled = null; // terrenget C++-koden har nå
+function fillGrid(t) {
+  const { grid: g, params: P, noise, mem } = t, { h } = g;
+  filled = null;
+  const waves = [t.bumps, t.peaks].map((ws) => Float64Array.from(ws.flatMap((w) => [w.kx, w.kz, w.phase, w.amp])));
+  kernels.terrain(Float64Array.of(BIOMES.indexOf(t.biome), t.base, t.water, t.cx, t.cz, t.reach, P.mountainAmp, P.upSlope, P.downSlope, P.crag,
+    g.x0, g.z0, g.nx, g.nz, mem.hx ?? 0, mem.hz ?? 0, CLIFF_IN), ...noise.tables, ...waves, g.road, g.cliff, g.dist, g.factor, h);
+  for (let i = 0; i < 40; i++) {
+    const k = Math.floor((i / 40) * h.length), y = h[k], x = t.cx + (i - 20) * 170, z = t.cz + ((i * 7) % 40 - 20) * 170;
+    h[k] = NaN;
+    fillNode(g, k);
+    if (h[k] !== y || Math.abs(kernels.far(x, z) - terrain(x, z, t.base, 1, 1e4, 1)) > 1e-6) { h.fill(NaN); delete kernels.terrain; return; }
+  }
+  filled = t;
+}
+
+// Høyden (groundHeight) og avstanden til veien (roadDistance) i alle kryssene mellom xs og zs, radvis.
+export function groundGrid(xs, zs) {
+  const n = xs.length, height = new Float64Array(n * zs.length), away = new Float64Array(n * zs.length);
+  if (filled && filled === active) {
+    kernels.heights(active.grid.h, active.grid.clear, xs, zs, height, away);
+    return { height, away };
+  }
+  for (let j = 0, k = 0; j < zs.length; j++) {
+    for (let i = 0; i < n; i++, k++) { height[k] = groundHeight(xs[i], zs[j]); away[k] = roadDistance(xs[i], zs[j]); }
+  }
+  return { height, away };
+}
+
 // Terrenghøyde i (x, z). Faller tilbake til 0 før terrenget er bygget.
 // Innenfor rutenettet er bakken en kvadratisk B-spline gjennom nodene: glatt høyde OG glatt helning, så hjulene aldri møter en knekk.
 export function groundHeight(x, z) {
@@ -400,7 +440,7 @@ export function groundHeight(x, z) {
   const g = active.grid, { nx, h } = g;
   const fx = (x - g.x0) / CELL, fz = (z - g.z0) / CELL;
   const ix = Math.round(fx), iz = Math.round(fz);
-  if (!(ix >= 1 && iz >= 1 && ix < nx - 1 && iz < g.nz - 1)) return terrain(x, z, active.base, 1, 1e4, 1);
+  if (!(ix >= 1 && iz >= 1 && ix < nx - 1 && iz < g.nz - 1)) return filled === active ? kernels.far(x, z) : terrain(x, z, active.base, 1, 1e4, 1);
   const u = fx - ix, v = fz - iz;
   const a0 = 0.5 * (0.5 - u) * (0.5 - u), a2 = 0.5 * (0.5 + u) * (0.5 + u), a1 = 1 - a0 - a2;
   const b0 = 0.5 * (0.5 - v) * (0.5 - v), b2 = 0.5 * (0.5 + v) * (0.5 + v), b1 = 1 - b0 - b2;
