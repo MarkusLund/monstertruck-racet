@@ -8,8 +8,17 @@
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
-	<!-- Appen bruker ingen av API-ene som krever en grunn (UserDefaults, filtider, diskplass, oppstartstid, tastaturer). -->
+	<!-- UserDefaults brukes bare til appens egen kopi av fremgangen (Sources/SaveCopy.swift). CA92.1 = egne data i egen app. -->
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array/>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
