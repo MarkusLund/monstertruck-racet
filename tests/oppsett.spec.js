@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mockGamepads, open, advance, state, padSet, padAxis } from './helpers.js';
 import { BIOMES, biomeForSeed } from '../src/sim/biomes.js';
-import { TRUCKS } from '../src/sim/trucks.js';
+import { FREE_TRUCKS, TRUCKS } from '../src/sim/trucks.js';
 import { SUGGESTIONS, newSetup, mergeSetup, raceSeed, suggestSeeds, assignTrucks, nextTruck } from '../src/sim/setup.js';
 
 // Oppsettskjermen: banevalg, runder, trucker og at valgene huskes. Reglene i src/sim/setup.js testes uten nettleser.
@@ -43,7 +43,7 @@ test.describe('Regler for oppsettet', () => {
     expect(assignTrucks([2, 2, null])).toEqual([2, 1, 3]);
     for (const w of [[1, null, 1, 99, 'x'], [4, 4, 4, 4, 4], [null, 0, null, 3, 3]]) expect(new Set(assignTrucks(w)).size).toBe(5);
     expect(nextTruck(0, 1, [1, 2])).toBe(3);
-    expect(nextTruck(0, -1, [TRUCKS.length - 1])).toBe(TRUCKS.length - 2);
+    expect(nextTruck(0, -1, [FREE_TRUCKS - 1])).toBe(FREE_TRUCKS - 2); // bakover forbi de låste og den som er opptatt
   });
 });
 
