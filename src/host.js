@@ -129,6 +129,7 @@ export function createHost(ctx) {
   function turnTruck(key, dir) {
     const slots = lobbySlots(), i = slots.findIndex((s) => s.kind !== 'ai' && seatKey(s) === key);
     if (i < 0) return;
+    ctx.sound.event({ type: 'ui', cue: 'truck' });
     const now = lobbyTrucks(slots), taken = now.filter((_, k) => k !== i && slots[k].kind !== 'ai');
     // Det blas i plassene i lista, for en «Min truck» kan ha samme modell som en av de andre.
     const choices = choicesFor(slots[i]), here = (c) => c.model === now[i], mine = choices.findIndex((c) => here(c) && c.wish === wishOf(slots[i]));

@@ -8,7 +8,7 @@
 #campaign h1 { margin: 0; flex: 1; font-size: 2em; line-height: 1.05; text-shadow: 0 3px 0 #a86f00; }
 #campaign button { min-width: 44px; min-height: 44px; padding: 0 1em; border: 0; border-radius: 8px; background: #2a3350; color: #fff; font: inherit; font-weight: 800; cursor: pointer;
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .3), 0 2px 5px rgba(0, 0, 0, .35); touch-action: manipulation; transition: transform .12s, background .12s; }
-#campaign button:hover:not(:disabled) { background: #3a4670; }
+@media (hover: hover) { #campaign button:hover:not(:disabled, .item, .on) { background: #3a4670; } #campaign .item:hover .pic { filter: brightness(1.12); } } /* på en berøringsskjerm blir hover hengende igjen etter et trykk */
 #campaign button:active:not(:disabled) { transform: translateY(2px) scale(.97); }
 #campaign button:focus-visible { outline: none; }
 #campaign:not(.pointer) .at { outline: 3px solid #fff; outline-offset: 3px; }
@@ -299,39 +299,72 @@
 @keyframes stamp { from { opacity: 0; transform: scale(2.2) rotate(-6deg); } }
 @keyframes spin { to { transform: rotate(1turn); } }
 
-/* ---------- Garasjen: trucken med tingen man ser på til venstre, og store fliser til høyre ---------- */
-#campaign .garage { display: grid; grid-template: "head head head" auto "hero tabs tabs" auto "hero items items" minmax(0, 1fr) "hero sheets actions" auto / minmax(0, 40%) minmax(0, 1fr) auto; align-content: center; max-width: 66em; max-height: 40em; }
+/* ---------- Garasjen: trucken på podiet til venstre, og fanene med hyllene til høyre ---------- */
+#campaign .garage::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(rgba(12, 16, 28, .35), rgba(12, 16, 28, .9)), repeating-linear-gradient(#1d2438 0 3.1em, #0f1422 3.1em 3.25em, #283150 3.25em 3.35em); } /* garasjeporten */
+#campaign .garage .sum { padding: .15em .9em; border-radius: 999px; background: #10131a; } #campaign .garage .sum .coin-icon { width: 1.15em; height: 1.15em; }
+#campaign .garage { --gap: clamp(6px, .7em, 16px); --shelf: #1a2033; display: grid; grid-template: "head head head" auto "hero tabs tabs" auto "hero items items" minmax(0, 1fr) "hero sheets actions" auto / minmax(0, 40%) minmax(0, 1fr) auto; align-content: center; max-width: 66em; max-height: 40em; }
 #campaign .garage .head { grid-area: head; }
-#campaign .garage .hero { grid-area: hero; display: flex; flex-direction: column; min-height: 0; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 38%, #34456f, #1a2033 72%); }
-#campaign .show { flex: 1; min-height: 0; padding: .5em; } #campaign .show .rig { height: 100%; } #campaign .show canvas { animation: hop .3s ease-out; }
-#campaign .secret .rig canvas { filter: brightness(0) opacity(.75); }
-#campaign .info { min-height: 4.5em; padding: .5em .9em .6em; background: var(--plate); font-weight: 700; }
+#campaign .garage .hero { grid-area: hero; display: flex; flex-direction: column; min-height: 0; border-radius: 12px; overflow: hidden; background: var(--shelf); }
+/* Den skrå plata i truckens farge, som på løpskortet. Hjulene står på podiet, og på en høy skjerm er begge midt på plata.
+   --u er en hundredel av bredden på podiet. */
+#campaign .show { --u: min(1cqw, 1.3cqh); --floor: max(9cqh, 50cqh - 42 * var(--u)); container-type: size; position: relative; flex: 1; min-height: 0; background: linear-gradient(105deg, color-mix(in srgb, var(--c) 58%, #10131a) 62%, color-mix(in srgb, var(--c) 38%, #10131a) 62.4%); }
+#campaign .show.secret { --c: #56648a !important; } /* fargen er satt på elementet */
+#campaign .show .rig { position: absolute; left: calc(50cqw - 44 * var(--u)); width: calc(88 * var(--u)); bottom: var(--floor); height: min(100cqh - var(--floor) - 3cqh, 80 * var(--u)); }
+#campaign .show .rig::before { content: ""; position: absolute; left: -2%; right: -2%; bottom: calc(-5 * var(--u)); height: calc(24 * var(--u)); border-radius: 50%; background: radial-gradient(closest-side, #46527a, #2b3452 88%); box-shadow: 0 calc(2 * var(--u)) 0 #10131a, 0 0 0 var(--u) color-mix(in srgb, var(--c) 78%, #fff); }
+#campaign .show canvas { object-position: bottom; animation: hop .3s ease-out; }
+#campaign .secret .rig canvas { filter: brightness(0) opacity(.94); }
+/* Plass til to linjer og knappen, så ingenting flytter seg når teksten byttes. */
+#campaign .info { min-height: 5.7em; padding: .5em .9em .6em; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: .6em; font-weight: 700; }
 #campaign .info > b { font-size: 1.5em; line-height: 1.1; font-weight: 900; font-style: italic; }
-#campaign .info p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .3em; font-size: max(12.5px, .95em); }
+#campaign .info p { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .3em; font-size: max(12.5px, .95em); }
 #campaign .info .lock { position: static; width: 1.5em; height: 1.5em; margin: 0; stroke-width: 0; }
-#campaign .info :is(.mine, .can) { color: #6df08a; } #campaign .info p b { color: var(--sun); }
-#campaign .bar { display: block; height: .55em; margin-top: .3em; border-radius: 1em; background: linear-gradient(90deg, var(--sun) calc(var(--k) * 100%), rgba(255, 255, 255, .18) 0); }
-#campaign .tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-#campaign .tabs button { display: flex; align-items: center; justify-content: center; gap: .3em; padding: 0 2px; background: #39425f; font-size: max(12px, .95em); }
-#campaign .tabs .on, #campaign .tabs .on:hover { background: var(--sun); color: #10131a; }
-#campaign .garage .items { grid-area: items; min-height: 0; }
+#campaign .info .mine { color: #6df08a; text-wrap: balance; } #campaign .info p b { color: var(--sun); }
+#campaign .bar { grid-column: 1 / -1; display: block; height: .55em; margin-top: .3em; border-radius: 1em; background: linear-gradient(90deg, var(--sun) calc(var(--k) * 100%), rgba(255, 255, 255, .18) 0); }
+#campaign .deal { grid-area: 1 / 2 / 3 / 3; align-self: center; min-width: 44px; min-height: 44px; padding: 0 1.1em; display: flex; align-items: center; border-radius: 8px; background: #1f8f45; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .3); font-size: 1.1em; font-weight: 900; cursor: pointer; animation: offer 1s ease-in-out infinite; }
+#campaign .deal:active { transform: translateY(2px) scale(.97); }
+
+/* Den valgte fanen henger sammen med hylla. Fargen man kjører med, er i ikonet på fanen for farge og flamme. */
+#campaign .tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+#campaign .tabs button { display: flex; align-items: center; justify-content: center; gap: .3em; padding: 0 2px; border-radius: 10px 10px 0 0; background: #2b3658; color: #c9d0e2; font-size: max(12px, .95em); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .22); }
+#campaign .tabs button.on { background: var(--shelf); color: #fff; box-shadow: inset 0 4px 0 var(--sun); }
+#campaign .tabs .icon { fill: var(--worn, none); }
+#campaign .garage .items { grid-area: items; min-height: 0; margin-top: calc(var(--gap) * -1); padding: 6px; border-radius: 0 0 12px 12px; background: var(--shelf); }
 #campaign .items > div { height: 100%; display: grid; grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--columns), minmax(0, 1fr)); gap: 6px; }
-#campaign .item { position: relative; min-width: 0; min-height: 0; padding: 3px; display: flex; flex-direction: column; border-radius: 10px; background: #26304d; line-height: 1.15; }
-#campaign .item .pic { position: relative; flex: 1; min-height: 0; margin-bottom: -1.1em; } /* hjulene får stå litt inn over navnet */
-#campaign .item :is(.rig, .fire) { position: absolute; inset: 0; width: 100%; height: 100%; }
-#campaign .item b { position: relative; align-self: center; padding: 0 .5em; border-radius: 6px; background: rgba(27, 34, 56, .8); font-size: max(12px, .9em); white-space: nowrap; }
-#campaign .item > .tick { position: absolute; right: 4px; top: 4px; }
-#campaign .item .lock { width: 2em; height: 2em; margin: -1em; }
-#campaign .price { position: absolute; right: 4px; top: 4px; display: flex; align-items: center; gap: .25em; padding: .1em .5em; border-radius: 999px; background: #10131a; color: var(--sun); font-size: max(12px, .85em); }
-#campaign .item :is(.price, b) .coin-icon { display: inline-block; vertical-align: -.12em; margin-right: .2em; }
-#campaign .price .coin-icon { width: 1em; height: 1em; }
-#campaign .item.poor { background: #1a2033; } #campaign .item.poor .price { color: #b9c0d0; } #campaign .item.poor .coin-icon { filter: grayscale(1); }
-#campaign .item.locked { background: #1a2033; } #campaign .item.locked b { opacity: .7; } #campaign .item.locked:not(.secret) canvas { opacity: .45; }
-#campaign .item.on { background: var(--sun); color: #10131a; } #campaign .item.on b { background: rgba(255, 212, 0, .85); } #campaign .item.on .tick { stroke: #10131a; }
-#campaign .item.armed b { background: #10131a; } #campaign .item.armed { background: #1f8f45; animation: offer 1s ease-in-out infinite; }
-#campaign .item.at { outline: 3px solid #fff; outline-offset: 1px; } /* også når man peker: den er på bildet til venstre */
+
+/* Tingen står på hylla med navnet på kanten. Kanten sier hva den er: gul = i bruk, hake = min, gul pris = har råd til. */
+#campaign .item { --edge: #10141f; container-type: inline-size; isolation: isolate; position: relative; min-width: 0; min-height: 0; padding: 0; display: flex; flex-direction: column; border: 3px solid var(--edge); border-radius: 10px; overflow: hidden; background: var(--edge); line-height: 1.15; box-shadow: none; }
+#campaign .item .pic { position: relative; flex: 1; min-height: 0; border-radius: 6px 6px 0 0; background: radial-gradient(circle at 50% 38%, #44527f, #2b3658 70%); }
+#campaign .item :is(.rig, .fire, .can) { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + 4px); } /* hjulene står på kanten */
+#campaign .item :is(.fire, .can) { top: 2px; height: 100%; }
+#campaign .item .rig canvas { object-position: bottom; }
+#campaign .strip { position: relative; z-index: -1; min-height: 1.75em; padding: 3px .45em 0; display: flex; align-items: center; justify-content: space-between; gap: .25em; font-size: clamp(12px, 8.4cqw, .88em); }
+#campaign .strip b { font-weight: 800; white-space: nowrap; }
+#campaign .strip :is(.tick, .lock) { position: static; flex: none; width: 1.35em; height: 1.35em; margin: 0; }
+#campaign .price { display: flex; align-items: center; color: var(--sun); }
+#campaign .strip .coin-icon { display: inline-block; flex: none; width: 1em; height: 1em; vertical-align: -.12em; margin-right: .2em; border-width: 1.5px; }
+@container (max-width: 125px) { #campaign .strip { padding: 3px 3px 0; font-size: 11px; } #campaign .price .coin-icon { display: none; } } /* en liten telefon: tallet holder */
+#campaign .item:is(.poor, .locked) .pic { background: #232c49; } #campaign .item.poor .pic > * { opacity: .72; } #campaign .item.locked:not(.secret) .pic > * { opacity: .4; }
+#campaign .item:is(.poor, .locked) .strip { color: #b9c0d0; } #campaign .item.poor .price { color: #b9c0d0; } #campaign .item.poor .coin-icon { filter: grayscale(1); }
+#campaign .item.on { --edge: var(--sun); } #campaign .item.on .strip { color: #10131a; } #campaign .item.on .tick { stroke: #10131a; }
+#campaign .item.armed { --edge: #1f8f45; border-color: #6df08a; animation: offer 1s ease-in-out infinite; } #campaign .item.armed .strip { justify-content: center; }
+#campaign .item.fresh .pic { animation: unwrap .5s cubic-bezier(.2, .9, .3, 1.3); }
+#campaign .item.at { outline: 3px solid #fff; outline-offset: 0; } /* også når man peker: den er på bildet til venstre */
+/* Mønsteret ses best på nært hold, så her fyller karosseriet flisa. */
+#campaign .of-skin .pic { overflow: hidden; } #campaign .of-skin .rig canvas { inset: -18% -32% -52%; width: 164%; height: 170%; object-position: center; }
+#campaign .can .grip { fill: none; stroke: #8d97b3; stroke-width: 3; } #campaign .can .line { fill: none; stroke: #10131a; stroke-width: 2.5; } #campaign .can .rim { fill: #c9d0e2; stroke: #10131a; stroke-width: 2.5; }
+#campaign .can text { fill: #fff; stroke: #10131a; stroke-width: 4; paint-order: stroke; font: italic 900 22px system-ui, sans-serif; text-anchor: middle; }
+
+/* Kjøpet: stempelet smeller på plata, og myntene spretter ut fra podiet. */
+#campaign .cheer { position: absolute; inset: 0; pointer-events: none; }
+#campaign .cheer strong { position: absolute; left: 0; right: 0; top: 5cqh; width: fit-content; margin: auto; padding: 0 .35em; border: .12em solid var(--sun); border-radius: .2em; background: rgba(16, 19, 26, .82); color: var(--sun); font-size: min(15cqw, 22cqh); line-height: 1.15; font-weight: 900; font-style: italic; transform: rotate(-7deg); animation: slam .35s cubic-bezier(.3, 0, .5, 1) backwards, clear .3s 2s forwards; } /* så vises trucken igjen */
+@keyframes clear { to { opacity: 0; } }
+#campaign .cheer i { position: absolute; left: 50%; bottom: calc(var(--floor) + 12 * var(--u)); width: 1.3em; height: 1.3em; margin-left: -.65em; opacity: 0; animation: burst .8s calc(var(--n) * 50ms + .1s) cubic-bezier(.1, .7, .4, 1); }
+@keyframes slam { from { opacity: 0; transform: rotate(4deg) scale(2.6); } 70% { opacity: 1; transform: rotate(-9deg) scale(.92); } }
+@keyframes burst { from { opacity: 1; transform: rotate(var(--a)) translateX(4cqw); } 65% { opacity: 1; } to { opacity: 0; transform: rotate(var(--a)) translateX(calc((38 + var(--n) * 7) * var(--u))); } }
+@keyframes unwrap { from { transform: scale(.5) rotate(-8deg); } }
+
 #campaign .sheets { grid-area: sheets; display: flex; align-items: center; justify-content: center; gap: .8em; } #campaign .sheets:empty { display: none; }
-#campaign .sheets button { flex: 0 1 4em; padding: 0; font-size: 1.5em; line-height: 1; }
+#campaign .sheets button { flex: 0 1 5em; padding: 0; display: flex; align-items: center; justify-content: center; background: #39425f; } #campaign .sheets .icon { stroke-width: 3.4; }
 #campaign .sheets span { display: flex; gap: .5em; } #campaign .sheets i { width: .8em; height: .8em; border-radius: 50%; background: rgba(255, 255, 255, .28); } #campaign .sheets .on { background: var(--sun); }
 #campaign .garage .actions { grid-area: actions; } #campaign .garage .actions:empty { display: none; }
 #campaign .garage .main { font-size: 1.35em; }
@@ -374,8 +407,8 @@
 @media (max-height: 500px) {
   #campaign .cleared:has(.onward) > .icon { display: none; }
   #campaign .plate { font-size: .87em; gap: .35em; padding: .15em .55em; }
-  #campaign .page:is(.event, .garage) { gap: 6px; } #campaign .event .actions .main { min-height: 48px; } #campaign .garage .main { min-height: 44px; }
-  #campaign .sheets { gap: .5em; } #campaign .garage .main { padding-right: .7em; } #campaign .event .mate { height: 48px; } #campaign .mate .guest { width: 44px; height: 44px; }
+  #campaign .page:is(.event, .garage) { --gap: 6px; gap: 6px; } #campaign .event .actions .main { min-height: 48px; } #campaign .garage .main { min-height: 44px; }
+  #campaign .garage .items { padding: 3px; } #campaign .items > div { gap: 4px; } #campaign .strip { min-height: 1.5em; padding-top: 2px; } #campaign .sheets { gap: .5em; } #campaign .garage .main { padding-right: .7em; } #campaign .event .mate { height: 48px; } #campaign .mate .guest { width: 44px; height: 44px; }
   #campaign .event .goals li { grid-template-columns: 3.6em minmax(0, 1fr) auto; } #campaign .event .goals .tick { width: 1.2em; height: 1.2em; }
   #campaign .event .mini { max-height: 4.8em; } #campaign .event .turn button { min-width: 44px; }
   #campaign .points .mate { font-size: .85em; } #campaign .result h1 { font-size: 1.95em; } #campaign .cleared { padding: .4em .8em; } #campaign .cleared strong { font-size: 1.35em; }

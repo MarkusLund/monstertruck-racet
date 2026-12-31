@@ -327,7 +327,8 @@ export class TvCampaignScreen {
     const { at } = this, [what] = at.split(' ', 1), arg = at.slice(what.length + 1);
     if (at === this.armed && performance.now() - this.armedAt < this.settle) return; // et dobbelttrykk kjøper ikke
     if (what === 'sheet') this.turn(Number(arg));
-    else if (what !== 'locked') this.act[what](...argsOf(what, arg)); // en låst verden sier bare hva som må til
+    else if (what === 'locked') this.cue?.('deny'); // en låst verden sier bare hva som må til
+    else this.act[what](...argsOf(what, arg));
   }
 
   // Blar til neste eller forrige ark i garasjen, rundt og rundt. follow: markøren kom fra en flis og går inn på samme rad fra den andre siden.

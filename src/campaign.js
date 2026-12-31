@@ -73,6 +73,7 @@ export function createCampaign(ctx, host) {
   let seed = null; // banen bak skjermene når den er valgt (se backdrop)
   let mateId; // figuren til medspilleren: null er en gjest, og undefined er ikke valgt (da er det den første av de andre)
 
+  const cue = (what) => sound.event({ type: 'ui', cue: what });
   const recordOf = (id) => cleanRecord(progress.profile.events[id]);
   // Trucken i kampanjen, eller den spilleren har i oppsettet til en er valgt.
   function truck() {
@@ -269,7 +270,10 @@ export function createCampaign(ctx, host) {
 
   // Blar i truckene figuren har: de frie og dem den har vunnet.
   const turned = (profile, from, dir) => ({ ...profile.look, truck: TRUCKS[nextTruck(from, dir, [], unlockedTrucks([profile]))].id });
-  const turnTruck = (dir) => choose({ look: turned(progress.profile, truck(), dir) });
+  function turnTruck(dir) {
+    cue('truck');
+    choose({ look: turned(progress.profile, truck(), dir) });
+  }
 
   // Resultatet til hver av spillerne nå, og de står alltid først. stats har telt det som skjedde i steget (se simStep i host.js).
   const standings = () => {
@@ -299,14 +303,15 @@ export function createCampaign(ctx, host) {
     create(figure) { progress.create(figure); enter(); },
     garage: () => go({ screen: 'garage', tab: onSale() ?? 'truck', back: at }),
     tab: (tab) => go({ ...at, tab, confirm: undefined }),
-    // Det første trykket på noe til salgs spør, og det neste kjøper og tar det på.
+    // Det første trykket på noe til salgs spør, og det neste kjøper og tar det på. Hvert trykk gir én lyd, også på Apple TV.
     item(id) {
       progress.refresh();
       const { tab, confirm } = at, { profile } = progress, { state } = goods()[tab].find((x) => x.id === id);
-      const sale = state === 'buy';
+      const sale = state === 'buy', bought = sale && confirm === id;
+      cue(bought ? 'buy' : { buy: 'ask', owned: 'wear', on: 'tap' }[state] ?? 'deny');
       if (state === 'owned') put(profile, tab, id);
-      else if (sale && confirm === id) put(buy(profile, tab, id), tab, id);
-      at.confirm = sale && confirm !== id ? id : undefined;
+      else if (bought) put(buy(profile, tab, id), tab, id);
+      at.confirm = sale && !bought ? id : undefined;
       render();
     },
     back() {
@@ -334,11 +339,13 @@ export function createCampaign(ctx, host) {
     // Tar på premien og går til løpet som er neste.
     drive() {
       const { kind, id } = at.prize;
+      cue('wear');
       put(progress.profile, kind, id);
       showPrizes({ screen: 'event', id: nextUp().id });
     },
   };
   const screen = ctx.ui.campaign(Object.fromEntries(Object.entries(act).map(([id, fn]) => [id, (...args) => { if (ready()) fn(...args); }])), ctx.manual ? 0 : undefined);
+  screen.cue = cue; // lyden når markøren flyttes og de andre knappene trykkes
 
   return {
     get open() { return screen.open; },
@@ -357,8 +364,10 @@ export function createCampaign(ctx, host) {
     // Telefonen til medspilleren blar: i truckene figuren har, eller i dem gjesten kan velge i oppsettet.
     turnMate(dir) {
       const mate = mateProfile();
-      if (mate) progress.update(mate.id, (p) => ({ ...p, look: turned(p, lineup().riders[1].truck, dir) }));
-      else host.turnTruck(host.mate().key, dir);
+      if (mate) {
+        cue('truck');
+        progress.update(mate.id, (p) => ({ ...p, look: turned(p, lineup().riders[1].truck, dir) }));
+      } else host.turnTruck(host.mate().key, dir);
       render();
     },
     // Det man kan bla i i oppsettet på denne maskinen (choicesFor i host.js): truckene noen her har, og så hver figurs «Min truck».
