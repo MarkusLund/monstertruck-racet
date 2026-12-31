@@ -205,6 +205,7 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
 
 // Bygger alle omgivelsene med utseendet `visual` og miljøkartet `env` (vannet speiler det). Returnerer en gruppe som legges i
 // scenen, en update(dt) for animasjon (vann og fosser) og en view(kamera, rekkevidde) som siler bort det som er langt unna.
+// restart() begynner animasjonen på nytt, som i en nybygd verden.
 export function buildScenery(track, visual, env, gfx) {
   const group = new THREE.Group();
   resetDetailCells(inShortcut(track), gfx);
@@ -254,5 +255,5 @@ export function buildScenery(track, visual, env, gfx) {
       im.visible = sph.center.distanceTo(camPos) - sph.radius < DETAIL_RANGE * range;
     }
   };
-  return { group, update, view };
+  return { group, update, view, restart: () => { t = 0; } };
 }

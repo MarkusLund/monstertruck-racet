@@ -267,6 +267,39 @@ test.describe('ytelse', () => {
     }
   });
 
+  test('et nytt løp på samme bane bruker verdenen som står der, som om den var ny', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 200 });
+    await open(page);
+    await drawRace(page, 7, 1);
+    const r = await page.evaluate(() => {
+      const { game: G, renderer: R } = window.__game, world = R.world, draw = () => R.draw(G, 1 / 60, 0, [0]);
+      const sizes = () => R.wrecks.meshes.map((m) => G.wrecks.map((_, k) => Math.hypot(...m.instanceMatrix.array.slice(k * 16, k * 16 + 3)) > 0.9));
+      G.wrecks[0].crushed = true;
+      for (let k = 0; k < 40; k++) draw();
+      const crushed = sizes(), flatShown = R.wrecks.meshes[1].visible;
+      G.start(1, 7);
+      draw();
+      const again = { same: R.world === world, sizes: sizes(), flatShown: R.wrecks.meshes[1].visible, fresh: R.wrecks.list === G.track.wrecks };
+      window.__game.addWreck(120, 3, 2); // vrakene er byttet ut, så denne verdenen kan ikke brukes igjen
+      draw();
+      G.start(1, 7);
+      draw();
+      const rebuilt = R.world !== world && R.wrecks.list.length === G.wrecks.length, before = R.world;
+      G.start(1, 8);
+      draw();
+      return { crushed, flatShown, again, rebuilt, other: R.world !== before };
+    });
+    expect(r.crushed[1][0]).toBe(true);
+    expect(r.flatShown).toBe(true);
+    expect(r.again.same).toBe(true);
+    expect(r.again.fresh).toBe(true);
+    expect(r.again.sizes[0].every(Boolean)).toBe(true); // alle vrakene er hele igjen
+    expect(r.again.sizes[1].some(Boolean)).toBe(false);
+    expect(r.again.flatShown).toBe(false);
+    expect(r.rebuilt).toBe(true);
+    expect(r.other).toBe(true);
+  });
+
   test('minnet på skjermkortet vokser ikke fra bane til bane', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 200 });
     await open(page);
