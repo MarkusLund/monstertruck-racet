@@ -103,7 +103,7 @@ export function createClient(ctx) {
     set(patch) { client.setup = mergeSetup(client.setup, patch); ctx.net?.send({ t: 'set', set: patch }); save({ setup: client.setup }); },
     ai(n) { client.ai = clamp(n, 0, MAX_PLAYERS - 1); sendAi(); },
     lvl(l) { client.lvl = l; sendAi(); },
-    truck(_, d) { client.picked = true; ctx.net?.send({ t: 'truck', d }); },
+    truck(_, d) { ctx.sound.event({ type: 'ui', cue: 'truck' }); client.picked = true; ctx.net?.send({ t: 'truck', d }); },
     seat() {},
     start: () => ctx.net?.send({ t: 'ready' }),
     go: () => ctx.net?.send({ t: 'go' }),

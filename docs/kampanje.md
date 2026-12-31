@@ -24,6 +24,7 @@ Plan, 30. desember 2026. Etappe 1–5 og 7 er bygget. Etappe 6 (utseende over ne
 - **Etter bossen:** resultat, premier og så kapitlet med «Du har klart Fjorden!» der «Hjem» er hovedknappen. «Hjem» står øverst til venstre på alle skjermene utenom løpskortet og garasjen.
 - **Er det flere figurer på enheten,** spør kampanjen hvem som kjører hver gang den åpnes, med den som var med sist som hovedvalg.
 - **Garasjen åpnes på det man har råd til,** ellers på truckene. `spent` brukes ikke: saldoen regnes ut fra det som er kjøpt.
+- **Garasjen viser det hver fane handler om:** trucker, malingsspann, mønsteret på nært hold og flammer. Trucken står på et podium foran en plate i sin egen farge, og kanten under hver flis sier om tingen er i bruk, din, til salgs, for dyr eller låst. Et kjøp gir stempelet «Kjøpt!», mynter og en egen lyd.
 - **Kjørehjelpen tilbys etter et tap** på løpskortet. Den første gangen går «Prøv igjen» derfor innom kortet, og siden rett til løpet.
 - **Medspilleren** er en av de andre på samme skjerm, helst med egen kontroller eller telefon. Hen er figuren sin (den første av de andre, og et trykk bytter) eller «Gjest». En gjest får ingenting lagret. Bossen får fargen til plassen sin, så han er grønn når to kjører.
 - **«Min truck»** finnes for figurer som har valgt farge, mønster eller flamme. Den står etter truckene med navnet på figuren under. En telefon som kontroller blar i det samme, for trucken vises på vertens skjerm.
@@ -227,7 +228,7 @@ Det blir råd til omtrent to ting i garasjen per kapittel. Barn som må prøve f
 | Bossintro | Trucken i stort format, navn, én replikk, særtrekket og mottrekket. Kan hoppes over med en gang | KJØR |
 | Resultat | Stjerner, poeng telles opp, «Neste», «Prøv igjen», «Kart» | Neste, eller Prøv igjen etter et tap mot bossen |
 | Premie | Trucken ruller inn, konfetti og navnet. «Kjør den nå» eller «Videre» | Videre |
-| Garasje | Trucken i stort format til venstre, fire faner: truck, farge, mønster, flamme. Pris eller krav på hver | Velg eller Kjøp |
+| Garasje | Trucken på et podium til venstre, fire faner: truck, farge, mønster, flamme. Pris, hake eller hengelås på hver | Velg eller Kjøp |
 
 **Styring.** Alle skjermene bruker den samme markøren. Piltaster, d-pad og stikke flytter til nærmeste knapp i den retningen. Enter eller ✕ velger, Esc eller ○ går tilbake. Berøring trykker rett på knappen. Et kjøp krever to trykk («Kjøp» → «Kjøp for 300»). Skjermen starter alltid på hovedknappen, så den som bare trykker ✕, kommer seg gjennom hele kampanjen.
 

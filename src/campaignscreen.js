@@ -4,7 +4,7 @@
 import { LEVEL_LABELS } from './sim/ai.js';
 import { biomeForSeed } from './sim/biomes.js';
 import { mulberry } from './sim/game.js';
-import { colorOf } from './sim/looks.js';
+import { FLAMES, colorOf } from './sim/looks.js';
 import { buildTrack } from './sim/track.js';
 import { TRUCKS } from './sim/trucks.js';
 import { COIN, TYPE_ICONS, icon, star } from './campaignicons.js';
@@ -16,7 +16,7 @@ import { esc } from './util.js';
 
 const MAP_SIZE = 480;
 const COUNT_MS = 700; // så lenge telles poengene opp
-const CONFETTI = 28;
+const CONFETTI = 28, SPARKS = 11; // papirbiter etter en seier, og mynter ved et kjøp
 const SETTLE_MS = 350; // så lenge etter et skjermbytte teller ingen trykk, så et dobbelttrykk ikke treffer den nye skjermen
 const DRAW_MS = 8; // så lenge tegnes det portretter før neste bilde, så skjermen ikke hakker når garasjen åpnes
 // Uten egen farge følger den plassen i løpet: spilleren kjører på den første og bossen på den andre.
@@ -28,7 +28,8 @@ const TABS = [['truck', 'Truck'], ['color', 'Farge'], ['skin', 'Mønster'], ['fl
 const kbd = (...keys) => keys.map((k) => ` <kbd>${k}</kbd>`).join('');
 const stars = (n, max) => `<span class="stars" role="img" aria-label="${n} av ${max} stjerner">${Array.from({ length: max }, (_, i) => star(i < n ? 'on' : '')).join('')}</span>`;
 const LOCK = '<svg class="lock" viewBox="0 0 24 24" role="img" aria-label="Låst"><path d="M7 10V7.5a5 5 0 0 1 10 0V10"/><rect x="4.5" y="10" width="15" height="11" rx="2.5"/></svg>';
-const TICK = '<svg class="tick" viewBox="0 0 24 24" role="img" aria-label="Klart"><path d="M5 13l5 5 9-11"/></svg>';
+const tick = (label) => `<svg class="tick" viewBox="0 0 24 24" role="img" aria-label="${label}"><path d="M5 13l5 5 9-11"/></svg>`;
+const TICK = tick('Klart');
 const ICONS = {
   cup: icon('M7 4h10v6a5 5 0 0 1-10 0zM7 6H3c0 4 2 6 4 6M17 6h4c0 4-2 6-4 6M12 15v5M8 20h8'),
   home: icon('M3 12l9-8 9 8M6 10v10h12V10M10 20v-6h4v6'),
@@ -44,6 +45,8 @@ const ICONS = {
   flame: icon('M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 2.5-5 .3 2 1 2.5 2 3C10 9 10.5 6 12 3z'),
   all: icon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'),
   plus: icon('M12 5v14M5 12h14'),
+  left: icon('M15 4.5L7.5 12l7.5 7.5'),
+  right: icon('M9 4.5l7.5 7.5L9 19.5'),
   map: icon('M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'),
 };
 const CROWN = '<svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Slått på Vanskelig"><path d="M3 19L2 7l6 5 4-8 4 8 6-5-1 12z"/></svg>';
@@ -52,6 +55,10 @@ const css = (c) => (typeof c === 'number' ? `#${c.toString(16).padStart(6, '0')}
 const PLAIN_FLAME = [0xfff3c4, 0xffc21a, 0xff6a1a]; // når ingen flamme er valgt
 // Flammen med den ytterste fargen bakerst.
 const flame = ([inner, middle, outer] = PLAIN_FLAME) => `<svg class="fire" viewBox="0 0 40 48" aria-hidden="true"><path fill="${css(outer)}" d="M20 1c3 9 16 15 16 29a16 16 0 0 1-32 0c0-7 4-12 7-15 0 4 1 6 3 7 0-8 2-14 6-21z"/><path fill="${css(middle)}" d="M20 16c2 6 10 9 10 17a10 10 0 0 1-20 0c0-4 2-7 4-9 1 2 2 3 3 3 0-4 1-8 3-11z"/><path fill="${css(inner)}" d="M20 29c1 3 5 5 5 9a5 5 0 0 1-10 0c0-4 4-6 5-9z"/></svg>`;
+// Et malingsspann i fargene til trucken: lakken, den mørke og stripa. mark: tallet på spannet med plassens egen farge.
+const paintCan = ({ body, dark, accent }, mark) => `<svg class="can" viewBox="0 0 80 72" aria-hidden="true"><path class="grip" d="M13 22C13-3 67-3 67 22"/>
+  <path fill="${css(body)}" d="M11 21v37c0 5 13 9 29 9s29-4 29-9V21z"/><path fill="${css(dark)}" d="M55 28v37c9-1 14-4 14-7V21z"/><path fill="${css(accent)}" d="M11 49c0 5 13 8 29 8s29-3 29-8v7c0 5-13 8-29 8s-29-3-29-8z"/>
+  <path class="line" d="M11 21v37c0 5 13 9 29 9s29-4 29-9V21"/><ellipse class="rim" cx="40" cy="21" rx="31" ry="10"/><ellipse fill="${css(body)}" cx="40" cy="22" rx="24" ry="6.5"/>${mark ? `<text x="34" y="51">${mark}</text>` : ''}</svg>`;
 const badge = (type, name) => `<span class="badge t-${esc(type)}">${TYPE_ICONS[type] ?? ''}${esc(name)}</span>`;
 const laps = (n) => `${n} ${n === 1 ? 'runde' : 'runder'}`;
 
@@ -121,14 +128,37 @@ const wearing = (view, item) => (view.tab === 'truck' ? { ...view, model: item.m
 
 const isSecret = (view, item) => view.tab === 'truck' && item.state === 'locked'; // en truck som ikke er vunnet, er bare en skygge
 
-// Bildet viser tingen, og i hjørnet står det om den er i bruk (hake på gult), min (hake), til salgs (pris) eller låst (hengelås).
-function garageItem(view, item) {
-  const { state } = item, armed = state === 'buy' && view.confirm === item.id;
-  const picture = view.tab === 'flame' ? flame(item.swatch) : rigSlot(wearing(view, item), SMALL);
-  const cost = `${COIN}${item.price}`, status = state === 'on' || state === 'owned' ? TICK : state === 'locked' ? '' : `<span class="price">${cost}</span>`;
-  return `<button class="item ${esc(state)}${armed ? ' armed' : ''}${isSecret(view, item) ? ' secret' : ''}" data-do="item" data-id="${esc(item.id ?? '')}">
-    <span class="pic">${picture}${state === 'locked' ? LOCK : ''}</span>${armed ? `<b>Kjøp for ${cost}</b>` : `<b>${esc(item.name)}</b>${status}`}</button>`;
+// Tingen som gikk fra å være til salgs til å være i bruk mellom to visninger av samme fane, eller null.
+function justBought(before, after) {
+  if (before?.screen !== 'garage' || after?.screen !== 'garage' || before.tab !== after.tab) return null;
+  const item = after.items.find((i) => i.state === 'on');
+  return item && before.items.some((i) => i.id === item.id && i.state === 'buy') ? itemKey(item) : null;
 }
+
+// Hver fane viser det den handler om: trucker, malingsspann, mønsteret på nært hold og flammer.
+function picture(view, item) {
+  if (view.tab === 'flame') return flame(item.swatch);
+  if (view.tab === 'color') return paintCan(colorOf({ color: item.id }, view.slot), item.id ? '' : view.slot + 1);
+  return rigSlot(wearing(view, item), view.tab === 'skin' ? MEDIUM : SMALL);
+}
+
+// Under bildet står navnet, og om tingen er i bruk (gul), min (hake), til salgs (pris), for dyr (grå pris) eller låst (hengelås).
+// fresh: den er nettopp kjøpt.
+function garageItem(view, item, fresh) {
+  const { state } = item, armed = state === 'buy' && view.confirm === item.id, cost = `${COIN}${item.price}`;
+  const status = { on: tick('I bruk'), owned: tick('Din'), locked: LOCK }[state] ?? `<span class="price">${cost}</span>`;
+  return `<button class="item ${esc(state)}${armed ? ' armed' : ''}${isSecret(view, item) ? ' secret' : ''}${fresh ? ' fresh' : ''}" data-do="item" data-id="${esc(item.id ?? '')}"${armed ? ' id="armed"' : ''}>
+    <span class="pic">${picture(view, item)}</span><span class="strip">${armed ? `<b>Kjøp for ${cost}</b>` : `<b>${esc(item.name)}</b>${status}`}</span></button>`;
+}
+
+// Fanene for farge og flamme har fargen man har på nå i ikonet.
+function wornTint({ look, slot }, tab) {
+  const color = tab === 'color' ? colorOf(look, slot).ui : tab === 'flame' ? FLAMES.find((f) => f.id === look?.flame)?.colors[1] : null;
+  return color ? ` style="--worn:${css(color)}"` : '';
+}
+
+// Rett etter et kjøp: stempelet, og myntene som spretter ut fra podiet.
+const cheer = () => `<div class="cheer"><strong>Kjøpt!</strong>${Array.from({ length: SPARKS }, (_, i) => `<i class="coin-icon" style="--a:${Math.round(-170 + (i * 160) / (SPARKS - 1))}deg;--n:${i % 3}"></i>`).join('')}</div>`;
 
 // Det som står under trucken om tingen markøren er på.
 function garageInfo(view, item) {
@@ -137,7 +167,9 @@ function garageInfo(view, item) {
   if (state === 'owned') return '<p class="mine">Den er din! Trykk for å bruke den</p>';
   if (state === 'locked') return `<p>${LOCK}${esc(item.hint)}</p>`;
   if (state === 'poor') return `<p>Du mangler <b>${price - view.points}</b> poeng</p><i class="bar" style="--k:${view.points / price}"></i>`;
-  return `<p class="can">${view.confirm === item.id ? 'Trykk en gang til, så kjøper du den' : `Du har råd! Den koster <b>${price}</b> poeng`}</p>`;
+  // «Kjøp» er en etikett for flisa, så et trykk på den er det samme som et trykk til på tingen.
+  if (view.confirm === item.id) return '<p class="mine">Trykk en gang til, så kjøper du den</p><label class="deal" for="armed">Kjøp</label>';
+  return `<p class="mine">Du har råd! Den koster <b>${price}</b> poeng</p>`;
 }
 
 // Hver skjerm er delt i deler som tegnes hver for seg, så et bytte av truck ikke rører resten. `main` er hovedknappen,
@@ -266,7 +298,7 @@ const SCREENS = {
   }),
 
   // from: 'event' når spilleren kom fra løpskortet for å velge truck. Da er «Ferdig» veien tilbake.
-  garage(view, { at, sheet, big }) {
+  garage(view, { at, sheet, big, bought }) {
     const { items, tab } = view, choosing = view.from === 'event';
     const worn = Math.max(0, items.findIndex((i) => i.state === 'on')), item = items.find((i) => itemKey(i) === at) ?? items[worn];
     // Store fliser går foran å vise alt: en telefon får seks om gangen, og en stor skjerm får opptil 16 på ett ark (og ni hvis
@@ -279,11 +311,11 @@ const SCREENS = {
       parts: {
         head: `${BACK}<h1>${choosing ? 'Velg truck' : 'Garasjen'}</h1><p class="sum">${sum(view.points)}</p>`,
         // Bildet viser trucken med tingen markøren står på, så man ser den før man kjøper.
-        hero: `<div class="show${isSecret(view, item) ? ' secret' : ''}">${rigSlot(wearing(view, item), LARGE)}</div>
+        hero: `<div class="show${isSecret(view, item) ? ' secret' : ''}" ${tint(wearing(view, item))}>${rigSlot(wearing(view, item), LARGE)}${bought === itemKey(item) ? cheer() : ''}</div>
           <div class="info"><b>${esc(item.name)}</b>${garageInfo(view, item)}</div>`,
-        tabs: TABS.map(([id, name]) => `<button class="${id === tab ? 'on' : ''}" data-do="tab" data-id="${id}" aria-pressed="${id === tab}">${ICONS[id]}${name}</button>`).join(''),
-        items: `<div style="--columns:${columns};--rows:${Math.ceil(Math.min(size, items.length) / columns)}">${items.slice(now * size, (now + 1) * size).map((i) => garageItem(view, i)).join('')}</div>`,
-        sheets: count > 1 ? `<button data-do="sheet" data-d="-1" aria-label="Forrige side">‹</button><span role="img" aria-label="Side ${now + 1} av ${count}">${Array.from({ length: count }, (_, i) => `<i class="${i === now ? 'on' : ''}"></i>`).join('')}</span><button data-do="sheet" data-d="1" aria-label="Neste side">›</button>` : '',
+        tabs: TABS.map(([id, name]) => `<button class="${id === tab ? 'on' : ''}" data-do="tab" data-id="${id}" aria-pressed="${id === tab}"${wornTint(view, id)}>${ICONS[id]}${name}</button>`).join(''),
+        items: `<div class="of-${esc(tab)}" style="--columns:${columns};--rows:${Math.ceil(Math.min(size, items.length) / columns)}">${items.slice(now * size, (now + 1) * size).map((i) => garageItem(view, i, bought === itemKey(i))).join('')}</div>`,
+        sheets: count > 1 ? `<button data-do="sheet" data-d="-1" aria-label="Forrige side">${ICONS.left}</button><span role="img" aria-label="Side ${now + 1} av ${count}">${Array.from({ length: count }, (_, i) => `<i class="${i === now ? 'on' : ''}"></i>`).join('')}</span><button data-do="sheet" data-d="1" aria-label="Neste side">${ICONS.right}</button>` : '',
         actions: choosing ? `<button class="main" data-do="back" data-id="done">${ICONS.done}Ferdig</button>` : '',
       },
     };
@@ -324,7 +356,8 @@ function trim(canvas) {
   const { data } = probe.getImageData(0, 0, w, h);
   let [x0, y0, x1, y1] = [w, h, 0, 0];
   for (let i = 0; i < w * h; i++) {
-    if (data[i * 4 + 3] < 150) continue;
+    const k = i * 4, lit = Math.max(data[k], data[k + 1], data[k + 2]) > 90; // flammen er også gjennomsiktig, men lyser
+    if (data[k + 3] < (lit ? 40 : 150)) continue;
     const x = i % w, y = (i - x) / w;
     [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   }
@@ -350,6 +383,8 @@ export class CampaignScreen {
   constructor(el, act, settle = SETTLE_MS) {
     this.el = el;
     this.settle = settle;
+    this.cue = () => {}; // lyden for flytting og trykk (settes i campaign.js, som selv har lydene for truckene og tingene i garasjen)
+    this.bought = null; // tingen som nettopp ble kjøpt, til markøren flyttes
     this.shownAt = -Infinity; // da skjermen sist ble byttet
     this.act = act;
     this.last = 'null'; // visningen som er tegnet
@@ -389,6 +424,7 @@ export class CampaignScreen {
     const key = keyOf(b), { do: what } = b.dataset;
     if (this.settling || (key === this.armed && performance.now() - this.armedAt < this.settle)) return; // et dobbelttrykk kjøper ikke
     this.mark(pointer && what !== 'locked' && this.view.screen !== 'garage' ? this.main : key);
+    if (!['item', 'drive', 'truck'].includes(what)) this.cue(what === 'locked' ? 'deny' : ['back ', 'close ', 'map '].includes(key) ? 'back' : 'tap');
     if (what === 'locked') return; // en låst verden sier bare hva som må til
     if (what === 'sheet') { this.turn(Number(b.dataset.d)); return; }
     const arg = ARGS[what]?.(b.dataset);
@@ -407,25 +443,26 @@ export class CampaignScreen {
 
   // Setter markøren. Finnes ikke knappen lenger, går den til hovedknappen, og er den på et annet ark, til den første som finnes.
   mark(key) {
-    const items = this.items, before = this.at;
+    const { items } = this, before = this.at;
     this.at = [key, this.main].find((k) => items.some((b) => keyOf(b) === k)) ?? keyOf(items[0]);
-    for (const b of items) b.classList.toggle('at', keyOf(b) === this.at);
-    if (this.at !== before && this.view.screen === 'garage') this.paint(this.view);
+    if (this.at !== before && this.view.screen === 'garage') { this.bought = null; this.paint(this.view); } // kan gi nye knapper
+    for (const b of this.items) b.classList.toggle('at', keyOf(b) === this.at);
   }
 
   nav({ dx, dy }, confirm, back) {
     if (!this.open || (!dx && !dy && !confirm && !back) || ((confirm || back) && this.settling)) return;
     this.el.classList.remove('pointer');
-    if (back) { this.act.back(); return; }
+    if (back) { this.cue('back'); this.act.back(); return; }
     const items = this.items, now = items.find((b) => keyOf(b) === this.at);
     if (!now) return;
     if (confirm) { this.click(now); return; }
     if (this.el.contains(document.activeElement)) document.activeElement.blur(); // ellers ville Enter truffet knappen Tab sto på
-    const to = nearest(now, items, dy ? 0 : dx, dy);
+    const to = nearest(now, items, dy ? 0 : dx, dy), from = this.at;
     if (dx && !dy && now.matches('.item') && !to?.matches('.item') && this.sheet.count > 1) { // ut av siden på arket: videre til neste
       const tiles = items.filter((b) => b.matches('.item'));
       this.turn(Math.sign(dx), Math.floor(tiles.indexOf(now) / this.sheet.columns));
     } else if (to) this.mark(keyOf(to));
+    if (this.at !== from) this.cue('move');
   }
 
   render(view) {
@@ -433,8 +470,9 @@ export class CampaignScreen {
     if (json === this.last) return;
     this.last = json;
     this.el.classList.toggle('hidden', !view);
-    const tab = this.view?.tab, armed = view?.confirm ? `item ${view.confirm}` : null;
+    const before = this.view, tab = before?.tab, armed = view?.confirm ? `item ${view.confirm}` : null;
     this.view = view;
+    this.bought = justBought(before, view);
     if (armed !== this.armed) { this.armed = armed; this.armedAt = performance.now(); }
     if (!view) {
       this.page = null;
@@ -448,6 +486,7 @@ export class CampaignScreen {
     this.page = page;
     this.mark(moved ? this.main : this.at);
     if (fresh && view.screen === 'result') this.count();
+    if (this.bought) this.pay(before.points, view.points);
   }
 
   // Tegner delene som er endret. fresh: skjermen er ny, så alt tegnes.
@@ -482,6 +521,18 @@ export class CampaignScreen {
       i.append(trim(truckPortrait(model, slot, width, width / 1.6, look)));
     }
     if (this.queue.length) requestAnimationFrame(() => this.draw());
+  }
+
+  // Teller poengene ned etter et kjøp. Det er bare pynt, som i count.
+  pay(from, to) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = this.el.querySelector('.head .sum b'), start = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, Math.max(0, now - start) / COUNT_MS);
+      el.textContent = Math.round(from + (to - from) * k);
+      if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   // Teller poengene opp. Det er bare pynt: tallene står der fra før, og knappene virker hele tiden.

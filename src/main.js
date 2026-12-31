@@ -89,6 +89,7 @@ export function start(platform, params) {
   ctx.net = platform.connect(role, side.handlers, watch ? null : playerId());
   platform.watchGfx?.((gfx) => renderer.setGfx(gfx)); // appen: varme og strømsparing underveis
   ctx.menu = ctx.ui.menu(side.act);
+  ctx.menu.cue = (what) => sound.event({ type: 'ui', cue: what });
   ctx.help = ctx.ui.help(ctx);
   if (role === 'host') {
     ctx.campaign = createCampaign(ctx, host); // kjøres alltid på maskinen selv

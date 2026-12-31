@@ -10,7 +10,7 @@ const SLIDERS = icon('M3.5 7.5h9M18 7.5h2.5M3.5 16.5H6M11.5 16.5h9M15 5v5M8.5 14
 const HELP = icon('M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.1.6-1.7 1.3-1.7 2.5M12 19v.1');
 
 export function createHome(ctx, host) {
-  const { platform, game, input } = ctx, el = $('home');
+  const { platform, game, input, sound } = ctx, el = $('home'), cue = (what) => sound.event({ type: 'ui', cue: what });
   let on = false, at = 0, html = '';
 
   // Løpet er oppsettet, som ligger under hovedmenyen. together: med adressen de andre åpner (bare nettet).
@@ -54,10 +54,11 @@ export function createHome(ctx, host) {
     },
     nav({ dx, dy }, confirm) {
       const shortcut = { KeyC: 'campaign', KeyH: 'help' }, code = Object.keys(shortcut).find((c) => input.pressed.has(c));
-      if (code || confirm) { act[code ? shortcut[code] : items()[at].dataset.home](true); return; }
+      if (code || confirm) { cue('tap'); act[code ? shortcut[code] : items()[at].dataset.home](true); return; }
       if (!dx && !dy) return;
       at = (at + (dy || dx) + items().length) % items().length;
       el.classList.remove('pointer');
+      cue('move');
       mark();
     },
     render() {
@@ -71,6 +72,6 @@ export function createHome(ctx, host) {
   };
   el.classList.add('pointer'); // markøren vises først når noen bruker taster eller kontroller
   el.addEventListener('mousedown', (e) => e.preventDefault()); // musa tar ikke fokus, så Enter gjelder markøren
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-home]'); if (b) act[b.dataset.home](false); });
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-home]'); if (b) { cue('tap'); act[b.dataset.home](false); } });
   return home;
 }

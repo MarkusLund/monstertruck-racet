@@ -396,7 +396,8 @@ export class Sound {
 
   play(e) {
     const w = this.where(e.truck);
-    if (e.type === 'tick') this.countBeep(false);
+    if (e.type === 'ui') this.ui(e.cue);
+    else if (e.type === 'tick') this.countBeep(false);
     else if (e.type === 'go') this.countBeep(true);
     else if (w.gain < 0.01) return;
     else if (e.type === 'coin') { if (w.own) this.coin(w); }
@@ -674,6 +675,40 @@ export class Sound {
     } else {
       this.tone(1319, 0.2, { type: 'triangle', vol: 0.08, dest: d });
       this.tone(1760, 0.5, { type: 'triangle', vol: 0.08, at: 0.12, dest: d });
+    }
+  }
+
+  // Lydene i menyene. Kjøp, bytte, spørsmål og nei er tydelige. Flytting og vanlige trykk er så svake at de bare er et svar på fingeren.
+  ui(cue) {
+    this.vary(0);
+    const d = this.dest(HERE, { buy: 0.3, wear: 0.15, ask: 0.12 }[cue] ?? 0.04);
+    const soft = (freq, dur, vol, at = 0, slide = 0) => this.tone(freq, dur, { type: 'triangle', vol, at, slide, dest: d });
+    if (cue === 'move') soft(1050, 0.045, 0.045);
+    else if (cue === 'tap') {
+      soft(540, 0.06, 0.08);
+      this.noise(0.02, { vol: 0.03, type: 'highpass', from: 3000, dest: d });
+    } else if (cue === 'back') soft(430, 0.08, 0.075, 0, -130);
+    else if (cue === 'truck') { // en ny truck på hjulene: et dunk, og fjæringen som setter seg
+      this.vary(0.5);
+      this.tone(120, 0.14, { vol: 0.15, slide: -45, dest: d });
+      soft(300, 0.09, 0.05, 0.05, 90);
+      this.noise(0.05, { vol: 0.08, from: 1800, to: 500, dest: d });
+    } else if (cue === 'ask') { // to toner som går opp og blir hengende, som et spørsmål
+      soft(587, 0.1, 0.09);
+      soft(880, 0.2, 0.09, 0.09);
+    } else if (cue === 'deny') { // to korte, dype dunk nedover: ikke nå, men ingen straff
+      soft(208, 0.11, 0.16, 0, -20);
+      soft(165, 0.17, 0.16, 0.12, -25);
+    } else if (cue === 'wear') { // en muttertrekker med trykkluft, og så sitter den
+      this.noise(0.16, { vol: 0.12, type: 'bandpass', from: 1400, to: 4200, q: 1.6, attack: 0.02, dest: d });
+      soft(523, 0.09, 0.08, 0.13);
+      soft(784, 0.24, 0.08, 0.2);
+    } else if (cue === 'buy') { // kassa: skuffen spretter opp, myntene klatrer, og klokka ringer ut
+      this.tone(110, 0.16, { vol: 0.24, slide: -50, dest: d });
+      this.noise(0.07, { vol: 0.14, from: 3200, to: 700, dest: d });
+      [784, 988, 1175].forEach((f, i) => soft(f, 0.12, 0.07, 0.07 + i * 0.06));
+      for (const [f, vol] of [[1568, 0.1], [2093, 0.06], [4186, 0.014]]) soft(f, 0.9, vol, 0.26);
+      this.noise(0.12, { vol: 0.04, type: 'highpass', from: 6000, at: 0.26, dest: d });
     }
   }
 

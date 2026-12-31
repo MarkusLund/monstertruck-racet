@@ -56,6 +56,7 @@ export class Menu {
   constructor(el, act) {
     this.el = el;
     this.act = act;
+    this.cue = () => {}; // lyden for flytting og trykk (settes i main.js). Et truckbytte har sin egen, fra verten eller klienten
     this.view = null;
     this.keys = new Map(); // hva som sist ble tegnet i hver del, så DOM-en bare røres når noe er endret
     this.slots = [...el.querySelectorAll('.slot')];
@@ -87,6 +88,7 @@ export class Menu {
   click(d) {
     const { act } = this;
     if (!this.view) return undefined;
+    if (!['truck', 'deal'].includes(d.do)) this.cue(d.do === 'back' ? 'back' : 'tap');
     if (d.do === 'back') return this.page === 'hub' ? (act.home ?? act.leave)?.() : this.show('hub');
     if (d.do === 'open') return this.show(d.to);
     if (d.do === 'campaign') return act.campaign?.();
@@ -124,7 +126,7 @@ export class Menu {
     if (!this.view) return;
     if (dx || dy) {
       this.el.classList.remove('pointer');
-      if (dy) { const items = PAGES[this.page]; this.mark(items[(items.indexOf(this.at) + dy + items.length) % items.length]); }
+      if (dy) { const items = PAGES[this.page]; this.cue('move'); this.mark(items[(items.indexOf(this.at) + dy + items.length) % items.length]); }
       if (dx) this.sideways(dx, key);
     }
     if (confirm) this.confirm();
@@ -135,9 +137,9 @@ export class Menu {
   sideways(dx, key) {
     if (this.page !== 'hub') {
       const { at, n } = this.current(this.at), next = clamp(at + dx, 0, n - 1);
-      if (next !== at) this.choose(this.at, next);
+      if (next !== at) { this.cue('tap'); this.choose(this.at, next); }
     } else if (this.at === 'truck') this.turn(dx, key);
-    else if (dx < 0) this.mark('truck');
+    else if (dx < 0) { this.cue('move'); this.mark('truck'); }
   }
 
   // Den som trykker, bytter sin egen truck. Tastaturet har ingen egen plass her, så det bytter for den som har taster til det.
@@ -148,6 +150,7 @@ export class Menu {
   }
 
   confirm() {
+    if (this.page !== 'hub' || this.at !== 'start' || !this.view.waiting) this.cue('tap');
     if (this.page !== 'hub') this.show('hub');
     else if (this.at === 'truck') this.mark('start'); // trucken er valgt
     else if (this.at !== 'start') this.show(this.at);
@@ -156,12 +159,16 @@ export class Menu {
 
   // ○ og Esc går ett steg opp. En klient har ingen hovedmeny, og går ikke ut av lobbyen ved et uhell.
   back() {
+    if (this.page !== 'hub' || this.act.home) this.cue('back');
     if (this.page === 'hub') this.act.home?.();
     else this.show('hub');
   }
 
   // Nye baneforslag. Bunken er et tall som følger med oppsettet, så alle i lobbyen får de samme.
-  deal() { this.act.set({ deal: (this.view.setup.deal + 1) % 2 ** 31, seed: null }); }
+  deal() {
+    this.cue('tap');
+    this.act.set({ deal: (this.view.setup.deal + 1) % 2 ** 31, seed: null });
+  }
 
   seeds() {
     const { biome, deal } = this.view.setup, key = `${biome}|${deal}`;
@@ -228,7 +235,7 @@ export class Menu {
     const ready = s.ready === undefined ? '' : `<em class="${s.ready ? 'ready' : 'waiting'}">${s.ready ? 'Klar' : 'Venter'}</em>`;
     const truck = TRUCKS[s.truck];
     this.part(`slot${i}`, el, `<div class="rig"${alone ? ' data-hero' : ` data-truck="${s.truck}" data-look="${lookText(s.look)}"`}></div>
-      <div class="info"><b>${esc(s.name)}</b><span class="dev">${esc(s.device)}</span></div>
+      <div class="info"><b>${esc(s.name)}</b>${alone ? `<span class="blurb">${esc(truck.blurb)}</span>` : ''}<span class="dev">${esc(s.device)}</span></div>
       <div class="car">${pick(-1, PREV, prev, 'Forrige truck')}<strong title="${esc(truck.blurb)}">${esc(truck.name)}${s.owner ? `<small>${esc(s.owner)}</small>` : ''}</strong>${pick(1, NEXT, next, 'Neste truck')}</div>${ready}${remove}`,
     // Portrettet hurtiglagres og er ett lerret per truck og farge, så det flyttes hit i stedet for å kopieres.
     alone ? null : () => el.querySelector('.rig').append(truckPortrait(s.truck, i, 480, 300, s.look)));
