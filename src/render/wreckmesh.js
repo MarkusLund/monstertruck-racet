@@ -114,6 +114,11 @@ export class Wrecks {
       this.place(k, true);
       dirty = true;
     }
-    if (dirty) for (const im of this.meshes) im.instanceMatrix.needsUpdate = true;
+    if (!dirty) return;
+    for (const im of this.meshes) im.instanceMatrix.needsUpdate = true;
+    // Utgaven ingen av vrakene viser nå er bare krympet til null, men ville likevel kostet alle trekantene sine.
+    const flats = this.state.filter((s) => s.flat && s.t >= 1).length;
+    this.meshes[0].visible = flats < this.state.length;
+    this.meshes[1].visible = flats > 0;
   }
 }
