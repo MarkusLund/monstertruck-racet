@@ -28,6 +28,7 @@ import WebKit
         #expect(web.scrollView.zoomScale == 1)
         web.scrollView.setZoomScale(2, animated: false)
         #expect(web.scrollView.zoomScale == 1)
+        #expect(!web.configuration.preferences.isTextInteractionEnabled) // ellers gir dobbelttrykk og hold tekstlupa over knappene
         window.isHidden = true
     }
 }

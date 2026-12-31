@@ -33,12 +33,15 @@ body.app #touch { --t: 1; position: absolute; inset: 0; z-index: 4; touch-action
 body.app #touch.hidden, body.app #appbar.hidden, body.app #restart.hidden, body.app #after.hidden, body.app #near.hidden { display: none; }
 #touch .steer, #touch .tb { position: absolute; display: flex; align-items: center; justify-content: center; border: 3px solid rgba(255, 255, 255, .55);
   background: rgba(16, 19, 26, .4); font-size: calc(17px * var(--t)); font-weight: 900; font-style: italic; }
-#touch .steer { left: calc(20px + var(--sl)); bottom: calc(24px + var(--sb)); width: calc(200px * var(--t)); height: calc(100px * var(--t)); border-radius: calc(50px * var(--t)); justify-content: space-between; padding: 0 16px; font-size: calc(40px * var(--t)); }
+/* Hopp og puta er én blokk, som touch.js flytter dit tommelen settes ned. Puta blir nesten ikke høyere på store skjermer,
+   så det er like langt for tommelen opp til hopp. */
+#touch .stick { position: absolute; left: calc(20px + var(--sl)); bottom: calc(24px + var(--sb)); width: calc(200px * var(--t)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#touch .stick > * { position: relative; }
+#touch .steer { --h: calc(72px + 28px * var(--t)); width: 100%; height: var(--h); border-radius: calc(var(--h) / 2); justify-content: space-between; padding: 0 16px; font-size: calc(40px * var(--t)); }
+#touch .jump { width: calc(150px * var(--t)); height: calc(56px * var(--t)); border-radius: calc(28px * var(--t)); border-color: #ffd400; }
 #touch .steer i { position: absolute; left: calc(50% - 33px * var(--t)); top: calc(50% - 33px * var(--t)); width: calc(66px * var(--t)); height: calc(66px * var(--t)); border-radius: 50%; background: rgba(255, 255, 255, .8); }
-/* Hopp ligger så nær gassen at en tommel mellom dem holder begge. Bremsen ligger lenger unna. */
-#touch .tb { border-radius: 50%; }
+#touch :is(.gas, .brake) { border-radius: 50%; }
 #touch .gas { right: calc(20px * var(--t) + var(--sr)); bottom: calc(18px * var(--t) + var(--sb)); width: calc(104px * var(--t)); height: calc(104px * var(--t)); border-color: #4fd36a; }
-#touch .jump { right: calc(62px * var(--t) + var(--sr)); bottom: calc(128px * var(--t) + var(--sb)); width: calc(76px * var(--t)); height: calc(76px * var(--t)); border-color: #ffd400; }
 #touch .brake { right: calc(158px * var(--t) + var(--sr)); bottom: calc(18px * var(--t) + var(--sb)); width: calc(72px * var(--t)); height: calc(72px * var(--t)); border-color: #ff6a50; }
 #touch .tb.on { background: rgba(255, 255, 255, .85); color: #10131a; }
 

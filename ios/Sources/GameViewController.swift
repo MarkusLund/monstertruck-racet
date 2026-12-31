@@ -14,6 +14,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate {
         config.setURLSchemeHandler(SiteHandler(root: Bundle.main.resourceURL!.appending(path: "www")), forURLScheme: Site.scheme)
         config.mediaTypesRequiringUserActionForPlayback = [] // ellers er lyden stum til et trykk Safari godtar
         config.allowsInlineMediaPlayback = true
+        config.preferences.isTextInteractionEnabled = false // ellers gir dobbelttrykk og hold tekstlupa over knappene. Kodefeltene kan fortsatt skrives i
         config.userContentController.add(bridge, name: "monstertruck")
 
         webView = WKWebView(frame: view.bounds, configuration: config)

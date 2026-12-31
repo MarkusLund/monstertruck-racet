@@ -39,7 +39,11 @@ body.app #pad { position: relative; flex: 1; min-height: 0; display: flex; flex-
 #pad .done .main { min-height: 72px; min-width: 300px; font-size: 30px; font-style: italic; }
 
 body.app #pad #touch { --t: 1.45; }
+@media (max-width: 700px) { body.app #pad #touch { --t: 1.25; } } /* iPhone SE: ellers når hopp bort i plasseringen */
+/* Er telefonen et ratt, er hopp en rund knapp på plassen til puta, like stor som gassen. */
 body.app #pad.tilt .steer { display: none; }
+body.app #pad.tilt .stick { width: auto; left: calc(20px * var(--t) + var(--sl)); bottom: calc(18px * var(--t) + var(--sb)); }
+body.app #pad.tilt .jump { width: calc(104px * var(--t)); height: calc(104px * var(--t)); border-radius: 50%; }
 
 /* Kontrolleren er laget for å holdes liggende. */
 @media (orientation: portrait) {

@@ -8,8 +8,10 @@ import { TouchControls } from './touch.js';
 
 const MARKUP = [
   ['#toast', 'afterend', `<div id="touch" class="hidden">
-      <div class="steer" data-touch="steer"><span>‹</span><i></i><span>›</span></div>
-      <div class="tb jump" data-touch="jump">Hopp</div>
+      <div class="stick" data-touch="stick">
+        <div class="tb jump" data-touch="jump">Hopp</div>
+        <div class="steer" data-touch="steer"><span>‹</span><i></i><span>›</span></div>
+      </div>
       <div class="tb brake" data-touch="brake">Brems</div>
       <div class="tb gas" data-touch="gas">Gass</div>
     </div>
@@ -18,7 +20,7 @@ const MARKUP = [
       <button id="restart" data-tap="restart" class="hidden">Start på nytt</button>
       <button id="soundbtn" data-sound="toggle" aria-label="Lyd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
     </div>`],
-  ['#help .lead', 'afterend', '<p class="lead touchhelp">Styr med venstre tommel. Høyre tommel har <b>gass</b>, <b>hopp</b> og <b>brems</b>, og kan holde gassen og hoppe samtidig. Kobler du til kontrollere, får hver av dem sin egen spiller på delt skjerm.</p>'],
+  ['#help .lead', 'afterend', '<p class="lead touchhelp">Høyre tommel har <b>gass</b> og <b>brems</b>. Venstre tommel styrer sidelengs og <b>hopper</b> når du skyver den opp, også midt i en sving. Kobler du til kontrollere, får hver av dem sin egen spiller på delt skjerm.</p>'],
   ['#stage', 'beforeend', '<div id="near" class="hidden"></div>'], // utenfor menyen, så den også kan vises hos en som ikke kom inn
   ['#client-you', 'afterend', '<p class="taps"><button data-tap="leave">Forlat spillet</button></p>'],
   ['#again', 'afterend', '<p class="taps" id="after"><button data-tap="again" class="main">Kjør igjen</button><button data-tap="menu">Bytt bane eller truck</button></p>'],

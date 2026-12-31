@@ -51,8 +51,10 @@ const MARKUP = `<div id="pad">
   <section class="race"><p class="place"><b></b><span></span></p><p class="lap"></p><p class="power"></p></section>
   <section class="done"><p class="place"><b></b><span></span></p><button data-nav="ok" class="main">Kjør igjen</button><button data-nav="back">Bytt bane eller truck</button></section>
   <div id="touch" class="hidden">
-    <div class="steer" data-touch="steer"><span>‹</span><i></i><span>›</span></div>
-    <div class="tb jump" data-touch="jump">Hopp</div>
+    <div class="stick" data-touch="stick">
+      <div class="tb jump" data-touch="jump">Hopp</div>
+      <div class="steer" data-touch="steer"><span>‹</span><i></i><span>›</span></div>
+    </div>
     <div class="tb brake" data-touch="brake">Brems</div>
     <div class="tb gas" data-touch="gas">Gass</div>
   </div>

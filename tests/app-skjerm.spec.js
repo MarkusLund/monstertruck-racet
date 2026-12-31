@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { startRace, advance, state } from './helpers.js';
-import { frames, layout, mockApp, native, openApp, pad } from './app-helpers.js';
+import { frames, layout, mockApp, native, openApp, pad, posts } from './app-helpers.js';
 
 const SIZES = [['iphone-844', 844, 390], ['iphone-932', 932, 430], ['ipad-1180', 1180, 820], ['ipad-1366', 1366, 1024]];
 const SHOTS = process.env.SHOTS;
@@ -13,33 +13,161 @@ const input = (page) => page.evaluate(() => window.__game.input.player(0));
 test.describe('berøring', () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
 
-  test('styreputa følger tommelen, og gass og hopp kan holdes samtidig', async ({ page }) => {
-    await app(page, 'ai=1');
-    await startRace(page);
+  const MODES = [['appen', false], ['telefon som kontroller', true]];
+  // Fingrene i hver utgave: `set` er alle som er på skjermen, som { id: [x, y] }. `read` gir det spillet får.
+  async function fingers(page, asPad) {
+    await mockApp(page);
+    if (asPad) {
+      await page.goto('/?app&manual=1&role=pad&join=X&code=ABC234');
+      await page.waitForFunction(() => window.__native && document.querySelector('#pad'));
+      await native(page, 'hello', 1);
+      await native(page, 'data', 0, JSON.stringify({ t: 'padst', st: 'racing', slot: 0, m: 0, pl: 1, n: 2, lap: 1, laps: 3, pu: '' }));
+    } else {
+      await openApp(page, 'ai=1');
+      await startRace(page);
+    }
+    await expect(page.locator('#touch .steer')).toBeVisible();
     const cdp = await page.context().newCDPSession(page);
-    const gas = await center(page, '#touch .gas'), jump = await center(page, '#touch .jump');
+    let down = {};
+    const set = async (next) => {
+      const points = (o) => Object.entries(o).map(([id, [x, y]]) => ({ x, y, id: Number(id) }));
+      const lifted = Object.fromEntries(Object.entries(down).filter(([id]) => !next[id]));
+      if (Object.keys(lifted).length) await touches(cdp, 'touchEnd', points(lifted)); // bare de som løftes
+      if (Object.keys(next).length) await touches(cdp, Object.keys(next).some((id) => !down[id]) ? 'touchStart' : 'touchMove', points(next));
+      down = next;
+      await frames(page);
+    };
+    const read = async () => {
+      const clean = (p) => ({ ...p, steer: Number(p.steer.toFixed(6)) });
+      if (!asPad) return clean(await input(page));
+      await page.waitForTimeout(120); // telefonen sender også når ingenting endres
+      const { th, st, br, jp } = JSON.parse((await posts(page, 'send')).filter((m) => m.fast).at(-1).text);
+      return clean({ throttle: th, steer: st, brake: br, jump: jp });
+    };
+    const at = async (name) => { const c = await center(page, `#touch .${name}`); return [c.x, c.y]; };
+    return { set, read, gas: await at('gas'), brake: await at('brake'), pad: await at('steer'), jump: await at('jump') };
+  }
 
-    // Tommelen settes ned midt på venstre halvdel: ingen sving før den flyttes.
-    await touches(cdp, 'touchStart', [{ x: 250, y: 200, id: 1 }, { ...gas, id: 2 }]);
-    expect(await input(page)).toMatchObject({ steer: 0, throttle: 1, jump: false });
-    await touches(cdp, 'touchStart', [{ x: 250, y: 200, id: 1 }, { ...gas, id: 2 }, { ...jump, id: 3 }]);
-    await touches(cdp, 'touchMove', [{ x: 380, y: 200, id: 1 }, { ...gas, id: 2 }, { ...jump, id: 3 }]);
-    await frames(page);
-    expect(await input(page)).toMatchObject({ steer: 1, throttle: 1, jump: true });
-    // Snur tommelen, svinger det andre veien med en gang.
-    await touches(cdp, 'touchMove', [{ x: 300, y: 200, id: 1 }, { ...gas, id: 2 }, { ...jump, id: 3 }]);
-    await frames(page);
-    expect((await input(page)).steer).toBeLessThan(0);
-    await touches(cdp, 'touchEnd', []);
-    expect(await input(page)).toMatchObject({ steer: 0, throttle: 0, jump: false });
+  for (const [name, asPad] of MODES) {
+    test(`venstre tommel svinger og hopper mens høyre holder gassen (${name})`, async ({ page }) => {
+      const { set, read, gas, pad, jump } = await fingers(page, asPad);
+      expect(jump[0]).toBeLessThan(844 / 2);
+      const [x, y] = [pad[0] + 30, pad[1] - 15]; // puta legger seg der tommelen settes ned
+      await set({ 1: gas });
+      expect(await read()).toMatchObject({ throttle: 1, steer: 0, brake: 0, jump: false });
+      await set({ 1: gas, 2: [x, y] });
+      expect(await read()).toMatchObject({ throttle: 1, steer: 0, jump: false });
+      await set({ 1: gas, 2: [x + 45, y] });
+      const { steer } = await read();
+      expect(steer).toBeGreaterThan(0.45);
+      expect(await read()).toMatchObject({ throttle: 1, jump: false });
 
-    // Én tommel rullet opp mellom gass og hopp holder begge.
-    const between = { x: gas.x + (jump.x - gas.x) * 0.55, y: gas.y + (jump.y - gas.y) * 0.55 };
-    await touches(cdp, 'touchStart', [{ ...gas, id: 4 }]);
-    await touches(cdp, 'touchMove', [{ ...between, id: 4 }]);
-    await frames(page);
-    expect(await input(page)).toMatchObject({ throttle: 1, jump: true, brake: 0 });
-    await touches(cdp, 'touchEnd', []);
+      // Opp til hopp midt i svingen, ned igjen og opp på nytt: svingen er nøyaktig den samme hele veien.
+      for (const [up, hop] of [[30, false], [75, true], [55, true], [20, false], [75, true]]) {
+        await set({ 1: gas, 2: [x + 45, y - up] });
+        expect(await read(), `${up} px opp`).toEqual({ throttle: 1, steer, brake: 0, jump: hop });
+      }
+      // Med hopp holdt kan tommelen svinge videre.
+      await set({ 1: gas, 2: [x - 200, y - 75] });
+      expect(await read()).toMatchObject({ throttle: 1, steer: -1, jump: true });
+      await set({ 1: gas });
+      expect(await read()).toEqual({ throttle: 1, steer: 0, brake: 0, jump: false });
+      await set({});
+      expect(await read()).toEqual({ throttle: 0, steer: 0, brake: 0, jump: false });
+    });
+
+    test(`tommelen rett på hopp hopper med en gang, og kan svinge derfra (${name})`, async ({ page }) => {
+      const { set, read, gas, jump: [x, y] } = await fingers(page, asPad);
+      await set({ 1: gas, 2: [x + 25, y] });
+      expect(await read()).toEqual({ throttle: 1, steer: 0, brake: 0, jump: true });
+      await set({ 1: gas, 2: [x - 20, y + 10] });
+      const { steer, jump } = await read();
+      expect(jump).toBe(true);
+      expect(steer).toBeLessThan(-0.4);
+      await set({ 1: gas, 2: [x - 20, y + 70] }); // ned på puta: hoppet slippes, svingen står
+      expect(await read()).toEqual({ throttle: 1, steer, brake: 0, jump: false });
+    });
+
+    test(`vanlig styring hopper aldri, selv om tommelen går i bue (${name})`, async ({ page }) => {
+      const { set, read, pad: [x, y] } = await fingers(page, asPad);
+      await set({ 1: [x, y] });
+      // Tommelen svinger om roten sin: fram og tilbake med hele utslaget, og litt høyere for hver gang.
+      const seen = new Set();
+      let up = 0;
+      for (let n = 0; n < 4; n++) {
+        for (const a of [...Array(9).keys()].map((i) => (n % 2 ? 4 - i : i - 4) / 4)) {
+          up += 1;
+          await set({ 1: [x + 80 * a, y + 30 * a - up] });
+          seen.add(await page.evaluate(() => document.querySelector('#touch .jump').classList.contains('on')));
+        }
+      }
+      expect([...seen]).toEqual([false]);
+      expect((await read()).steer).toBeLessThan(-0.85);
+      await set({});
+    });
+
+    test(`to fingre til venstre: én svinger og én hopper, i begge rekkefølger (${name})`, async ({ page }) => {
+      const { set, read, gas, pad, jump } = await fingers(page, asPad);
+      const right = [pad[0] + 200, pad[1]];
+      await set({ 1: gas, 2: pad });
+      await set({ 1: gas, 2: right });
+      expect(await read()).toMatchObject({ steer: 1, jump: false });
+      await set({ 1: gas, 2: right, 3: [right[0] - 60, right[1] - 90] });
+      expect(await read()).toEqual({ throttle: 1, steer: 1, brake: 0, jump: true });
+      await set({ 1: gas, 2: right });
+      expect(await read()).toEqual({ throttle: 1, steer: 1, brake: 0, jump: false });
+      await set({ 1: gas });
+
+      await set({ 1: gas, 4: jump });
+      await set({ 1: gas, 4: jump, 5: pad });
+      await set({ 1: gas, 4: jump, 5: right });
+      expect(await read()).toEqual({ throttle: 1, steer: 1, brake: 0, jump: true });
+      await set({ 1: gas, 5: right });
+      expect(await read()).toEqual({ throttle: 1, steer: 1, brake: 0, jump: false });
+      await set({});
+    });
+
+    test(`gass og brems ligger til høyre, og ingen berøring starter tekstlupa (${name})`, async ({ page }) => {
+      const { set, read, gas, brake, pad, jump } = await fingers(page, asPad);
+      expect(Math.min(gas[0], brake[0])).toBeGreaterThan(844 / 2);
+      await set({ 1: gas });
+      expect(await read()).toEqual({ throttle: 1, steer: 0, brake: 0, jump: false });
+      await set({ 1: brake });
+      expect(await read()).toEqual({ throttle: 0, steer: 0, brake: 1, jump: false });
+      await set({ 1: gas, 2: brake });
+      expect(await read()).toEqual({ throttle: 1, steer: 0, brake: 1, jump: false });
+      await set({});
+      // iOS lager lupa av touchstart, så den må være stoppet på alle flatene.
+      await page.evaluate(() => { window.__open = []; window.addEventListener('touchstart', (e) => window.__open.push(e.defaultPrevented)); });
+      for (const p of [gas, brake, pad, jump, [300, 200]]) { await set({ 1: p }); await set({}); }
+      expect(await page.evaluate(() => window.__open)).toEqual([true, true, true, true, true]);
+    });
+  }
+
+  for (const [width, height] of [[667, 375], [844, 390], [932, 430]]) {
+    test(`kontrolleren på telefonen får plass på ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await fingers(page, true);
+      await shot(page, `telefon-${width}`);
+      expect(await layout(page, '#touch .steer, #touch .tb, #pad header button, #pad .race .place, #pad .race .lap')).toEqual([]);
+    });
+  }
+
+  test('telefonen som ratt: hopp til venstre som en egen knapp, uten styrepute', async ({ page }) => {
+    const { set, read, gas } = await fingers(page, true);
+    await page.locator('[data-pad="tilt"]').tap();
+    await expect(page.locator('#touch .steer')).toBeHidden();
+    await native(page, 'tilt', 40);
+    await shot(page, 'telefon-ratt');
+    expect(await layout(page, '#touch .tb, #pad header button')).toEqual([]);
+    const { x, y } = await center(page, '#touch .jump');
+    expect(x).toBeLessThan(844 / 2);
+    await set({ 1: gas });
+    await set({ 1: gas, 2: [x, y] });
+    expect(await read()).toEqual({ throttle: 1, steer: 1, brake: 0, jump: true });
+    await set({ 1: gas });
+    expect(await read()).toEqual({ throttle: 1, steer: 1, brake: 0, jump: false });
+    await set({});
   });
 
   test('«Avslutt» krever to trykk', async ({ page }) => {
