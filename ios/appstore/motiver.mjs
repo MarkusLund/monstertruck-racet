@@ -92,8 +92,8 @@ async function telefoner({ context }, vert, antall, vindu) {
   return list;
 }
 
-const rundt = (inni) => `<div class="stråler"></div><svg class="åser" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 72L14 60 27 73 45 63 63 75 80 58 100 70V100H0z" fill="#5a1d63"/><path d="M0 86C20 78 34 90 55 84S85 78 100 86V100H0z" fill="#2c0f38"/></svg>${inni}`;
-const skjerm = (src, { b, x, y, v = 0, ramme = 0.7, runding = 1.6 }, [w, h]) => `<div class="skjerm" style="width:calc(${b} * var(--u));aspect-ratio:${w}/${h};left:calc(${x} * var(--u));top:calc(${y} * var(--u));rotate:${v}deg;border-width:calc(${ramme} * var(--u));border-radius:calc(${runding} * var(--u));box-sizing:content-box"><img src="${src}"></div>`;
+export const rundt = (inni) => `<div class="stråler"></div><svg class="åser" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 72L14 60 27 73 45 63 63 75 80 58 100 70V100H0z" fill="#5a1d63"/><path d="M0 86C20 78 34 90 55 84S85 78 100 86V100H0z" fill="#2c0f38"/></svg>${inni}`;
+export const skjerm = (src, { b, x, y, v = 0, ramme = 0.7, runding = 1.6 }, [w, h]) => `<div class="skjerm" style="width:calc(${b} * var(--u));aspect-ratio:${w}/${h};left:calc(${x} * var(--u));top:calc(${y} * var(--u));rotate:${v}deg;border-width:calc(${ramme} * var(--u));border-radius:calc(${runding} * var(--u));box-sizing:content-box"><img src="${src}"></div>`;
 
 // Der lappen skal ligge når hjørnet nede til venstre er opptatt. u er en hundredel av bredden.
 const sted = (css) => ({ form: { lapp: css.replace(/([\d.]+)u/g, 'calc($1 * var(--u))') } });

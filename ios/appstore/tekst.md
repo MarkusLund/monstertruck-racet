@@ -71,9 +71,62 @@ UTEN NETT
 Kampanjen, løp mot boter og delt skjerm virker uten internett. Fint i bilen. Så lenge noen andre kjører.
 ```
 
+## Apple TV: kampanjetekst (maks 170)
+
+Navn og undertittel er felles med iPhone og iPad.
+
+```
+Åtte verdener, åtte bosser og en truck som er en hai. Kjør med fjernkontrollen, håndkontroller eller telefonen. Null reklame, null kjøp. Bare full gass.
+```
+
+## Apple TV: søkeord (maks 100)
+
+```
+bilspill,racing,bil,flerspiller,delt skjerm,familie,boss,drift,triks,kontroller,lastebil,løp,sofa
+```
+
+## Apple TV: beskrivelse (maks 4000)
+
+```
+Store hjul. Stor skjerm. Små hemninger.
+
+Monstertruck er racing der det er lov å krasje, lurt å hoppe og helt greit å stjele hjulene til svigerfar.
+
+NULL REKLAME. NULL KJØP.
+Hele spillet er gratis, og det er ikke noe lureri. Ingen reklame, ingen kjøp i appen og ingen konto. Alt i garasjen tjener du opp ved å kjøre.
+
+KJØR MED DET DU HAR
+• Fjernkontrollen: gassen går av seg selv. Du svinger, hopper og bremser
+• Håndkontrollere: opptil fire på samme skjerm
+• iPhone: telefonen blir en kontroller. Skriv koden som står på TV-en, og vri på telefonen for å styre. Krever appen på telefonen
+
+SAMME SOFA, NULL NÅDE
+Delt skjerm for opptil fem. For få venner? Fyll på med boter. De blir ikke sure.
+
+SLÅ BOSSEN, TA BILEN
+Kampanjen går fra Fjorden til Månen: åtte verdener og 32 løp. Kjør om kapp, jakt på mynter, knus vrak og vis triks. Til slutt i hver verden venter en boss. Slår du Drage-Dag, får du dragen hans. Kaptein Makrell har også en fin bil.
+Kjør alene, eller ta med en medspiller på samme skjerm.
+
+SKITNE TRIKS
+Raketter, oljeflekker, miner, veisperrer og skjold. Og hjulstyven, som tar hjulene til alle foran deg.
+
+KJØR SOM EN HELT
+• Sladd lenge i svingen og få turbo
+• Ta salto i lufta og land på hjulene
+• Treff gassen riktig i starten og få rakettstart
+• På månen er tyngdekraften lavere. Du skjønner hvor dette går
+
+18 TRUCKER
+Ti er klare med en gang, og én av dem er en hai. De åtte andre vinner du fra bossene. Gi dem ny farge, nytt mønster og flammer i garasjen.
+
+ALLE KAN VÆRE MED
+Velg mellom lett, middels og vanskelig. I kampanjen kan du slå på kjørehjelp, litt eller mye, så ferske sjåfører også kommer rundt svingene.
+```
+
 ## Titler til skjermbildene
 
 Tittelen i bildet står først. Bytt den i `motiver.mjs`, og kjør `node ios/appstore/lag.mjs --plakat`.
+Bildene til Apple TV tas i TV-appen i simulatoren og ligger i `tv/`. Se øverst i `tv.mjs`.
 
 | Nr. | I bildet | Andre forslag |
 |---|---|---|

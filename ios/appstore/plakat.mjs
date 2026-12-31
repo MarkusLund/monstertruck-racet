@@ -34,6 +34,7 @@ export async function plakat(chrome, e, m, enhet, rå, fil) {
 // Mål i hundredeler av bredden. str: skriften i tittelen, topp: avstanden til toppen, to: platene under hverandre.
 const FORM = {
   iphone: { str: 6.9, topp: 1.3, lstr: 2.1, lapp: 'left: calc(3 * var(--u)); bottom: calc(2.6 * var(--u))' },
+  tv: { str: 6.4, topp: 1.2, lstr: 2.1, lapp: 'left: calc(2 * var(--u)); bottom: calc(3 * var(--u))' },
   ipad: { str: 9.6, topp: 1.4, to: true, lstr: 2.8, lapp: 'left: calc(3 * var(--u)); bottom: calc(3 * var(--u))' },
 };
 
