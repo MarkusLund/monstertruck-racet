@@ -220,7 +220,7 @@ function waterfalls(track, cx, cz, inner, rand, levels) {
     }
   });
   streaks.wrapS = streaks.wrapT = THREE.RepeatWrapping;
-  const mat = new THREE.MeshBasicMaterial({ map: streaks, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xf4fbff });
+  const mat = new THREE.MeshBasicMaterial({ map: streaks, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, color: 0xf4fbff }); // ellers tegner three.js begge sidene hver for seg
   const group = new THREE.Group();
   let found = 0;
   for (let tries = 0; tries < 900 && found < 6; tries++) {

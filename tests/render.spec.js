@@ -245,6 +245,28 @@ test.describe('ytelse', () => {
     }
   });
 
+  // Oppslaget koster en lang tekstnøkkel per materiale. Det skjer når et materiale brukes både på vanlige og instansierte mesher.
+  test('three.js leter ikke opp shader-programmene på nytt i hvert bilde', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 300 });
+    await open(page);
+    for (const [seed, n] of [[7, 1], [7, 4], [14, 1]]) {
+      await drawRace(page, seed, n);
+      const perFrame = await page.evaluate((n) => {
+        const { game, renderer: R } = window.__game, views = [...Array(n).keys()];
+        let proto = R.trucks[0].mat;
+        while (!Object.hasOwn(proto, 'customProgramCacheKey')) proto = Object.getPrototypeOf(proto);
+        const real = proto.customProgramCacheKey;
+        let looks = 0;
+        for (let k = 0; k < 3; k++) R.draw(game, 1 / 60, k / 60, views);
+        proto.customProgramCacheKey = function () { looks++; return real.call(this); };
+        for (let k = 3; k < 13; k++) R.draw(game, 1 / 60, k / 60, views);
+        proto.customProgramCacheKey = real;
+        return looks / 10;
+      }, n);
+      expect(perFrame, `frø ${seed}, ${n} ruter`).toBeLessThan(6); // før: 25–110
+    }
+  });
+
   test('minnet på skjermkortet vokser ikke fra bane til bane', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 200 });
     await open(page);

@@ -11,6 +11,7 @@ import { Wrecks } from './wreckmesh.js';
 import { ChaseCam } from './chasecam.js';
 import { Showroom } from './showroom.js';
 import { AdaptiveQuality } from './quality.js';
+import { splitDepth } from './scenery-util.js';
 import { Countdown3D } from './countdown.js';
 import { Fx } from './fx.js';
 import { rigKey, createTruckActor, disposeTruckActor, animateTruck } from './truckmesh.js';
@@ -158,6 +159,7 @@ export class Renderer {
     const fixed = [this.road.group, buildFences(track), buildRoadside(track), this.wrecks.group];
     fixed.forEach(freeze);
     world.add(this.scenery.group, ...fixed);
+    splitDepth(world);
     world.traverse((o) => { for (const m of [].concat(o.material || [])) eachTexture(m, (t) => { t.anisotropy = Math.min(t.anisotropy, this.gfx.anisotropy); }); });
     this.scene.add(world);
     if (old) this.scene.remove(old);
@@ -173,6 +175,7 @@ export class Renderer {
     disposeTree(this.wrecks.group, this.sky.env);
     this.wrecks = new Wrecks(track);
     freeze(this.wrecks.group);
+    splitDepth(this.wrecks.group);
     this.world.add(this.wrecks.group);
   }
 

@@ -177,12 +177,16 @@ function instanced(parent, geo, mat, count, radius, shadow) {
   return m;
 }
 
+// Én del, tegnet som en instansiert mesh: hjulene og akslene har det samme materialet, og three.js leter opp shader-programmet på nytt
+// hver gang et materiale bytter mellom de to slagene (flere ganger per truck i hvert bilde).
+const single = (geo, mat) => new THREE.InstancedMesh(geo, mat, 1);
+
 // Karosseri, hjul, aksler, dempere og stag i spin. Brukes av aktørene i spillet og av portrettene i menyen.
 export function buildRig(spin, c, model, mat) {
   const chassis = new THREE.Group();
   chassis.rotation.order = 'ZYX';
   spin.add(chassis);
-  const body = new THREE.Mesh(bodyGeometry(model, c).translate(0, -PIVOT, 0), mat);
+  const body = single(bodyGeometry(model, c).translate(0, -PIVOT, 0), mat);
   body.castShadow = true;
   body.receiveShadow = true;
   chassis.add(body);
@@ -240,7 +244,7 @@ export function createTruckActor(scene, i, model, look) {
   const bubble = bubbleMesh();
   root.add(bubble);
   const plane = new THREE.Group();
-  const hull = new THREE.Mesh(planeGeometry(c), mat), prop = new THREE.Mesh(propGeometry(c), mat);
+  const hull = single(planeGeometry(c), mat), prop = single(propGeometry(c), mat);
   hull.castShadow = true;
   hull.customDepthMaterial = shade;
   prop.position.x = 4.15;
