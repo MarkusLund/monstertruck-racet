@@ -50,6 +50,9 @@ export function suggestSeeds({ biome, deal }) {
   return seeds;
 }
 
+// Banen som vises bak menyen: den valgte, eller det første forslaget når bare miljøet er valgt. null = ingen bestemt.
+export const previewSeed = (setup) => setup.seed ?? (setup.biome && suggestSeeds(setup)[0]);
+
 export const isTruck = (v) => isInt(v, TRUCKS.length);
 const FREE = Array.from({ length: FREE_TRUCKS }, (_, i) => i);
 

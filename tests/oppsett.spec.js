@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mockGamepads, open, advance, state, padSet, padAxis } from './helpers.js';
 import { BIOMES, biomeForSeed } from '../src/sim/biomes.js';
 import { FREE_TRUCKS, TRUCKS } from '../src/sim/trucks.js';
-import { SUGGESTIONS, newSetup, mergeSetup, raceSeed, suggestSeeds, assignTrucks, nextTruck } from '../src/sim/setup.js';
+import { SUGGESTIONS, newSetup, mergeSetup, raceSeed, previewSeed, suggestSeeds, assignTrucks, nextTruck } from '../src/sim/setup.js';
 
 // Oppsettskjermen: sidene, markøren, banevalg, runder, trucker og at valgene huskes. Reglene i src/sim/setup.js testes uten nettleser.
 const chosen = (page, row) => page.locator(`[data-row="${row}"] .on`);
@@ -32,6 +32,12 @@ test.describe('Regler for oppsettet', () => {
     for (const biome of BIOMES) for (const u of [0, 0.3, 0.999999]) expect(biomeForSeed(raceSeed({ biome, seed: null }, () => u))).toBe(biome);
     expect(raceSeed({ biome: null, seed: 1234 }, () => 0.5)).toBe(1234);
     expect(raceSeed({ biome: null, seed: null }, () => 0.5)).toBe(2 ** 30);
+  });
+
+  test('bak menyen vises den valgte banen, eller det første forslaget i det valgte miljøet', () => {
+    expect(previewSeed(newSetup(3))).toBe(null);
+    expect(previewSeed({ ...newSetup(3), seed: 0 })).toBe(0);
+    expect(previewSeed({ ...newSetup(3), biome: 'by' })).toBe(suggestSeeds({ biome: 'by', deal: 3 })[0]);
   });
 
   test('ugyldige endringer fra nettet eller lagringen ignoreres', () => {
@@ -81,6 +87,15 @@ test.describe('Oppsettskjermen', () => {
     await expect(card).toHaveClass(/on/);
     await press(page, 'Enter');
     expect((await state(page)).net.seed).toBe(seed);
+  });
+
+  test('fra løpet til menyen går det rett til den valgte banen, uten en tilfeldig bane innimellom', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { const { host } = window.__game; host.setup = { ...host.setup, seed: 12 }; });
+    await press(page, 'Enter');
+    expect((await state(page)).net.seed).toBe(12);
+    await press(page, 'Escape');
+    expect(await state(page)).toMatchObject({ state: 'menu', net: { seed: 12 } });
   });
 
   test('markøren går mellom feltene, Enter trykker på det den står på, og sidelengs endrer valget', async ({ page }) => {

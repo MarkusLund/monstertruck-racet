@@ -4,7 +4,7 @@ import { SOLO_KEYS } from './input.js';
 import { EventReader } from './sim/evlog.js';
 import { LEVELS } from './sim/ai.js';
 import { BOSSES } from './sim/campaign.js';
-import { newSetup, mergeSetup, isTruck } from './sim/setup.js';
+import { newSetup, mergeSetup, previewSeed, isTruck } from './sim/setup.js';
 import { SIM_VERSION } from './sim/version.js';
 import { lerpSnapshot } from './net.js';
 import { saved, save, savedInt } from './prefs.js';
@@ -59,7 +59,7 @@ export function createClient(ctx) {
       if (m.state === 'menu' || m.state === 'campaign') {
         client.cur = client.prev = null;
         client.buf = [];
-        if (game.state !== 'menu') game.toMenu();
+        if (game.state !== 'menu') game.toMenu(m.state === 'menu' && client.setup ? previewSeed(client.setup) : null);
       }
     } else if (m.t === 'assign') { client.slot = m.slot; client.ai = m.ai || 0; client.status = 'playing'; }
     else if (m.t === 'full') client.status = 'full';

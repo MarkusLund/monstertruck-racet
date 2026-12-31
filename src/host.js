@@ -7,7 +7,7 @@ import { createAssist } from './sim/assist.js';
 import { createBoss } from './sim/boss.js';
 import { BOSSES } from './sim/campaign.js';
 import { assignLooks, colorOf } from './sim/looks.js';
-import { newSetup, mergeSetup, raceSeed, assignTrucks, nextTruck, isTruck } from './sim/setup.js';
+import { newSetup, mergeSetup, raceSeed, previewSeed, assignTrucks, nextTruck, isTruck } from './sim/setup.js';
 import { FREE_TRUCKS } from './sim/trucks.js';
 import { readInput, takeInput } from './sim/remote.js';
 import { rumbleFor } from './rumble.js';
@@ -295,7 +295,8 @@ export function createHost(ctx) {
     const { plan } = host;
     host.plan = host.boss = null;
     if (plan) ctx.campaign.quit();
-    game.toMenu(plan && ctx.campaign.open ? ctx.campaign.seed : null);
+    // Rett til banen menyen skal vise, ellers bygges en tilfeldig verden som byttes ut igjen et øyeblikk senere.
+    game.toMenu(plan && ctx.campaign.open ? ctx.campaign.seed : previewSeed(host.setup));
     host.slots = [];
     returnSeat();
     // En eldre app kjenner ikke tilstanden 'campaign' og slipper bare bildet av løpet når verten er i menyen.
