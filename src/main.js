@@ -1,5 +1,5 @@
 import { Game, mulberry, DT } from './sim/game.js';
-import { suggestSeeds } from './sim/setup.js';
+import { previewSeed } from './sim/setup.js';
 import { Input } from './input.js';
 import { rumbleFor } from './rumble.js';
 import { Renderer, layoutViews } from './render/render.js';
@@ -104,8 +104,11 @@ export function start(platform, params) {
   // Banen bak menyen følger valget. Å bygge en bane tar litt tid, så vi venter til markøren har stått stille et øyeblikk.
   const PREVIEW_WAIT = platform.previewWait ?? 350; // ms (Infinity: banen bak menyen byttes aldri)
   let previewWant = null, previewAt = 0;
+  // Den første banen er tilfeldig. Er en annen husket fra sist, byttes den før det første bildet, så bare én verden bygges.
+  const first = role === 'host' && !manual && PREVIEW_WAIT < Infinity ? previewSeed(host.state.setup) : null;
+  if (first !== null) game.newRace(first);
   function previewTrack(setup, now) {
-    const want = setup.seed ?? (setup.biome && suggestSeeds(setup)[0]);
+    const want = previewSeed(setup);
     if (want === previewWant && now - previewAt > PREVIEW_WAIT) { if (want !== null && want !== game.seed) game.newRace(want); return; }
     if (want !== previewWant) { previewWant = want; previewAt = now; }
   }

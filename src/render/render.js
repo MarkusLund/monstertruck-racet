@@ -11,6 +11,7 @@ import { Wrecks } from './wreckmesh.js';
 import { ChaseCam } from './chasecam.js';
 import { Showroom } from './showroom.js';
 import { AdaptiveQuality } from './quality.js';
+import { splitDepth } from './scenery-util.js';
 import { Countdown3D } from './countdown.js';
 import { Fx } from './fx.js';
 import { rigKey, createTruckActor, disposeTruckActor, animateTruck } from './truckmesh.js';
@@ -121,7 +122,7 @@ export class Renderer {
     this.applyLive();
     // GPU-prosessen kan forsvinne (mest på iOS). three.js lager konteksten på nytt, men det som bare fantes på
     // skjermkortet (miljøkartet og skyggekartene) må lages igjen: hele verdenen bygges ved neste bilde.
-    canvas.addEventListener('webglcontextrestored', () => { this.visual = this.trackRef = this.detailKey = null; });
+    canvas.addEventListener('webglcontextrestored', () => { this.visual = this.trackRef = this.worldKey = this.detailKey = null; });
   }
 
   // Himmel, tåke, lys og eksponering fra biomets visual-fil.
@@ -145,9 +146,13 @@ export class Renderer {
   // Bygger banen, bakken og dekorasjonen en gang. Den gamle verdenen frigjøres til slutt, så shaderne den deler med den nye blir værende.
   buildWorld(track, seed) {
     if (this.trackRef === track) return;
-    this.gfx.building?.(); // Apple TV viser en lasteskjerm imens
     this.trackRef = track;
     this.camReady = false;
+    // Samme frø gir samme bane: «prøv igjen», og løpet på banen som alt vises bak menyen, bruker verdenen som står der.
+    const key = [seed, track.pads, track.jumps, track.surfaces, track.wrecks].map((x) => x?.length ?? x).join();
+    if (this.worldKey === key) { this.scenery.restart(); this.wrecks.reset(track); return; }
+    this.worldKey = key;
+    this.gfx.building?.(); // Apple TV viser en lasteskjerm imens
     const old = this.world;
     const world = new THREE.Group();
     this.applyVisual(visualForBiome(terrainBiome(), seed));
@@ -158,6 +163,7 @@ export class Renderer {
     const fixed = [this.road.group, buildFences(track), buildRoadside(track), this.wrecks.group];
     fixed.forEach(freeze);
     world.add(this.scenery.group, ...fixed);
+    splitDepth(world);
     world.traverse((o) => { for (const m of [].concat(o.material || [])) eachTexture(m, (t) => { t.anisotropy = Math.min(t.anisotropy, this.gfx.anisotropy); }); });
     this.scene.add(world);
     if (old) this.scene.remove(old);
@@ -171,8 +177,10 @@ export class Renderer {
   swapWrecks(track) {
     this.world.remove(this.wrecks.group);
     disposeTree(this.wrecks.group, this.sky.env);
+    this.worldKey = null; // vrakene er ikke lenger de som hører til frøet
     this.wrecks = new Wrecks(track);
     freeze(this.wrecks.group);
+    splitDepth(this.wrecks.group);
     this.world.add(this.wrecks.group);
   }
 

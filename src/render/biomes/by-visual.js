@@ -410,7 +410,7 @@ function lightRibbons({ track }, out) {
     return tone(i, side).map((v) => v * g * 0.22);
   });
   const mesh = new THREE.Mesh(spill, new THREE.MeshBasicMaterial({
-    vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexColors: true, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }));
   out.add(mesh);
 }
@@ -540,7 +540,7 @@ function searchlights(lots, out) {
   const n = cone.attributes.position.count, col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const v = Math.max(0, 1 - cone.attributes.position.getY(i) / 420) ** 1.5 * 0.16; col.set([v * 0.75, v * 0.85, v * 1.25], i * 3); }
   cone.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const tall = lots.filter((t) => t.d > 90 && t.sy > 50).sort((a, b) => b.sy - a.sy);
   return [0, 1, 2, 3].map((k) => tall[Math.floor((k * tall.length) / 5)]).filter(Boolean).map((t) => {
     const m = new THREE.Mesh(cone, mat);

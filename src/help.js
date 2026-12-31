@@ -15,6 +15,7 @@ export class Help {
   get open() { return !this.el.classList.contains('hidden'); }
 
   toggle(on = !this.open) {
+    if (!on && !this.open) return; // skjermen lukker den ti ganger i sekundet, og scrollTop tvinger fram ny layout
     this.el.classList.toggle('hidden', !on);
     this.el.scrollTop = 0;
   }

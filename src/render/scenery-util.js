@@ -121,6 +121,13 @@ export function instancedCells(list, geo, mat, place, color, out, { shadow = tru
   }
 }
 
+// three.js finner shader-programmet på nytt hver gang samme materiale går fra en vanlig mesh til en instansiert (eller fra en uten
+// instansfarge til en med), og skyggekartet bruker ett felles materiale til alt. Med ett skyggemateriale per slag skjer det aldri.
+const instancedDepth = []; // uten og med instansfarge
+export function splitDepth(root) {
+  root.traverse((o) => { if (o.isInstancedMesh && !o.material.alphaTest) o.customDepthMaterial ??= (instancedDepth[o.instanceColor ? 1 : 0] ??= new THREE.MeshDepthMaterial()); });
+}
+
 let blob = null;
 export function softBlob() {
   if (blob) return blob;

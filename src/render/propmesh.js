@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { groundHeight } from '../sim/terrain.js';
 import { deckAt } from '../sim/track.js';
-import { canvasTex, mergeGeometries } from './scenery-util.js';
+import { canvasTex, mergeGeometries, splitDepth } from './scenery-util.js';
 
 const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 
@@ -18,6 +18,7 @@ class Pool {
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.count = 0;
       im.visible = false;
+      splitDepth(im);
       scene.add(im);
       return im;
     };

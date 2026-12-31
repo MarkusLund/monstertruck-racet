@@ -90,6 +90,13 @@ export class Wrecks {
     this.group.add(...this.meshes);
   }
 
+  // Et nytt løp på samme bane: vrakene ligger på de samme stedene, og alle er hele igjen.
+  reset(track) {
+    this.list = track.wrecks;
+    this.state.forEach((s) => { s.flat = false; s.t = 1; });
+    this.seen = null; // plasserer alle i neste update
+  }
+
   place(k, shown) {
     const { flat, t } = this.state[k], b = this.base[k];
     const zero = this.m.makeScale(0, 0, 0);
@@ -114,6 +121,11 @@ export class Wrecks {
       this.place(k, true);
       dirty = true;
     }
-    if (dirty) for (const im of this.meshes) im.instanceMatrix.needsUpdate = true;
+    if (!dirty) return;
+    for (const im of this.meshes) im.instanceMatrix.needsUpdate = true;
+    // Utgaven ingen av vrakene viser nå er bare krympet til null, men ville likevel kostet alle trekantene sine.
+    const flats = this.state.filter((s) => s.flat && s.t >= 1).length;
+    this.meshes[0].visible = flats < this.state.length;
+    this.meshes[1].visible = flats > 0;
   }
 }
