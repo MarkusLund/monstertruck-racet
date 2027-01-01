@@ -35,18 +35,19 @@ const STANDARD = {
   decor: 1, decorShadow: true, // andel dekor som beholdes, og om den kaster skygge
   // Det som er så langt unna alle kameraene at det bare er noen få piksler (m, ved 1–2 ruter; halvparten ved 3–5, der rutene er halvt så høye):
   terrainLod: Infinity, // biter av bakken lenger unna enn dette tegnes med halvt så tett nett
-  smallRange: Infinity, // mynter og bokser lenger unna enn dette tegnes ikke
+  smallRange: Infinity, // mynter, bokser og vrak lenger unna enn dette tegnes ikke
   terrainCells: 440, groundTaps: 7, anisotropy: Infinity, cloudLight: true,
   skyShare: 1, // bredde og høyde på de malte himlene (vulkan, høst, måne, by) i forhold til full størrelse
   particles: 1400, pointShare: 0, // største partikkel som andel av rutehøyden (0 = 900 px)
   raceFps: 0, raceFpsMany: 0, menuFps: 0, // bildetak (0 = ingen); brukes av main.js
+  skyLight: false, // himmellyset regnes ut i stedet for å slås opp i miljøkartet for hver piksel (skylight.js)
   steadyMenu: false, // oppløsningen endres ikke i menyene; brukes av main.js
 };
 // Det som kan endres midt i et løp (varme og strømsparing). Resten gjelder til siden lastes på nytt.
 const LIVE = ['maxDpr', 'maxMp', 'range', 'rangeMany', 'particles', 'pointShare', 'raceFps', 'raceFpsMany'];
 
 // Skyggekartet dekker et kvadrat rundt og foran hver truck. Skyggene tones ut mot kanten, så grensen ikke synes.
-const SAVED = 'monstertruck.sparing.v1'; // trinnene spillet sparer på: [1–2 ruter, flere, oppløsningen når gfx.strict] (se quality.js)
+const SAVED = 'monstertruck.sparing.v2'; // trinnene spillet sparer på: [1–2 ruter, flere], og det samme for oppløsningen når gfx.strict (se quality.js)
 const savedLevels = () => { try { return JSON.parse(localStorage.getItem(SAVED)); } catch { return null; } };
 const SHADOW_DIST = 190;
 const NEAR_HIDE = 7; // meter foran kameraet der andre trucker ikke tegnes (på den ruta)
@@ -111,7 +112,7 @@ export class Renderer {
     this.world = null;
     this.size = { w: 1, h: 1 };
     const saved = savedLevels(), { minStep, strict } = this.gfx;
-    this.adaptive = new AdaptiveQuality(minStep, strict, strict ? saved?.[2] : 0);
+    this.adaptive = new AdaptiveQuality(minStep, strict, strict ? saved?.slice?.(2) : null);
     this.quality = this.adaptive.value;
     this.savings = new Savings(saved, () => this.saveLevels());
     this.bare = !this.savings.now.shadows; // skyggene er tatt bort for å spare
@@ -176,6 +177,7 @@ export class Renderer {
     fixed.forEach(freeze);
     world.add(this.scenery.group, ...fixed);
     splitDepth(world);
+    if (this.gfx.skyLight) this.sky.light.apply(world);
     world.traverse((o) => { for (const m of [].concat(o.material || [])) eachTexture(m, (t) => { t.anisotropy = Math.min(t.anisotropy, this.gfx.anisotropy); }); });
     this.scene.add(world);
     if (old) this.scene.remove(old);
@@ -194,6 +196,7 @@ export class Renderer {
     this.wrecks = new Wrecks(track);
     freeze(this.wrecks.group);
     splitDepth(this.wrecks.group);
+    if (this.gfx.skyLight) this.sky.light.apply(this.wrecks.group);
     this.world.add(this.wrecks.group);
     this.panes?.setWorld(this.world);
   }
@@ -241,16 +244,19 @@ export class Renderer {
     this.adaptive.aim(target);
     const ft = now - (this.lastFrame ?? now), { adaptive } = this;
     this.lastFrame = now;
+    const other = this.gfx.strict && adaptive.use(many);
     if (this.savings.frame({ ft, busy, target: target || 1000 / 60, full: full || 1000 / 60, racing, many, stuck: gpuLate !== false && adaptive.step === adaptive.steps.length - 1, wait: gpuLate !== undefined && adaptive.blamed })) this.applyLive();
     if (!racing) this.bare = !this.savings.now.shadows;
-    if (!this.adaptive.frame(ft, gpuLate)) return;
+    const resting = this.gfx.strict && !racing;
+    if (resting) adaptive.rest();
+    if (!(!resting && adaptive.frame(ft, gpuLate)) && !other) return;
     this.quality = this.adaptive.value;
     if (this.gfx.strict) this.saveLevels();
     this.applySize();
   }
 
   saveLevels() {
-    const levels = [...this.savings.levels, ...(this.gfx.strict ? [this.adaptive.step] : [])];
+    const levels = [...this.savings.levels, ...(this.gfx.strict ? this.adaptive.levels : [])];
     try { localStorage.setItem(SAVED, JSON.stringify(levels)); } catch { /* ingen lagring */ }
   }
 
@@ -358,6 +364,7 @@ export class Renderer {
     this.wrecks.update(game.wrecks, dt);
     const eyes = views.map((ti) => this.cameras[ti].position), reach = (views.length > 2 ? 0.5 : 1) * this.savings.now.far;
     this.props.update(game, time, eyes, this.gfx.smallRange * reach);
+    if (this.gfx.smallRange < Infinity) this.wrecks.only(views.map((ti) => this.cameras[ti]), this.gfx.smallRange * reach);
     this.scenery.coarsen(eyes, this.gfx.terrainLod * reach);
     scene.updateMatrixWorld();
 

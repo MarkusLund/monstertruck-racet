@@ -20,7 +20,7 @@ const FAR = { terrainLod: 300, smallRange: 450 };
 
 // 1080p også på en 4K-TV: skjermkortet rekker ikke mer. Ikke noe tak på bildene i løpet: på en Apple TV 4K fra 2017 går fire ruter i 50
 // av 50 når oppløsningen får gå litt ned, og er prosessoren for treg, setter Savings taket selv.
-const gfx = (device, building) => ({ ...gfxFor(device), steadyMenu: true, maxMp: 2.1, menuFps: 30, raceFpsMany: 0, strict: true, skyShare: 0.5, ...FAR, building });
+const gfx = (device, building) => ({ ...gfxFor(device), steadyMenu: true, maxMp: 2.1, menuFps: 30, raceFpsMany: 0, strict: true, skyLight: true, skyShare: 0.5, ...FAR, building });
 
 const LONG = 4000, AGAIN = 2500; // ms: så lenge vises en beskjed det haster å lese, og så lenge venter vi på trykk nummer to
 const RETRY = 15000; // ms til vi prøver å bli synlig for telefonene igjen

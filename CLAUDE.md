@@ -131,6 +131,7 @@ tvOS har ingen WKWebView, så `src/` kjører i JavaScriptCore uten JIT (rundt ti
 - **To utgaver av banebyggingen:** `Motor/World.mm` regner som `terrain.js`, `alongFrom` i `track.js`, `shape` i biomene, `tileNoise` og `weld`. Endres en av dem, må C++-koden endres likt.
 - **Menyen:** «Velg truck» er et eget steg der alle trykker samtidig på hver sin kontroller (`menu.each`), og så kommer banen. Se «Menyene» i `docs/tv.md`.
 - **Alle rutene i én omgang:** på Apple TV går three.js gjennom scenen én gang, og `Motor/WebGL.mm` gjentar hver tegning i rutene (`render/panes.js`). Rutene sendes i piksler på lerretet (`inPixels`), ellers blir de feil når oppløsningen er senket. Simulatoren viser ikke alt: se på skjermbilder fra en ekte TV når visningen er endret. Noe i verdenen som flytter eller dreier seg, må ha `userData.moves = true`, og en ny uniform som er ulik fra rute til rute må stå i `Slots`.
+- **Lyset:** TV-en bruker `skylight.js` i stedet for miljøkartet på alt som er matt. Endres himmelen i `sky.js`, må tallene dit også endres, og `gfx.spec.js` sammenligner bildene. Målingene og fellene står under «Farten» i `docs/tv.md`.
 - **Bilder:** `node scripts/tv-bilder.js` når figurer, verdener eller kampanjebaner er endret, og `node scripts/tv-ikon.js` for ikonet.
 
 ### Lyd

@@ -77,6 +77,21 @@ inline GL &peek(GL *gl) {
     if (gl != current) { current = gl; [EAGLContext setCurrentContext:gl->eagl]; }
     return *gl;
 }
+// Skriver til en buffer. Brukes den fortsatt av det forrige bildet, venter OpenGL til skjermkortet er ferdig med det, og da jobber ikke de
+// to samtidig lenger. Byttes alt ut, får bufferen derfor et nytt område, og det gamle blir frigitt når det er tegnet.
+void replace(GLenum target, GLintptr to, GLsizeiptr size, const void *data) {
+    GLint whole = 0, usage = 0;
+    if (to == 0) glGetBufferParameteriv(target, GL_BUFFER_SIZE, &whole);
+    if (whole != size) {
+        // En bit: bare bremsesporene gjør det, og de skriver nye felt bak dem som tegnes. Da er det ingenting å vente på.
+        void *at = size ? glMapBufferRange(target, to, size, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT) : nullptr;
+        if (at) { memcpy(at, data, size); if (glUnmapBuffer(target)) return; }
+        glBufferSubData(target, to, size, data);
+        return;
+    }
+    glGetBufferParameteriv(target, GL_BUFFER_USAGE, &usage);
+    glBufferData(target, size, data, (GLenum)usage);
+}
 void flush(GL &gl);
 // Det samme for alt som endrer noe: tegningene som venter på det (se flush) må ut først.
 inline GL &use(GL *gl) {
@@ -494,7 +509,7 @@ void methods(JSContextRef c, JSObjectRef o) {
         else { Bytes b = bytes(v.c, v.v); glBufferData(t, b.size, b.data, usage); })
     FN(bufferSubData, (GLenum t, double to, Bytes b, unsigned from, unsigned count),
         size_t start = from * b.unit; size_t size = count ? count * b.unit : b.size - start;
-        if (b.data && start + size <= b.size) glBufferSubData(t, (GLintptr)to, size, b.data + start);)
+        if (b.data && start + size <= b.size) replace(t, (GLintptr)to, size, b.data + start);)
     FN(enableVertexAttribArray, (GLuint i), glEnableVertexAttribArray(i);)
     FN(disableVertexAttribArray, (GLuint i), glDisableVertexAttribArray(i);)
     FN(vertexAttribDivisor, (GLuint i, GLuint d), glVertexAttribDivisor(i, d);)

@@ -11,20 +11,41 @@ const WINDOW = 1200; // ms mellom vurderingene
 const FIRST_WAIT = 5000, MAX_WAIT = 160000;
 // strict: plattformen vet om det er skjermkortet som er for sent ute, så vi kan senke alt når noen få bilder i sekundet blir borte, og
 // bør gå forsiktig opp igjen. Ellers må det være så tregt at det ikke kan være noe annet.
-const LIMIT = 1.26, STRICT = 1.08, STRICT_WAIT = 40000;
+const LIMIT = 1.26, STRICT = 1.08, STRICT_WAIT = 20000;
 
 export class AdaptiveQuality {
-  constructor(minStep = 0, strict = false, step = 0) {
+  // saved: trinnene fra sist, [1–2 ruter, flere].
+  constructor(minStep = 0, strict = false, saved = null) {
     this.steps = STEPS.filter((s) => s >= minStep);
-    this.step = Number.isInteger(step) && this.steps[step] ? step : 0;
+    this.kept = [0, 1].map((k) => (Number.isInteger(saved?.[k]) && this.steps[saved[k]] ? saved[k] : 0));
+    this.many = 0;
+    this.step = this.kept[0];
     this.strict = strict;
     this.target = 0; // ønsket bildetid i ms (0 = 60 bilder/s)
     this.reset();
   }
 
-  // Et nytt mål (bildetak og strømsparing) gjør målingene verdiløse; trinnet beholdes.
+  // Bytter mellom 1–2 ruter og flere. Hver har sitt eget trinn, så et løp med fire ikke gir et uskarpt bilde til den som kjører alene
+  // etterpå. Gir true når kvaliteten endres.
+  use(many) {
+    if (+many === this.many) return false;
+    const was = this.step;
+    this.kept[this.many] = was;
+    this.many = +many;
+    this.step = this.kept[this.many];
+    this.reset();
+    return this.step !== was;
+  }
+
+  // Nedtellingen og det som lastes der, sier ikke noe om hvordan løpet går.
+  rest() { this.ms = this.clock = 0; }
+
+  get levels() { return this.kept.map((s, k) => (k === this.many ? this.step : s)); }
+
+  // Et nytt mål (bildetak og strømsparing) gjør målingene verdiløse; trinnet beholdes. tvOS
+  // melder 20,00000 ms det ene bildet og 20,00004 det neste, og det er ikke et nytt mål.
   aim(target = 0) {
-    if (target === this.target) return;
+    if (Math.abs(target - this.target) < 0.5) return;
     this.target = target;
     this.reset();
   }
@@ -48,6 +69,7 @@ export class AdaptiveQuality {
   // Gir true når kvaliteten endres.
   frame(ft, late = true) {
     if (ft <= 0 || ft > 250) return false; // første bilde, eller fanen har vært skjult
+    if (this.strict && this.target) ft = Math.min(ft, 2 * this.target); // ett langt hakk sier ikke at skjermkortet er for tregt
     this.ms = this.ms ? this.ms * 0.94 + ft * 0.06 : ft;
     this.late += (late - this.late) * 0.06;
     this.clock += ft;
@@ -71,7 +93,8 @@ export class AdaptiveQuality {
     this.good = 0;
     if (this.hold > 0 || this.late < 0.3) return false;
     if (this.since < 12000) { this.wait = Math.min(MAX_WAIT, this.wait * 2); this.since = Infinity; }
-    if (this.before) this.futile = this.ms > this.before * 0.95 ? this.futile + 1 : 0;
+    // Vet vi at det er skjermkortet, hjelper det alltid, selv om et tyngre stykke av banen kan skjule det.
+    if (this.before && !this.strict) this.futile = this.ms > this.before * 0.95 ? this.futile + 1 : 0;
     if (this.futile >= 2) {
       const changed = this.step !== 0;
       this.step = 0;

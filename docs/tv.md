@@ -63,17 +63,21 @@ Målt 1.1.2027 (menyene 31.12.2026) på en Apple TV 4K fra 2017 (A10X, tvOS 26.6
 | Hva | Bilder i sekundet | Lengste stans |
 |---|---|---|
 | Menyene (tak på 30, som blir 25 på 50 Hz) | 25 | 0,08 s i «Velg bane», 0,24 s når trucken byttes |
-| Løp, én eller to spillere | 50 av 50 | 0,04 s |
-| Løp, fire ruter i Fjorden, 86 % oppløsning | 50 av 50 | 0,03 s |
-| Løp, fire ruter i byen, 62 % oppløsning | 50 av 50 | 0,04 s |
-| De første sekundene av det aller første løpet, til oppløsningen har satt seg | 42–45 av 50 | 0,04 s |
+| Løp, én spiller i full oppløsning, Fjorden og byen | 50 av 50 | 0,03 s |
+| Løp, to spillere, 74–100 % oppløsning | 50 av 50 | 0,03 s |
+| Løp, fire ruter, 74–100 % oppløsning i Fjorden og 62–86 % i byen | 50 av 50 | 0,04 s |
+| Noen sekunder tidlig i løpet med to eller fire, til oppløsningen har satt seg | 33–45 av 50 | 0,05 s |
 | Fra START til nedtellingen | – | 1,8 s (skjermen «Bygger banen») |
 
 Skjermen kan gå i 50 Hz. `platform.frameTime` gir tiden mellom bildene som faktisk er mulig, ellers tror `AdaptiveQuality` at spillet henger etter og senker oppløsningen.
 
 - **Ikke bruk `presentRenderbuffer:afterMinimumDuration:`.** På en ekte Apple TV fryser 3D-bildet da rett etter starten, mens HUD-en går videre. Simulatoren viser det ikke, så alt som gjelder visningen av bilder, må prøves på en ekte TV (`xcrun devicectl device capture screenshot`).
-- **Oppløsningen** senkes bare når det er skjermkortet som er for sent ute. Da stopper et GL-kall til det er en ledig flate, så motoren måler hvor lenge spilltråden sto uten å bruke prosessoren (`__n.waited`), og `__n.cpu` er tiden den faktisk brukte. Med `strict` går den ned alt når noen få bilder blir borte, og husker trinnet. Flaten på skjermen har alltid full størrelse, og en lavere kvalitet tegnes ved siden av og strekkes ut, så ingenting blinker.
-- **Spillet sparer selv** når mer enn 6 % av bildene kommer for sent og det er prosessoren som er for treg (`Savings` i `src/render/quality.js`, også på nettet og telefonene). Trinn 1 halverer røyken, korter rekkevidden til trær og steiner og dropper fjæringen på truckene, trinn 2 går lenger og tar bort skyggene fra neste løp, og trinn 3 setter taket til 30 bilder. Den går ned midt i løpet, men opp bare mellom løpene, og husker trinnet (`monstertruck.sparing.v1`). `?debug` viser det som «sparing». I simulatoren uten JIT sparte trinn 2 rundt 27 % av tiden til JavaScript med to ruter og 10 % med fire.
+- **Oppløsningen** senkes bare når det er skjermkortet som er for sent ute. Da stopper et GL-kall til det er en ledig flate, så motoren måler hvor lenge spilltråden sto uten å bruke prosessoren (`__n.waited`), og `__n.cpu` er tiden den faktisk brukte. Med `strict` går den ned alt når noen få bilder blir borte, prøver seg opp igjen etter 20 sekunder, og husker trinnet for 1–2 ruter og for flere hver for seg. tvOS melder ikke nøyaktig samme bildetid hver gang (20,00000 og 20,00004 ms), så `aim` må tåle det: før begynte vurderingen på nytt hele tiden. Flaten på skjermen har alltid full størrelse, og en lavere kvalitet tegnes ved siden av og strekkes ut, så ingenting blinker.
+- **Spillet sparer selv** når mer enn 6 % av bildene kommer for sent og det er prosessoren som er for treg (`Savings` i `src/render/quality.js`, også på nettet og telefonene). Trinn 1 halverer røyken, korter rekkevidden til trær og steiner og dropper fjæringen på truckene, trinn 2 går lenger og tar bort skyggene fra neste løp, og trinn 3 setter taket til 30 bilder. Den går ned midt i løpet, men opp bare mellom løpene, og husker trinnet (`monstertruck.sparing.v2`). `?debug` viser det som «sparing». I simulatoren uten JIT sparte trinn 2 rundt 27 % av tiden til JavaScript med to ruter og 10 % med fire.
+- **Himmellyset** regnes ut i stedet for å slås opp i miljøkartet for hver piksel (`skyLight`, `src/render/skylight.js`), og skyggen har fire faste oppslag i stedet for fem med støy. Én spiller i 1080p gikk fra 27,9 til 18,6 ms på skjermkortet. Lakk, mynter og vann speiler som før. En ny `MeshStandardMaterial` uten eget `envMap` får det av seg selv, og `gfx.spec.js` sammenligner bildene i alle verdenene.
+- **Skyggekartene koster nesten ingenting å tegne** (under 1 ms), det er oppslagene i bildet som koster. Å gjenbruke skyggene fra det som står stille er prøvd, og ga ingenting.
+- **Ikke skriv til en buffer skjermkortet bruker.** OpenGL venter da til det forrige bildet er ferdig, og prosessoren og skjermkortet jobber etter tur. `replace` i `Motor/WebGL.mm` gir bufferen et nytt område når alt byttes ut, og skriver uten å vente når det bare er en bit (bremsesporene).
+- **Vrakene** tegnes bare når de kan ses, og bare de nærmeste kaster skygge (`Wrecks.only`).
 - **Langt unna** tegnes bakken med et grovere nett, og mynter og bokser ikke i det hele tatt (`FAR` i `src/tv/platform.js`, halvert med tre eller flere ruter).
 - **HUD-en** ligger over et bilde som endres hele tiden, så alt i den settes sammen på nytt for hvert bilde. Bruk ikke `.shadow`, `.blur`, `clipShape` rundt tekst eller materialer der. `outlined` tegner omrisset inn i teksten.
 
@@ -86,8 +90,6 @@ Tallene under er fra en M3 Max uten JIT.
 | Ett steg i simuleringen med fem trucker | 0,16 ms |
 | JavaScript for ett bilde med én, to, tre og fire ruter (nivået lav) | 4,9, 5,0, 6,0 og 5,3 ms (4,9, 6,3, 8,7 og 9,8 ms med én rute om gangen) |
 | All lyden i et løp | 2,9 % av en kjerne |
-
-Derfor går tre eller flere ruter i 30 bilder i sekundet (`EVERY_OTHER` i `src/tv/platform.js`).
 
 **Alle rutene i én omgang:** three.js går gjennom scenen én gang per bilde, uansett hvor mange ruter det er (`src/render/panes.js`). `gl.panes(tall)` gir motoren kameraet til hver rute, `gl.inside` siler bort det en rute ikke ser, og `gl.sees(ruter)` sier hvor det neste skal vises. Hver tegning venter i `Motor/WebGL.mm` til noe endres, og gjentas så i rutene sine med riktig utsnitt og uniformer (`flush`).
 - Uniformene som er ulike fra rute til rute står i `Slots`: kameraet, retningen til lyset og skyggekartet. En shader med en annen slik uniform må få den lagt til der.

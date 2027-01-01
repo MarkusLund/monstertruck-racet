@@ -5,6 +5,7 @@ import { groundHeight, groundSlope } from '../sim/terrain.js';
 import { deckAt } from '../sim/track.js';
 import { mergeGeometries } from './scenery-util.js';
 
+const SHADOW_NEAR = 100, BEHIND = 10; // m: så nær et kamera kan skyggen synes, og så langt bak det kan noe av vraket synes
 export const WRECK_COLORS = [0xb8442f, 0x3d6d8f, 0x6f7f45, 0xc99a2e, 0x8b8f94, 0x6b3f5c];
 const SQUASH_TIME = 0.16, POP_TIME = 0.35; // sekunder å bli flat og å dukke opp igjen
 
@@ -73,13 +74,15 @@ export class Wrecks {
       im.name = flat ? 'vrak-flate' : 'vrak-hele';
       return im;
     });
-    const q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+    const q = new THREE.Quaternion(), e = new THREE.Euler();
+    this.color = this.list.map((w, k) => new THREE.Color(WRECK_COLORS[w.color % WRECK_COLORS.length]).multiplyScalar(0.8 + ((k * 7) % 5) * 0.08));
     this.base = this.list.map((w, k) => {
       const sl = groundSlope(w.x, w.z, w.theta); // ligger i bakken, også når den heller
       q.setFromEuler(e.set(-Math.atan(sl.side), -w.theta, Math.atan(sl.forward), 'YXZ'));
-      for (const im of this.meshes) im.setColorAt(k, col.setHex(WRECK_COLORS[w.color % WRECK_COLORS.length]).multiplyScalar(0.8 + ((k * 7) % 5) * 0.08));
+      for (const im of this.meshes) im.setColorAt(k, this.color[k]);
       return { p: new THREE.Vector3(w.x, groundHeight(w.x, w.z) + deckAt(track, w.s) + 0.03, w.z), q: q.clone() };
     });
+    this.spot = this.list.map(() => new THREE.Matrix4());
     this.s = new THREE.Vector3();
     this.m = new THREE.Matrix4();
     this.list.forEach((_, k) => this.place(k, true));
@@ -105,7 +108,7 @@ export class Wrecks {
     if (!flat && t < 1) { sy = sx = Math.max(0.01, t * (1 + 0.35 * Math.sin(t * Math.PI))); }
     const which = flat && t >= 1 ? 1 : 0;
     this.meshes[1 - which].setMatrixAt(k, zero);
-    if (shown) this.meshes[which].setMatrixAt(k, this.m.compose(b.p, b.q, this.s.set(sx, sy, sx)));
+    if (shown) this.meshes[which].setMatrixAt(k, this.spot[k].compose(b.p, b.q, this.s.set(sx, sy, sx)));
     else this.meshes[which].setMatrixAt(k, zero);
   }
 
@@ -122,10 +125,45 @@ export class Wrecks {
       dirty = true;
     }
     if (!dirty) return;
+    this.order = null;
     for (const im of this.meshes) im.instanceMatrix.needsUpdate = true;
     // Utgaven ingen av vrakene viser nå er bare krympet til null, men ville likevel kostet alle trekantene sine.
     const flats = this.state.filter((s) => s.flat && s.t >= 1).length;
     this.meshes[0].visible = flats < this.state.length;
     this.meshes[1].visible = flats > 0;
+  }
+
+  // Tegner bare vrakene som kan ses fra et av kameraene, nærmest først, og bare de nærmeste i skyggekartene (brukes på Apple TV).
+  // Kalles etter update. Da ligger vrak k ikke lenger på plass k i meshene.
+  only(cameras, far) {
+    if (!this.meshes || !this.seen) return;
+    const at = new THREE.Vector3(), ahead = new THREE.Vector3(), eyes = cameras.map((c) => ({ p: c.position, d: c.getWorldDirection(new THREE.Vector3()) }));
+    const close = [];
+    for (let k = 0; k < Math.min(this.seen, this.list.length); k++) {
+      let best = Infinity;
+      for (const { p, d } of eyes) {
+        const away = at.subVectors(this.base[k].p, p).length();
+        if (away < SHADOW_NEAR || (away < far && ahead.copy(d).dot(at) > -BEHIND)) best = Math.min(best, away);
+      }
+      if (best < Infinity) close.push([best, k]);
+    }
+    close.sort((a, b) => a[0] - b[0]);
+    const order = close.map(([, k]) => k).join(), fresh = order !== this.order, counts = [0, 0];
+    this.near = [0, 0];
+    this.order = order;
+    for (const [away, k] of close) {
+      const { flat, t } = this.state[k], which = flat && t >= 1 ? 1 : 0, im = this.meshes[which], i = counts[which]++;
+      if (away < SHADOW_NEAR) this.near[which]++;
+      if (!fresh) continue;
+      im.setMatrixAt(i, this.spot[k]);
+      im.setColorAt(i, this.color[k]);
+    }
+    this.meshes.forEach((im, which) => {
+      im.count = counts[which];
+      im.visible = im.count > 0;
+      if (fresh) im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
+      im.onBeforeShadow = () => { im.count = this.near[which]; };
+      im.onAfterShadow = () => { im.count = counts[which]; };
+    });
   }
 }

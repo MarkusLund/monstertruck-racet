@@ -2,6 +2,7 @@
 // krom, mynter og vann ekte refleksjoner. Fargene kommer fra biomets visual (se biomes/fjord-visual.js og biome-visuals.js).
 import * as THREE from 'three';
 import { SUN_DIR, tileNoise, mulberry } from './scenery-util.js';
+import { SkyLight } from './skylight.js';
 
 const ENV_INTENSITY = 0.6; // hvor mye miljøkartet lyser opp og speiles i alle materialer
 const AMBIENT = 1.15; // samlet himmellys i forhold til det visual.hemi alene ville gitt
@@ -144,6 +145,7 @@ export class Sky {
       fragmentShader: ENV_FRAG, side: THREE.BackSide, depthWrite: false, toneMapped: false,
     })));
     this.envScene.children[0].frustumCulled = false;
+    this.light = new SkyLight();
     this.target = null; // miljøkartet til gjeldende visual (det forrige frigjøres)
   }
 
@@ -173,6 +175,10 @@ export class Sky {
     old?.dispose();
     this.scene.environment = this.target.texture;
     this.scene.environmentIntensity = v.envIntensity ?? ENV_INTENSITY;
+    this.light.set({
+      env: v.env, intensity: this.scene.environmentIntensity, sun: u.sun.value, glow: new THREE.Color(v.sunGlow).multiplyScalar(u.disc.value),
+      cloud: u.cloud.value, cloudColor: u.cloudColor.value, cloudShade: u.cloudShade.value, noise: u.noise.value.image.data,
+    });
     const sky = new THREE.Color(v.hemi.sky);
     const fromHemi = (luma(sky.r, sky.g, sky.b) * v.hemi.intensity) / Math.PI;
     const fromEnv = this.scene.environmentIntensity * (luma(...horizon) * 0.55 + luma(...zenith) * 0.45);

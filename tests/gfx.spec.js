@@ -110,10 +110,46 @@ test('strict senker alt når noen få bilder blir borte, og husker trinnet', () 
     return [q.value, changes];
   };
   expect(run(false)).toEqual([1, 0]);
-  expect(run(true, 30)).toEqual([0.74, 2]);
+  expect(run(true, 15)).toEqual([0.74, 2]);
   expect(run(true)[1]).toBeLessThanOrEqual(4); // ett forsøk på å gå opp igjen, ikke en pendel
-  expect(new AdaptiveQuality(0.62, true, 2).value).toBe(0.74);
-  for (const bad of [9, -1, 1.5, 'x', null, undefined]) expect(new AdaptiveQuality(0.62, true, bad).value).toBe(1);
+  expect(new AdaptiveQuality(0.62, true, [2, 0]).value).toBe(0.74);
+  for (const bad of [[9], [-1], [1.5], ['x'], 'x', 3, {}, null, undefined]) expect(new AdaptiveQuality(0.62, true, bad).value).toBe(1);
+});
+
+test('en skjerm som melder litt ulik bildetid, nullstiller ikke målingen', () => {
+  const q = new AdaptiveQuality(0.62, true);
+  for (let i = 0; i < 300; i++) { q.aim(i % 7 ? 20.000000000000004 : 20.000041666666668); q.frame(20 + (q.value - 0.62) * 20, true); }
+  expect(q.step).toBeGreaterThan(0);
+  q.aim(33.3);
+  expect(q.ms).toBe(0); // et nytt bildetak er et nytt mål
+});
+
+test('strict gir ikke opp å senke selv om banen blir tyngre samtidig', () => {
+  const q = new AdaptiveQuality(0.62, true);
+  q.aim(20);
+  for (let t = 0; t < 8000; t += 25) q.frame(25, true);
+  expect(q.value).toBe(0.62);
+});
+
+test('ett langt hakk senker ikke oppløsningen når det ellers går jevnt', () => {
+  const q = new AdaptiveQuality(0.62, true);
+  q.aim(20);
+  for (let i = 0; i < 3000; i++) q.frame(i % 250 === 100 ? 230 : 20, true);
+  expect(q.step).toBe(0);
+});
+
+test('et løp med fire ruter gir ikke uskarpt bilde til den som kjører alene etterpå', () => {
+  const q = new AdaptiveQuality(0.62, true);
+  q.aim(20);
+  expect(q.use(true)).toBe(false); // samme trinn
+  for (let t = 0; t < 30000; t += 24) q.frame(20 + (q.value - 0.62) * 20, true);
+  expect(q.value).toBe(0.62);
+  expect(q.use(false)).toBe(true);
+  expect(q.value).toBe(1);
+  expect(q.levels).toEqual([0, 3]);
+  expect(q.use(true)).toBe(true);
+  expect(q.value).toBe(0.62);
+  expect(new AdaptiveQuality(0.62, true, q.levels).levels).toEqual([0, 3]);
 });
 
 test('rutene på Apple TV fyller lerretet også når oppløsningen er senket', () => {
@@ -358,6 +394,76 @@ test('skyggekartene først gir samme bilde med færre bytter av tegneflate', asy
     expect(res.reordered[1]).toBe(1); // lerretet tegnes i ett pass
     expect(res.plain[1]).toBeGreaterThanOrEqual(n);
     if (n > 1) expect(res.reordered[0]).toBeLessThan(res.plain[0]);
+  }
+});
+
+test('bare vrakene som kan ses tegnes når det er bedt om, og bildet er det samme', async ({ page }) => {
+  await openLevel(page, 'hoy');
+  const res = await page.evaluate(() => {
+    const g = window.__game, G = g.game, R = g.renderer, gl = R.renderer.getContext();
+    const { drawingBufferWidth: w, drawingBufferHeight: h } = gl, all = { ...R.gfx };
+    const shot = (near) => {
+      R.gfx.smallRange = near ? 1e6 : Infinity;
+      R.worldKey = R.trackRef = null; // bygg verdenen på nytt
+      R.draw(G, 0, 1, [0, 1]);
+      for (let k = 0; k < 40; k++) R.wrecks.update(G.wrecks, 1 / 60); // det overkjørte vraket blir flatt
+      R.camReady = false; R.draw(G, 0, 1, [0, 1]);
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return { px, drawn: R.wrecks.meshes.map((m) => (m.visible ? m.count : 0)), tris: R.renderer.info.render.triangles };
+    };
+    G.start(2, 11);
+    G.state = 'racing'; G.countdown = 0;
+    const [a, b] = G.wrecks;
+    b.crushed = true;
+    g.teleport(0, a.s - 14, 0); g.teleport(1, b.s - 14, 0);
+    const before = shot(false), after = shot(true);
+    let apart = 0;
+    for (let i = 0; i < before.px.length; i++) if (Math.abs(before.px[i] - after.px[i]) > 6) apart++;
+    R.gfx.smallRange = all.smallRange;
+    return { apart: apart / before.px.length, total: G.wrecks.length, before: before.drawn, after: after.drawn, saved: before.tris - after.tris };
+  });
+  expect(res.before).toEqual([res.total, res.total]);
+  expect(res.after[1]).toBe(1); // den flate
+  expect(res.after[0]).toBeGreaterThan(0);
+  expect(res.after[0]).toBeLessThan(res.total);
+  expect(res.saved).toBeGreaterThan(10000);
+  expect(res.apart).toBeLessThan(0.001);
+});
+
+test('himmellyset som regnes ut, gir nesten samme bilde som miljøkartet i alle verdenene', async ({ page }) => {
+  test.setTimeout(120000);
+  const wrong = [];
+  page.on('console', (m) => { if (/shader error|ERROR:/i.test(m.text())) wrong.push(m.text().slice(0, 500)); });
+  await page.setViewportSize({ width: 640, height: 360 });
+  await open(page);
+  const res = await page.evaluate(() => {
+    const g = window.__game, G = g.game, R = g.renderer, gl = R.renderer.getContext();
+    const shot = (on) => {
+      R.gfx.skyLight = on;
+      R.worldKey = R.trackRef = null; // bygg verdenen på nytt
+      for (let k = 0; k < 2; k++) { R.camReady = false; R.draw(G, 0, 1, [0]); }
+      const { drawingBufferWidth: w, drawingBufferHeight: h } = gl, px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return px;
+    };
+    return [7, 8, 9, 10, 11, 12, 13, 14].map((seed) => {
+      G.start(1, seed);
+      G.state = 'racing'; G.countdown = 0;
+      G.trucks.forEach((_, i) => g.teleport(i, 0.12 * G.track.length + i * 9, i % 2 ? 4 : -4));
+      const a = shot(false), b = shot(true);
+      let apart = 0, light = 0, marked = 0;
+      for (let i = 0; i < a.length; i++) if (i % 4 < 3) { apart += Math.abs(a[i] - b[i]); light += b[i] - a[i]; }
+      R.world.traverse((o) => { if (o.material?.userData?.skyLight) marked++; });
+      return { seed, apart: apart / (a.length * 0.75), light: light / (a.length * 0.75), marked };
+    });
+  });
+  expect(wrong).toEqual([]);
+  for (const { seed, apart, light, marked } of res) {
+    expect(marked, `${seed}: materialene er byttet`).toBeGreaterThan(5);
+    expect(apart, `${seed}: forskjell per farge (av 255)`).toBeGreaterThan(0.1);
+    expect(apart, `${seed}: forskjell per farge (av 255)`).toBeLessThan(8);
+    expect(Math.abs(light), `${seed}: lysere eller mørkere`).toBeLessThan(5);
   }
 });
 
