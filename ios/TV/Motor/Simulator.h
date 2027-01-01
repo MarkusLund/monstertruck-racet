@@ -28,7 +28,7 @@ ANGLE(EnableVertexAttribArray) ANGLE(Finish) ANGLE(Flush) ANGLE(FramebufferRende
 ANGLE(FrontFace) ANGLE(GenBuffers) ANGLE(GenFramebuffers) ANGLE(GenRenderbuffers) ANGLE(GenTextures) ANGLE(GenVertexArrays)
 ANGLE(GenerateMipmap) ANGLE(GetActiveAttrib) ANGLE(GetActiveUniform) ANGLE(GetAttribLocation) ANGLE(GetError) ANGLE(GetFloatv)
 ANGLE(GetIntegerv) ANGLE(GetProgramInfoLog) ANGLE(GetProgramiv) ANGLE(GetRenderbufferParameteriv) ANGLE(GetShaderInfoLog) ANGLE(GetShaderPrecisionFormat)
-ANGLE(GetShaderSource) ANGLE(GetShaderiv) ANGLE(GetString) ANGLE(GetUniformBlockIndex) ANGLE(GetUniformLocation) ANGLE(InvalidateFramebuffer)
+ANGLE(GetShaderSource) ANGLE(GetShaderiv) ANGLE(GetString) ANGLE(GetUniformBlockIndex) ANGLE(GetUniformiv) ANGLE(GetUniformLocation) ANGLE(InvalidateFramebuffer)
 ANGLE(IsEnabled) ANGLE(LineWidth) ANGLE(LinkProgram) ANGLE(PixelStorei) ANGLE(PolygonOffset) ANGLE(ReadBuffer)
 ANGLE(ReadPixels) ANGLE(RenderbufferStorage) ANGLE(RenderbufferStorageMultisample) ANGLE(Scissor) ANGLE(ShaderSource) ANGLE(StencilFunc)
 ANGLE(StencilMask) ANGLE(StencilOp) ANGLE(TexImage2D) ANGLE(TexImage3D) ANGLE(TexParameterf) ANGLE(TexParameteri)
@@ -118,6 +118,7 @@ ANGLE(VertexAttribPointer) ANGLE(Viewport)
 #define glGetString angle::GetString
 #define glGetUniformBlockIndex angle::GetUniformBlockIndex
 #define glGetUniformLocation angle::GetUniformLocation
+#define glGetUniformiv angle::GetUniformiv
 #define glInvalidateFramebuffer angle::InvalidateFramebuffer
 #define glIsEnabled angle::IsEnabled
 #define glLineWidth angle::LineWidth

@@ -90,8 +90,34 @@ const GRAIN = {
   2: 'float near = texture2D(map, vWPos.xz * 0.08).r, wide = texture2D(map, vWPos.xz * 0.0173).r, big = wide;',
 };
 
+// Et grovere nett over de samme hjørnene, til biter som er langt unna: to og to ruter slås sammen, unntatt der keep(hjørne) gir true (ved
+// veien ville bakken stukket opp gjennom asfalten, og mot horisonten er nettet grovt fra før). Mot kanten av biten og mot tette felt beholdes hjørnet midt på siden, så nettene møtes uten glipper.
+function coarseIndex(w, hgt, keep) {
+  const out = [], nx = w - 1, nz = hgt - 1;
+  const full = (x, z) => { // er feltet som begynner i (x, z) tett? Utenfor biten regnes som tett.
+    if (x < 0 || z < 0 || x + 2 > nx || z + 2 > nz) return true;
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (keep((z + j) * w + x + i)) return true;
+    return false;
+  };
+  for (let z = 0; z < nz; z += 2) {
+    for (let x = 0; x < nx; x += 2) {
+      const a = z * w + x;
+      if (full(x, z)) {
+        for (let j = 0; j < 2 && z + j < nz; j++) for (let i = 0; i < 2 && x + i < nx; i++) { const p = a + j * w + i; out.push(p, p + w, p + 1, p + 1, p + w, p + w + 1); }
+        continue;
+      }
+      const b = a + 2, c = a + 2 * w, d = c + 2, mid = a + w + 1;
+      const left = full(x - 2, z), down = full(x, z + 2), right = full(x + 2, z), up = full(x, z - 2);
+      if (!left && !down && !right && !up) { out.push(a, c, b, b, c, d); continue; }
+      const ring = [a, left && a + w, c, down && c + 1, d, right && b + w, b, up && a + 1].filter((v) => v !== false);
+      ring.forEach((v, k) => out.push(mid, v, ring[(k + 1) % ring.length]));
+    }
+  }
+  return out;
+}
+
 // n: ruter per side i bakkenettet (tett nær banen, grovere ut mot horisonten).
-function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, groundTaps }) {
+function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, groundTaps, terrainLod }) {
   const N1 = n + 1;
   const { water, base, top } = terrainLevels();
   const road = Math.max(base, top);
@@ -168,7 +194,7 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
       `);
   };
   const group = new THREE.Group();
-  const parts = CHUNKS, per = n / parts;
+  const parts = CHUNKS, per = n / parts, wide = (i) => Math.abs((i / n) * 2 - 1) > INNER_FRAC;
   for (let cz0 = 0; cz0 < parts; cz0++) {
     for (let cx0 = 0; cx0 < parts; cx0++) {
       const ix0 = Math.round(cx0 * per), ix1 = Math.round((cx0 + 1) * per);
@@ -179,7 +205,11 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
         const src = iz * N1 + ix0, dst = (iz - iz0) * w;
         for (const [to, from, k] of [[P, pos, 3], [C, col, 3], [Nm, nrm, 3], [U, uv, 2]]) to.set(from.subarray(src * k, (src + w) * k), dst * k);
       }
-      const I = new Uint32Array((w - 1) * (hgt - 1) * 6);
+      const dense = (w - 1) * (hgt - 1) * 6;
+      const keep = (k) => { const ix = ix0 + (k % w), iz = iz0 + Math.floor(k / w); return wide(ix) || wide(iz) || away[iz * N1 + ix] < reach + 6; };
+      const sparse = terrainLod < Infinity ? coarseIndex(w, hgt, keep) : [];
+      const I = new Uint32Array(dense + sparse.length); // det grove nettet ligger etter det tette
+      I.set(sparse, dense);
       let j = 0;
       for (let z = 0; z < hgt - 1; z++) {
         for (let x = 0; x < w - 1; x++) {
@@ -194,7 +224,9 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
       g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
       g.setIndex(new THREE.BufferAttribute(I, 1));
       g.computeBoundingSphere();
+      g.setDrawRange(0, dense);
       const mesh = new THREE.Mesh(g, mat);
+      mesh.userData = { dense, sparse: sparse.length };
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
@@ -204,7 +236,8 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
 }
 
 // Bygger alle omgivelsene med utseendet `visual` og miljøkartet `env` (vannet speiler det). Returnerer en gruppe som legges i
-// scenen, en update(dt) for animasjon (vann og fosser) og en view(kamera, rekkevidde) som siler bort det som er langt unna.
+// scenen, en update(dt) for animasjon (vann og fosser), en view(kamera, rekkevidde) som siler bort det som er langt unna, og en
+// coarsen(kameraer, avstand) som forenkler bakken langt unna.
 // restart() begynner animasjonen på nytt, som i en nybygd verden.
 export function buildScenery(track, visual, env, gfx) {
   const group = new THREE.Group();
@@ -216,7 +249,8 @@ export function buildScenery(track, visual, env, gfx) {
   const cx = (bb.x0 + bb.x1) / 2, cz = (bb.z0 + bb.z1) / 2;
   const inner = Math.max(bb.x1 - bb.x0, bb.z1 - bb.z0) / 2 + 380;
 
-  group.add(terrainMesh(track, cx, cz, inner, rand, visual, gfx));
+  const ground = terrainMesh(track, cx, cz, inner, rand, visual, gfx);
+  group.add(ground);
 
   // Vannet (fjorden): blank flate som speiler himmelen, med småkrusninger som driver sakte. Biomer uten vann har water: null.
   let normals = null;
@@ -255,5 +289,13 @@ export function buildScenery(track, visual, env, gfx) {
       im.visible = sph.center.distanceTo(camPos) - sph.radius < DETAIL_RANGE * range;
     }
   };
-  return { group, update, view, restart: () => { t = 0; } };
+  // Én gang per bilde: biter av bakken som er lenger unna alle kameraene enn dist (m), tegnes med det grove nettet.
+  const coarsen = (eyes, dist) => {
+    if (gfx.terrainLod === Infinity) return;
+    for (const { geometry: g, userData: { dense, sparse } } of ground.children) {
+      const { center, radius } = g.boundingSphere, far = eyes.every((e) => center.distanceTo(e) - radius > dist);
+      g.setDrawRange(far ? dense : 0, far ? sparse : dense);
+    }
+  };
+  return { group, cells, update, view, coarsen, restart: () => { t = 0; } };
 }

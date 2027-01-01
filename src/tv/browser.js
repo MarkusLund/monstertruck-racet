@@ -60,7 +60,7 @@ g.clearTimeout = g.clearInterval = (id) => { timers.delete(id); };
 
 // En feil i én av dem skal ikke stoppe de andre.
 const attempt = (fn, ...args) => { try { fn(...args); } catch (e) { console.error(e); } };
-n.frame = () => {
+n.frame = (at) => { // at: da skjermen sist viste et bilde
   const now = n.now();
   for (const [id, t] of [...timers]) {
     if (t.at > now || !timers.has(id)) continue;
@@ -71,7 +71,7 @@ n.frame = () => {
   const run = frames;
   frames = [];
   let failed;
-  for (const frame of run) try { frame[1](now); } catch (e) { failed = e; frames.push(frame); } // spill-løkka ber om neste bilde til slutt, så den må få et nytt forsøk
+  for (const frame of run) try { frame[1](at ?? now); } catch (e) { failed = e; frames.push(frame); } // spill-løkka ber om neste bilde til slutt, så den må få et nytt forsøk
   if (failed) throw failed; // Game.mm skriver den til loggen, og viser den når det har skjedd mange ganger
 };
 n.emit = (type, values) => {

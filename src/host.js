@@ -89,8 +89,9 @@ export function createHost(ctx) {
   // Trucken spilleren ser nå, er den hen har valgt. Ellers kunne en som kommer til med det samme ønsket, ta den.
   function keepTruck(key) {
     const slots = lobbySlots(), i = slots.findIndex((s) => s.kind !== 'ai' && seatKey(s) === key);
-    if (i < 0 || wanted(slots[i])) return;
+    if (i < 0) return;
     const model = lobbyTrucks(slots)[i];
+    if (wanted(slots[i])?.model === model) return; // ønsket kan være opptatt, og da ser hen en annen
     if (slots[i].kind === 'peer') host.peers.get(slots[i].id).truck = model;
     else host.trucks.set(key, model);
   }
@@ -241,7 +242,9 @@ export function createHost(ctx) {
       else if (menu) now = { st: 'menu', slot, m: trucks[slot], c: color(looks[slot], slot) };
       else {
         // «Kjør igjen» virker først etter et øyeblikk, så telefonen får ikke vite om målgangen før da.
-        const st = game.waiting && t.finished ? 'finished' : game.state === 'finished' && game.stateTime <= 1.2 ? 'racing' : game.state;
+        // Den som alt har fått vite det, beholder det.
+        const early = game.state === 'finished' && game.stateTime <= 1.2 && !p.home, st = game.waiting && t.finished ? 'finished' : early ? 'racing' : game.state;
+        p.home = st === 'finished';
         now = { st, slot, m: t.model, c: color(t.look, slot), pl: game.place(t), n: game.trucks.length, lap: game.lap(t), laps: game.laps, pu: powerUp(t) };
       }
       const text = JSON.stringify(now);
@@ -254,7 +257,7 @@ export function createHost(ctx) {
   // En telefon har meldt seg som kontroller. Den første gjør vertens skjerm til bare skjerm, om ingen kontroller er koblet til her (og
   // ingen kjørte med fjernkontrollen til Apple TV i det siste løpet).
   function addPad(p) {
-    if (!chose0 && !peersWhere(true).length && !input.pads.some(Boolean) && !input.touch?.driven) { host.off.add('l0'); auto0 = true; }
+    if (!chose0 && !peersWhere(true).length && !input.pads.some(Boolean) && !input.touch?.driven && !ctx.menu?.ready?.has('l0')) { host.off.add('l0'); auto0 = true; }
     p.pad = true;
     p.told = ''; // telefonen har ingen status ennå
     const slot = host.slots.find((s) => s.kind === 'peer' && s.id === p.id); // tilbake midt i et løp
@@ -276,14 +279,24 @@ export function createHost(ctx) {
     const panel = openPanel(ctx), dir = NAV[d] ?? { dx: 0, dy: 0 };
     if (panel) panel.nav(dir, d === 'ok', d === 'back');
     else if (host.plan) { if (d === 'back' && racing(game)) goMenu(); }
-    else if (game.waiting) { if (d === 'ok' || d === 'back') conclude((s) => s.kind === 'peer' && `p${s.id}` === key); }
+    else if (game.waiting) { if (d === 'ok' || d === 'back') endFromPad(key); }
     else if (game.state === 'finished' && game.stateTime > 1.2) {
       if (d === 'ok') startRace();
       else if (d === 'back') goMenu();
     } else if (game.state === 'menu') ctx.menu.nav({ ...dir, key }, d === 'ok', d === 'back');
   }
 
+  // «Kjør igjen» på telefonen ligger der gassen var, så det må to trykk til for å avslutte løpet for dem som fortsatt kjører.
+  function endFromPad(key) {
+    const own = (s) => s.kind === 'peer' && `p${s.id}` === key, p = host.peers.get(host.slots.find(own)?.id), now = performance.now();
+    if (!p || !done(own)) return;
+    if (now - (p.asked ?? -Infinity) < 3000) { p.asked = undefined; conclude(own); return; }
+    p.asked = now;
+    ctx.toast?.('Trykk en gang til på telefonen for å avslutte løpet for alle', 3000);
+  }
+
   function startRace() {
+    dropLost();
     const planned = lobbySlots();
     if (!planned.length) return;
     host.plan = host.boss = null;
@@ -339,6 +352,9 @@ export function createHost(ctx) {
     game.conclude();
     return true;
   }
+
+  // key: plassen til den som trykket på fjernkontrollen. Kjører hen fortsatt, avslutter det ikke løpet.
+  const endBy = (key) => conclude(key && host.slots.some((s) => s.kind !== 'ai' && seatKey(s) === key) ? (s) => seatKey(s) === key : undefined);
 
   const racer = (p) => host.slots.some((s) => s.kind === 'peer' && s.id === p.id);
 
@@ -419,7 +435,13 @@ export function createHost(ctx) {
 
   const key = (c) => input.pressed.has(c);
   let hadPads = input.pads.map(Boolean);
+  // Plassen til kontroller 1 finnes alltid, for fjernkontrollen kan ta den. Slås kontrolleren av mens andre er med på Apple TV, er plassen
+  // ute til noen trykker på OK, ellers venter de andre på en som er borte.
+  function dropLost() {
+    if (ctx.menu.each && hadPads[0] && !input.pads[0] && (input.pads.some(Boolean) || peersWhere(true).length)) { host.off.add('l0'); hadPads[0] = false; }
+  }
   function hostMenu() {
+    dropLost();
     const pads = padMenus(input), kb = keyboardSeatFree();
     // En kontroller som kobles til er med med en gang, også om plassen var tatt ut. På Apple TV må den som holder den trykke på OK først,
     // utenom når den tar over plassen til fjernkontrollen (k = 0).
@@ -503,7 +525,7 @@ export function createHost(ctx) {
     if (input.anyPress) sound.unlock();
 
     const panel = openPanel(ctx);
-    if (panel) { if (!racing(game)) panel.nav(input.menuNav(), input.confirmPressed(game.state !== 'finished'), input.menuBack(game.state !== 'finished')); }
+    if (panel) { if (!racing(game)) panel.nav(input.menuNav(), input.confirmPressed(game.state !== 'finished', game.state !== 'finished' || game.stateTime > CROSS_AFTER), input.menuBack(game.state !== 'finished')); }
     else if (game.state === 'menu') hostMenu();
     else if (game.state === 'finished' && game.stateTime > 1.2) {
       if (input.confirmPressed(false, game.stateTime > CROSS_AFTER)) startRace();
@@ -522,7 +544,7 @@ export function createHost(ctx) {
     wait(lastInputs);
     game.step(lastInputs);
     const [end] = game.events.filter((e) => e.type === 'finish' && e.wait && onScreen(host.slots[e.truck]));
-    if (end) ctx.toast?.(`Løpet varer til alle er i mål. ${platform.keys?.end ?? (platform.keyboard ? 'Enter' : '☰')} avslutter det`, 4000);
+    if (end) ctx.toast?.(`Løpet varer til alle er i mål. ${platform.keys?.end ?? (platform.keyboard ? 'Enter' : input.pads.some(Boolean) ? '☰' : '«Avslutt»')} avslutter det`, 4000);
     ctx.emit(game.events, game.seed, game.trucks.length, game.time);
     if (host.plan) ctx.campaign[game.state === 'finished' ? 'finished' : 'racing'](); // etter emit, så vrak og stilpoeng fra dette steget er telt
     const screens = peersWhere(false).length;
@@ -555,7 +577,7 @@ export function createHost(ctx) {
   const localTrucks = () => trucksWhere((s) => s.kind === 'local');
   const ownTrucks = () => trucksWhere(onScreen); // de som har rute og lyd på denne skjermen
   return {
-    state: host, handlers: { message: hostMessage }, act, setAi, step: simStep, again: startRace, toMenu: goMenu, conclude: () => conclude(), startPlan, soloTruck, holdSolo, mate, toggleMate, turnTruck, sendLobby,
+    state: host, handlers: { message: hostMessage }, act, setAi, step: simStep, again: startRace, toMenu: goMenu, conclude: endBy, startPlan, soloTruck, holdSolo, mate, toggleMate, turnTruck, sendLobby,
     menuView: () => (inSetup() ? hostView() : null),
     get setup() { return ctx.campaign?.open ? { seed: ctx.campaign.seed } : host.setup; },
     get campaign() { return host.plan; },

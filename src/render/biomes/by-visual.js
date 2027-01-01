@@ -513,6 +513,7 @@ function ferrisWheel(site, out, glows) {
   }
   const wheel = new THREE.Mesh(assemble(parts), glowMaterial());
   wheel.position.y = hub;
+  wheel.userData.moves = true; // resten av banen står stille (se panes.js)
   const group = new THREE.Group();
   group.add(base, wheel);
   group.position.set(site.x, site.y, site.z);
@@ -545,6 +546,7 @@ function searchlights(lots, out) {
   return [0, 1, 2, 3].map((k) => tall[Math.floor((k * tall.length) / 5)]).filter(Boolean).map((t) => {
     const m = new THREE.Mesh(cone, mat);
     m.position.set(t.x, t.y + t.sy, t.z);
+    m.userData.moves = true;
     out.add(m);
     return m;
   });

@@ -356,12 +356,12 @@ export class Game {
   // forced: gi et bestemt power-up i stedet for å trekke (brukes av tester).
   giveItem(t, forced = null) {
     useTerrain(this.terrain);
-    const order = this.order();
+    const order = this.order().filter((q) => q === t || !q.finished), n = order.length; // de som er i mål, er ikke med lenger
     const place = order.indexOf(t) + 1;
     const leader = order[0];
     const ahead = order[Math.max(0, place - 2)]; // trucken rett foran (rakettmålet)
-    const rank = this.trucks.length > 1 ? (place - 1) / (this.trucks.length - 1) : 0;
-    const item = forced ?? pickItem(rank, this.rand(), this.trucks.length);
+    const rank = n > 1 ? (place - 1) / (n - 1) : 0;
+    const item = forced ?? pickItem(rank, this.rand(), n);
     if (item === 'turbo') {
       t.turbo = TURBO_TIME;
       t.push(6);
@@ -546,7 +546,8 @@ Game.prototype.applySnapshot = function applySnapshot(sn) {
   this.coinLap = sn.cl;
   sn.tr.forEach((vals, i) => {
     const t = this.trucks[i];
-    TRUCK_FIELDS.forEach((f, k) => { t[f] = sameType(t[f], vals[k]); });
+    // finished er plassen i mål, eller false. En eldre vert sender true.
+    TRUCK_FIELDS.forEach((f, k) => { t[f] = f === 'finished' ? Number(vals[k]) || false : sameType(t[f], vals[k]); });
   });
   this.coins.forEach((c, i) => { c.taken = sn.co[i] === '1'; });
   this.wrecks.forEach((w, i) => { w.crushed = sn.wk?.[i] === '1'; });

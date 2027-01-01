@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { CROSS_AFTER } from '../src/lobby.js';
 import { open, mockGamepads, advance, state, padSet, BTN } from './helpers.js';
 import { becomeHost, mockApp, openApp } from './app-helpers.js';
 import { BOSSES, CHAPTERS } from '../src/sim/campaign.js';
@@ -261,6 +262,7 @@ test('fra tom lagring, gjennom Fjorden og inn i det første løpet i Høstskogen
       await advance(page, 1.7);
       await expect(title(page)).toHaveText(['Tre stjerner!', 'To stjerner!', 'I mål!'][Math.min(me.place, 3) - 1]);
       expect((await events(page))['fjord-1']).toMatchObject({ tries: 1, stars: Math.max(1, 4 - me.place) });
+      await advance(page, CROSS_AFTER - 1.6); // ✕ er også hopp, så den teller litt senere enn de andre
       await tapPad(page, BTN.CROSS);
       continue;
     }
@@ -272,7 +274,7 @@ test('fra tom lagring, gjennom Fjorden og inn i det første løpet i Høstskogen
     for (let k = 0; k < 5; k++) { await tapPad(page, k % 2 ? SQUARE : BTN.CROSS); }
     await padSet(page, 0, BTN.R2, 0);
     await expect(title(page), `løp ${n}`).toHaveText(n < 4 ? 'Tre stjerner!' : 'Du slo Kaptein Makrell!');
-    await advance(page, 0.5);
+    await advance(page, CROSS_AFTER - 1);
     await tapPad(page, BTN.CROSS);
   }
   await expect(title(page)).toHaveText('Du vant en ny truck!');

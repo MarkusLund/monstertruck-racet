@@ -14,6 +14,7 @@ import { CampaignScreen } from './campaignscreen.js';
 import { Help } from './help.js';
 import { createHome } from './home.js';
 import { createHost } from './host.js';
+import { racing } from './lobby.js';
 import { createClient } from './client.js';
 import { createScreen } from './screen.js';
 import { installHooks } from './testhooks.js';
@@ -100,7 +101,7 @@ export function start(platform, params) {
   ctx.toast = screen.toast;
   ctx.refresh = screen.refresh;
   ctx.soundPanel = ctx.ui.soundPanel(sound, () => platform.overlay?.open || ctx.help.open);
-  platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu, restart: () => ctx.campaign?.restart(), setup: () => ctx.home?.toggle(false) });
+  platform.mount?.({ role, net: ctx.net, input, again: side.again, toMenu: side.toMenu, conclude: side.conclude, restart: () => ctx.campaign?.restart(), setup: () => ctx.home?.toggle(false) });
 
   // Banen bak menyen følger valget. Å bygge en bane tar litt tid, så vi venter til markøren har stått stille et øyeblikk.
   const PREVIEW_WAIT = platform.previewWait ?? 350; // ms (Infinity: banen bak menyen byttes aldri)
@@ -138,11 +139,12 @@ export function start(platform, params) {
     fpsN++;
     if (now - fpsT < 500) return;
     fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
-    dbg.textContent = `fps ${fps}  dpr ${window.devicePixelRatio}  kvalitet ${(renderer.quality ?? 1).toFixed(2)}  canvas ${canvas.width}x${canvas.height}\n${client.debugText()}\nlyd ${sound.ctx ? sound.ctx.state : 'låst'}  ${sound.info(role === 'client' ? client.state.slot ?? 0 : 0)}`;
+    dbg.textContent = `${platform.debugText ? `${platform.debugText()}\n` : ''}fps ${fps}  dpr ${window.devicePixelRatio}  kvalitet ${(renderer.quality ?? 1).toFixed(2)}  sparing ${renderer.savings.level}  canvas ${canvas.width}x${canvas.height}\n${client.debugText()}\nlyd ${sound.ctx ? sound.ctx.state : 'låst'}  ${sound.info(role === 'client' ? client.state.slot ?? 0 : 0)}`;
   }
 
-  let acc = 0, last = performance.now(), clock = 0, cap = 0;
+  let acc = 0, last = performance.now(), clock = 0, cap = 0, busy = 0; // busy: tiden det forrige bildet tok for prosessoren (ms)
   function frame(now) {
+    const cpu = platform.cpuTime ?? (() => performance.now()), began = cpu(); // cpuTime: uten tiden tråden bare venter på skjermkortet
     // Bildetak (appen): et bilde som hoppes over flytter ikke `last`, så simuleringen får tiden i neste.
     if (cap && now - last < 1000 / cap - 4) { requestAnimationFrame(frame); return; }
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -158,9 +160,13 @@ export function start(platform, params) {
     }
     const views = side.views();
     const { menuFps, raceFps, raceFpsMany } = renderer.gfx;
-    cap = game.state === 'menu' ? menuFps : views.length > 2 ? raceFpsMany : raceFps;
-    // steadyMenu: på Apple TV blinker skjermen når oppløsningen endres, og et truckbytte i menyen ville sett ut som et spill som henger.
-    if (!manual && !(renderer.gfx.steadyMenu && game.state === 'menu')) renderer.adaptQuality(now, platform.frameTime?.(cap) ?? (cap ? 1000 / cap : 0));
+    const many = views.length > 2, wanted = game.state === 'menu' ? menuFps : many ? raceFpsMany : raceFps, spare = racing(game) ? renderer.savings.now.fps : 0;
+    cap = spare && wanted ? Math.min(spare, wanted) : spare || wanted;
+    // steadyMenu: på Apple TV kan et truckbytte i menyen se ut som et spill som henger, og da skal ikke oppløsningen ned.
+    if (!manual && !(renderer.gfx.steadyMenu && game.state === 'menu')) {
+      const time = (fps) => platform.frameTime?.(fps) ?? (fps ? 1000 / fps : 0);
+      renderer.adaptQuality(now, time(cap), platform.gpuLate?.(), { busy, full: time(wanted), racing: game.state === 'racing', many });
+    }
     const smooth = !manual && role === 'host' && game.state !== 'menu';
     if (smooth) interp.apply(game, acc / DT);
     try { renderer.draw(game, dt, clock, views); } finally { if (smooth) interp.restore(); }
@@ -168,6 +174,7 @@ export function start(platform, params) {
     if (game.state === 'menu' && side.setup) previewTrack(side.setup, now);
     updateAudio(dt, views);
     if (dbg) updateDebug(now);
+    busy = cpu() - began;
     requestAnimationFrame(frame);
   }
   document.querySelectorAll('.moves').forEach(renderMoves);

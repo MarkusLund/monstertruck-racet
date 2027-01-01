@@ -47,7 +47,7 @@ function addGfx() {
 export function createAppScreen() {
   document.body.classList.add('app');
   for (const [at, where, html] of MARKUP) document.querySelector(at).insertAdjacentHTML(where, html);
-  let game = null; // { role, net, input, again, toMenu, restart, setup } fra mount
+  let game = null; // { role, net, input, again, toMenu, conclude, restart, setup } fra mount
   let lockGfx = null;
   let asked = null, askedAt = 0; // knappen som venter på det andre trykket, og når den ble trykket på
   const touch = new TouchControls($('touch'));
@@ -91,7 +91,7 @@ export function createAppScreen() {
     again: () => game.again(),
     menu: () => game.toMenu(),
     leave: () => goTo(),
-    quit: () => twice('quit', () => { if (game.role === 'host') game.toMenu(); else goTo(); }),
+    quit: () => twice('quit', () => { if (game.role === 'host') { if (!game.conclude?.()) game.toMenu(); } else goTo(); }),
     restart: () => twice('restart', () => game.restart()),
   };
 

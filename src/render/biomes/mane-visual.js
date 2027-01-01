@@ -344,6 +344,7 @@ function launch({ cx, cz, inner, rand }, out) {
   ship.add(flame);
   ship.scale.setScalar(1.3);
   ship.position.set(x, y0, z);
+  ship.userData.moves = true; // resten av banen står stille (se panes.js)
   out.add(ship);
   const PERIOD = 34, BURN = 20;
   return (t) => {

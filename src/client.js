@@ -155,14 +155,16 @@ export function createClient(ctx) {
     const want = clamp(1 + g[Math.floor(g.length * 0.95)] / 33.3, 2, 5);
     snapDelay += clamp(want - snapDelay, -0.25, 0.5);
   }
+  let endedAt = null; // da løpet var over her (ms): øyeblikksbildene har ikke med hvor lenge det er siden
   function clientStep(now, dt) {
     input.poll();
     if (input.anyPress) sound.unlock();
+    endedAt = game.state === 'finished' ? endedAt ?? now : null;
     const panel = openPanel(ctx);
     if (panel) { if (client.status !== 'playing' || !racing(game)) panel.nav(input.menuNav(), input.confirmPressed(), input.menuBack()); }
     else if (ctx.net && inLobby()) clientMenu();
     else if (ctx.net && !watch && client.status === 'playing' && game.state === 'finished') {
-      if (input.confirmPressed(false, game.stateTime > CROSS_AFTER)) ctx.net.send({ t: 'start' });
+      if (input.confirmPressed(false, now - endedAt > CROSS_AFTER * 1000)) ctx.net.send({ t: 'start' });
       else if (input.menuBack(false)) ctx.net.send({ t: 'menu' }); // tilbake til oppsettet, for alle i rommet
     }
     else if (ctx.net && !watch && client.status === 'playing' && game.waiting && game.trucks[client.slot]?.finished && input.pressed.has('Enter')) ctx.net.send({ t: 'start' }); // verten avslutter løpet for dem som er igjen

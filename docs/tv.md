@@ -37,6 +37,9 @@ Kartet og reglene er de samme som i `docs/hovedmeny.md`: velg spillmodus først,
 - **Ingen tilbakeknapp på skjermen.** Tilbake er en knapp på fjernkontrollen, og hintene øverst til høyre (`Hints`) sier hva knappene gjør, med tegnene til det som er i bruk.
 - **Tilbake fra en underside** går til feltet man kom fra. OK går til START.
 - **«Spill sammen»** har ingen valg, for TV-en er alltid vert. Den viser koden, kontrollerne og hvem som er med. Koden står også i løpet når noen skal spille sammen.
+- **Løpet er to steg** (`src/tv/menu.js`). Først «Velg truck»: hver spiller har sitt eget kort, og alle trykker samtidig på sin egen kontroller (`menu.each`, `input.menuEach`). OK går ett steg fram (bli med, klar) og tilbake ett steg tilbake (ikke klar, ut, hovedmenyen). Når alle er klare, kommer banen, reglene og START. Da er truckene låst (`menu.holds`), og en som kommer til, sender bare seg selv tilbake til truckvalget.
+- **Hvem som er med** begynner på nytt for hvert løp fra hovedmenyen (`gather` i `host.js`): den som åpnet det, og telefonene. Spillerne står i den rekkefølgen de ble med. Mister kontroller 1 kontakten mens andre er med, er plassen ute (`dropLost`).
+- **Et kort viser den forrige trucken** til portrettet av den nye er tegnet (`rigs`), ellers blinker det.
 - **Én spiller** ser den ekte 3D-trucken i løpet. Er det flere, har hver et kort.
 - Banekart og portretter lages i små steg mellom bildene (`ready` og `work` i `src/tv/menu.js`, `trackSteps` i `src/sim/track.js`), så ingen side stopper opp.
 
@@ -47,23 +50,32 @@ Swift sender bare det som er nede. Hva det betyr bestemmes i `src/tv/`, og prøv
 - **Fjernkontroller** (`Remote.swift` → `src/tv/remote.js`): meldingen `remote` er `[x, y, ringX, ringY, ok, play, menu]`. x og y er fingeren, ringX og ringY er piler og klikk på ringen. Siri Remote kommer fra GameController. TV-ens egen fjernkontroll (HDMI-CEC eller infrarødt) kommer som `UIPress`, også når `controllerUserInteractionEnabled` er av.
 - I menyene er fjernkontrollen et tastatur: sveip eller pil = piltast, klikk = Enter, tilbake = Esc, spill/pause = `KeyE` (neste truck).
 - I løpet er den `input.touch`: gassen går av seg selv, finger, ring og piler svinger, klikk hopper, og spill/pause eller ned er brems og rygg. Klikket som gir rakettstart hopper først når det har vært sluppet etter GO.
-- **Hvem fjernkontrollen styrer:** spiller 1 når ingen har kontroller. Er det kontrollere eller telefoner her, gir den ingen egen truck før noen velger «Kjør med fjernkontrollen også» under spillerne i løpet (`remoteSeat`). Kjørte noen med den i forrige løp (`driven`), beholder den plassen når en telefon blir med.
+- **Hvem fjernkontrollen styrer:** plassen i `platform.remoteKey`. Det er spiller 1 når ingen har kontroller. Er det kontrollere her, styrer den bare menyene til noen klikker på «Velg truck» og blir med som en egen spiller (`joinRemote`).
+- **Siri Remote 1. generasjon** har bare en flate, og `GCMicroGamepad.allowsRotation` må være av. Ellers dreier tvOS aksene når fjernkontrollen holdes på skrå, og da må man sveipe opp for å svinge til venstre.
 - **Tilbake ut av appen** krever at UIKit får trykket. JS melder `home` når hovedmenyen er øverst, og da slås `controllerUserInteractionEnabled` på. Den må meldes av før en bane bygges, for da står JavaScript stille. I løpet må tilbake eller ☰ trykkes to ganger.
 - `GCSupportsMultipleMicroGamepads` må være `true` i Info.plist, ellers får vi ikke ringen på Siri Remote 2. generasjon og nyere.
 - Et Bluetooth-tastatur sender tastene med navnene nettleseren bruker, og styrer spiller 1. `platform.typing` er true når det var det siste som ble brukt. `platform.keyboard` er alltid false, så det gir ingen spiller 2.
 - **Telefon som kontroller** er det samme som mot en iPad (`Host.swift`, `src/app/pad.js`). I to simulatorer på samme Mac må telefonen startes med `-direkte 127.0.0.1:24900` hvis noe på Mac-en stopper TLS på LAN-adressen. Da viser telefonen «Feil kode» selv om koden er riktig.
 
 ## Farten
-Målt 31.12.2026 på en Apple TV 4K fra 2017 (A10X, tvOS 26.6), den svakeste spillet støtter, på en skjerm i 50 Hz:
+Målt 1.1.2027 (menyene 31.12.2026) på en Apple TV 4K fra 2017 (A10X, tvOS 26.6), den svakeste spillet støtter, på en skjerm i 50 Hz:
 
 | Hva | Bilder i sekundet | Lengste stans |
 |---|---|---|
 | Menyene (tak på 30, som blir 25 på 50 Hz) | 25 | 0,08 s i «Velg bane», 0,24 s når trucken byttes |
-| Løp, én spiller, 1920×1080 | 50 av 50 | 0,02 s |
-| Løp, fire ruter, 1920×1080 | 22 av 25 | 0,1 s |
+| Løp, én eller to spillere | 50 av 50 | 0,04 s |
+| Løp, fire ruter i Fjorden, 86 % oppløsning | 50 av 50 | 0,03 s |
+| Løp, fire ruter i byen, 62 % oppløsning | 50 av 50 | 0,04 s |
+| De første sekundene av det aller første løpet, til oppløsningen har satt seg | 42–45 av 50 | 0,04 s |
 | Fra START til nedtellingen | – | 1,8 s (skjermen «Bygger banen») |
 
 Skjermen kan gå i 50 Hz. `platform.frameTime` gir tiden mellom bildene som faktisk er mulig, ellers tror `AdaptiveQuality` at spillet henger etter og senker oppløsningen.
+
+- **Ikke bruk `presentRenderbuffer:afterMinimumDuration:`.** På en ekte Apple TV fryser 3D-bildet da rett etter starten, mens HUD-en går videre. Simulatoren viser det ikke, så alt som gjelder visningen av bilder, må prøves på en ekte TV (`xcrun devicectl device capture screenshot`).
+- **Oppløsningen** senkes bare når det er skjermkortet som er for sent ute. Da stopper et GL-kall til det er en ledig flate, så motoren måler hvor lenge spilltråden sto uten å bruke prosessoren (`__n.waited`), og `__n.cpu` er tiden den faktisk brukte. Med `strict` går den ned alt når noen få bilder blir borte, og husker trinnet. Flaten på skjermen har alltid full størrelse, og en lavere kvalitet tegnes ved siden av og strekkes ut, så ingenting blinker.
+- **Spillet sparer selv** når mer enn 6 % av bildene kommer for sent og det er prosessoren som er for treg (`Savings` i `src/render/quality.js`, også på nettet og telefonene). Trinn 1 halverer røyken, korter rekkevidden til trær og steiner og dropper fjæringen på truckene, trinn 2 går lenger og tar bort skyggene fra neste løp, og trinn 3 setter taket til 30 bilder. Den går ned midt i løpet, men opp bare mellom løpene, og husker trinnet (`monstertruck.sparing.v1`). `?debug` viser det som «sparing». I simulatoren uten JIT sparte trinn 2 rundt 27 % av tiden til JavaScript med to ruter og 10 % med fire.
+- **Langt unna** tegnes bakken med et grovere nett, og mynter og bokser ikke i det hele tatt (`FAR` i `src/tv/platform.js`, halvert med tre eller flere ruter).
+- **HUD-en** ligger over et bilde som endres hele tiden, så alt i den settes sammen på nytt for hvert bilde. Bruk ikke `.shadow`, `.blur`, `clipShape` rundt tekst eller materialer der. `outlined` tegner omrisset inn i teksten.
 
 Tallene under er fra en M3 Max uten JIT.
 
@@ -72,15 +84,21 @@ Tallene under er fra en M3 Max uten JIT.
 | Første bane | 1,1 s (6,3 s før C++ i `Motor/World.mm`) |
 | Neste bane i samme biom | 0,4–0,9 s |
 | Ett steg i simuleringen med fem trucker | 0,16 ms |
-| JavaScript for ett bilde med én, to, fire og fem ruter | 3,5, 5,7, 11,3 og 13,6 ms |
+| JavaScript for ett bilde med én, to, tre og fire ruter (nivået lav) | 4,9, 5,0, 6,0 og 5,3 ms (4,9, 6,3, 8,7 og 9,8 ms med én rute om gangen) |
 | All lyden i et løp | 2,9 % av en kjerne |
 
 Derfor går tre eller flere ruter i 30 bilder i sekundet (`EVERY_OTHER` i `src/tv/platform.js`).
 
+**Alle rutene i én omgang:** three.js går gjennom scenen én gang per bilde, uansett hvor mange ruter det er (`src/render/panes.js`). `gl.panes(tall)` gir motoren kameraet til hver rute, `gl.inside` siler bort det en rute ikke ser, og `gl.sees(ruter)` sier hvor det neste skal vises. Hver tegning venter i `Motor/WebGL.mm` til noe endres, og gjentas så i rutene sine med riktig utsnitt og uniformer (`flush`).
+- Uniformene som er ulike fra rute til rute står i `Slots`: kameraet, retningen til lyset og skyggekartet. En shader med en annen slik uniform må få den lagt til der.
+- Alt i verdenen står stille. Det som beveger seg må merkes med `userData.moves`, ellers blir det stående.
+- Gjennomsiktige ting tegnes i samme rekkefølge i alle rutene: banen, truckene og så effektene.
+- `renderer.panes = null` tegner én rute om gangen igjen, så de to kan sammenlignes.
+
 ## Prøve uten en Apple TV
 - Simulatoren: `npm run tv`, velg en Apple TV i Xcode og trykk ⌘R. Der tegner ANGLE fra WebKit (`Motor/Simulator.h`), for Apples OpenGL ES bruker prosessoren og er ubrukelig treg. Den koden er ikke med i appen for en ekte TV.
 - `JSC_useJIT=false` i miljøet slår av JIT i simulatoren, så farten blir mer lik.
-- Startargumenter: `-side "?debug"` er parameterne fra adressen på nettet, og `-js "kode"` (bare Debug) kjøres når spillet er lastet, med `window.__game` som i testene.
+- Startargumenter: `-side "?debug"` er parameterne fra adressen på nettet (den viser også tiden til JavaScript og hvor ofte skjermkortet henger etter; `?debug&gpu` måler tiden til skjermkortet, men gjør spillet tregere), og `-js "kode"` (bare Debug) kjøres når spillet er lastet, med `window.__game` som i testene.
 - Lyden: `node ios/TV/tests/lyd/kjor.mjs` sammenligner motoren med Chrome.
 - Regnefunksjonene: `node ios/TV/tests/matte/kjor.mjs` sjekker at `SimMath.h` gir de samme tallene som `src/sim/math.js`. Er de ulike, får Apple TV andre baner enn telefonene.
 - Lerretet: `node ios/TV/tests/lerret/kjor.mjs` tegner teksturer, skilt og kart i både Chrome og `Canvas.mm` og sammenligner dem (`minne` måler minnet).

@@ -81,7 +81,7 @@ export class TvMenu {
     if (this.page === 'trucks') this.pick(dx, key ?? this.platform.remoteKey, confirm, back, !key);
     else if (confirm && key && this.view.out.some((o) => o.key === key)) this.join(key); // en som kommer til etterpå: render går til trucken
     else if (confirm) this.confirm();
-    else if (back) this.back(key);
+    else if (back) { if (!key || !this.view.out.some((o) => o.key === key)) this.back(key); } // en som ikke er med, kan ikke sende de andre tilbake
     else if (!dx && !dy) return;
     else {
       const { at } = this;

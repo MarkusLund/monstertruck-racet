@@ -174,6 +174,12 @@ test.describe('løpet', () => {
     expect(shown.menu.trucks.cards.map((c) => c.ready)).toEqual([false, false]);
   });
 
+  test('tilbake fra en som ikke er med, sender ikke de andre til truckvalget', () => {
+    const { pad } = setup({ slots: [local(0)], out: out(1) });
+    expect(pad(1, 'back')).toMatchObject({ page: 'hub' });
+    expect(pad(0, 'back')).toMatchObject({ page: 'trucks' });
+  });
+
   test('en som kommer til etterpå blir med med OK, og da er det bare hen som velger', () => {
     const { pad, calls } = setup({ out: out(1) });
     expect(pad(1, 'ok')).toMatchObject({ page: 'trucks', trucks: { cards: [{ id: 'l0', ready: true }, { id: 'l1', ready: false }] } });

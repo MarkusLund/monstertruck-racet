@@ -13,10 +13,14 @@ import { TvSoundPanel } from './soundpanel.js';
 import { TvTogether } from './together.js';
 import { show } from './ui.js';
 
-const EVERY_OTHER = 30; // bilder i sekundet med tre eller flere ruter: JavaScript uten JIT rekker ikke 60
+const WAITED = 2; // ms: så lenge må tråden ha ventet før skjermkortet får skylden
 
-// 1080p også på en 4K-TV: skjermkortet rekker ikke mer.
-const gfx = (device, building) => ({ ...gfxFor(device), steadyMenu: true, maxMp: 2.1, menuFps: 30, raceFpsMany: EVERY_OTHER, skyShare: 0.5, building });
+// Det som er så langt unna at det bare er noen få piksler, tegnes ikke eller tegnes enklere (se STANDARD i render/render.js).
+const FAR = { terrainLod: 300, smallRange: 450 };
+
+// 1080p også på en 4K-TV: skjermkortet rekker ikke mer. Ikke noe tak på bildene i løpet: på en Apple TV 4K fra 2017 går fire ruter i 50
+// av 50 når oppløsningen får gå litt ned, og er prosessoren for treg, setter Savings taket selv.
+const gfx = (device, building) => ({ ...gfxFor(device), steadyMenu: true, maxMp: 2.1, menuFps: 30, raceFpsMany: 0, strict: true, skyShare: 0.5, ...FAR, building });
 
 const LONG = 4000, AGAIN = 2500; // ms: så lenge vises en beskjed det haster å lese, og så lenge venter vi på trykk nummer to
 const RETRY = 15000; // ms til vi prøver å bli synlig for telefonene igjen
@@ -41,7 +45,7 @@ export function createPlatform() {
   bridge.onUse = () => { latest = 'pad'; };
   remote.onUse = (what) => { latest = what; };
   remote.free = () => !bridge.extra && !input?.pads[0];
-  remote.onBack = () => !now.conclude?.() && quits('tilbake'); // er man i mål, avslutter den løpet for dem som er igjen
+  remote.onBack = () => !now.conclude?.(platform.remoteKey) && quits('tilbake'); // er man i mål, avslutter den løpet for dem som er igjen
   remote.onPlay = () => !!menu?.play();
   bridge.onMenu = (p) => { if (quits(p.signs[9])) now.quit?.(); };
   bridge.onLost = (p) => {
@@ -61,6 +65,10 @@ export function createPlatform() {
     // Tiden mellom to bilder når alt går som det skal. Skjermen kan gå i 50 Hz, og da er et tak på 30 bilder i praksis 25: spillet må
     // ikke tro at det henger etter og senke oppløsningen.
     frameTime(cap) { const ms = globalThis.__n?.refresh?.() || 1000 / 60; return Math.ceil(1000 / (cap || 60) / ms - 0.25) * ms; },
+    // Er det skjermkortet som er for sent ute? Da har spilltråden stått og ventet på det i det forrige bildet, ellers bruker den hele tiden selv.
+    gpuLate: () => (globalThis.__n?.waited?.() ?? Infinity) > WAITED,
+    cpuTime: globalThis.__n?.cpu,
+    debugText: () => globalThis.__n?.times?.() ?? '',
     previewWait: Infinity, // å bygge en bane tar sekunder
     // Mens banen bygges står JavaScript stille, så Swift må vite på forhånd at tilbake ikke skal gå ut av appen.
     gfx: gfx(window.__device, () => { show('loading', true); remote.home(false); }),

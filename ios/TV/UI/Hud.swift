@@ -101,7 +101,7 @@ private struct Card: View {
             }
         }
         .monospacedDigit().padding(.leading, 18).padding(.trailing, 24).padding(.vertical, 8)
-        .background(Camp.ink.opacity(0.82)).overlay(alignment: .trailing) { color.frame(width: 8) }.clipShape(.rect(cornerRadius: 14))
+        .background { Camp.ink.opacity(0.82).overlay(alignment: .trailing) { color.frame(width: 8) }.clipShape(.rect(cornerRadius: 14)) } // bare bakgrunnen klippes, ikke hver tekst
     }
 }
 
@@ -354,8 +354,10 @@ private struct Center: View {
                     Text(row.gap.text).monospacedDigit().opacity(0.75).minimumScaleFactor(0.7)
                 }
                 .font(.camp(24)).padding(.leading, 16).padding(.trailing, 10).frame(height: 44)
-                .background { Color(hex: 0x131722).overlay(alignment: .bottom) { color.frame(height: 4).scaleEffect(x: row.share.number, anchor: .leading) } }
-                .overlay(alignment: .leading) { color.frame(width: 7) }.clipShape(.rect(cornerRadius: 9))
+                .background {
+                    Color(hex: 0x131722).overlay(alignment: .bottom) { color.frame(height: 4).scaleEffect(x: row.share.number, anchor: .leading) }
+                        .overlay(alignment: .leading) { color.frame(width: 7) }.clipShape(.rect(cornerRadius: 9))
+                }
             }
         }
         .animation(.easeOut(duration: 0.3), value: rows.map(\.id.int))

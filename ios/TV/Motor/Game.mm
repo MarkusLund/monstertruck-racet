@@ -13,12 +13,17 @@ static __weak Game *running; // det finnes bare ett spill
 @property NSDictionary *globals;
 @end
 
+static double cpuTime(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e6; }
+
 @implementation Game {
     NSThread *_thread;
     JSGlobalContextRef _js;
     JSObjectRef _frame;
     CADisplayLink *_link;
     NSUInteger _errors;
+    BOOL _measure; // «gpu» i -side: mål skjermkortet for seg
+    double _script, _show, _gpu, _wait; // glattede tider i ms. _wait: så lenge vi sto og ventet på skjermkortet
+    double _waited; // det samme for det forrige bildet, uten glatting
 }
 
 + (NSString *)query {
@@ -30,6 +35,7 @@ static __weak Game *running; // det finnes bare ett spill
 - (instancetype)initWithLayer:(CALayer *)layer globals:(NSDictionary *)globals {
     self = [super init];
     gameLayer = layer;
+    _measure = [[Game.query componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"?&"]] containsObject:@"gpu"];
     _globals = globals;
     running = self;
     return self;
@@ -72,6 +78,15 @@ static id parse(const std::string &s) { return [NSJSONSerialization JSONObjectWi
     set(_js, n, "globals", json(_js, _globals));
     def<[]() -> double { return CACurrentMediaTime() * 1000; }>(_js, n, "now");
     def<[]() -> double { Game *g = running; return g ? g->_link.duration * 1000 : 0; }>(_js, n, "refresh"); // ms mellom bildene på skjermen: 16,7 på 60 Hz og 20 på 50 Hz
+    def<[]() -> double { return cpuTime(); }>(_js, n, "cpu"); // ms prosessoren har brukt på spilltråden
+    def<[]() -> double { Game *g = running; return g ? g->_waited : 0; }>(_js, n, "waited"); // ms av det forrige bildet der tråden bare ventet
+    def<[]() -> std::string {
+        Game *g = running;
+        char s[160] = "", gpu[40] = "";
+        if (g && g->_measure) snprintf(gpu, sizeof gpu, "  skjermkort %.1f ms", g->_gpu);
+        if (g) snprintf(s, sizeof s, "javascript %.1f ms  vising %.1f ms%s  venting %.1f ms", g->_script, g->_show, gpu, g->_wait);
+        return s;
+    }>(_js, n, "times");
     def<[](std::string s) { NSLog(@"SPILL %s", s.c_str()); }>(_js, n, "log");
     def<[](std::string s) { NSDictionary *m = parse(s); Game *g = running; dispatch_async(dispatch_get_main_queue(), ^{ if (g.onPost && m) g.onPost(m); }); }>(_js, n, "post");
     def<[](std::string part, std::string s) { NSString *p = @(part.c_str()); id state = parse(s); Game *g = running; dispatch_async(dispatch_get_main_queue(), ^{ if (g.onShow) g.onShow(p, state == NSNull.null ? nil : state); }); }>(_js, n, "show");
@@ -121,10 +136,21 @@ static id parse(const std::string &s) { return [NSJSONSerialization JSONObjectWi
 
 - (void)step:(CADisplayLink *)link {
     @autoreleasepool {
-        JSValueRef error = nullptr;
-        JSObjectCallAsFunction(_js, _frame, nullptr, 0, nullptr, &error);
+        // Bildet får tiden skjermen ble tegnet, som i en nettleser, og ikke tiden vi slapp til: da går spillet i jevne steg.
+        JSValueRef error = nullptr, at = JSValueMakeNumber(_js, link.timestamp * 1000);
+        const double from = CACurrentMediaTime(), worked = cpuTime();
+        JSObjectCallAsFunction(_js, _frame, nullptr, 1, &at, &error);
         if (error) [self report:error];
-        presentGL();
+        const double drawn = CACurrentMediaTime();
+        double gpu = 0;
+        if (!presentGL(_measure ? &gpu : nullptr)) return;
+        // Er skjermkortet for tregt, stopper et GL-kall til det er en ledig flate. Det er tid som går uten at prosessoren gjør noe.
+        _waited = (CACurrentMediaTime() - from - gpu) * 1000 - (cpuTime() - worked);
+        auto smooth = [](double &v, double now) { v += (now - v) * 0.05; };
+        smooth(_script, (drawn - from) * 1000);
+        smooth(_show, (CACurrentMediaTime() - drawn - gpu) * 1000);
+        smooth(_gpu, gpu * 1000);
+        smooth(_wait, _waited);
     }
 }
 

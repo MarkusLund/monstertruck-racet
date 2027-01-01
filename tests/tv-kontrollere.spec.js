@@ -422,3 +422,10 @@ test.describe('telefon og fjernkontroll sammen', () => {
     expect((await people(host)).sort()).toEqual(['local', 'peer']);
   });
 });
+
+test('skjermkortet får skylden bare når spilltråden har stått og ventet på det', () => {
+  const real = globalThis.__n;
+  const late = (waited) => { globalThis.__n = { ...real, waited: () => waited }; return platform.gpuLate(); };
+  try { expect([late(0.3), late(1.5), late(6)]).toEqual([false, false, true]); } finally { globalThis.__n = real; }
+  expect(platform.gpuLate()).toBe(true); // vet vi det ikke, er det som på nettet
+});

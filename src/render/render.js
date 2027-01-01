@@ -10,10 +10,11 @@ import { Props } from './propmesh.js';
 import { Wrecks } from './wreckmesh.js';
 import { ChaseCam } from './chasecam.js';
 import { Showroom } from './showroom.js';
-import { AdaptiveQuality } from './quality.js';
+import { AdaptiveQuality, Savings } from './quality.js';
 import { splitDepth } from './scenery-util.js';
 import { Countdown3D } from './countdown.js';
 import { Fx } from './fx.js';
+import { Panes } from './panes.js';
 import { rigKey, createTruckActor, disposeTruckActor, animateTruck } from './truckmesh.js';
 import { modelOr } from '../sim/trucks.js';
 
@@ -24,6 +25,7 @@ const INTRO = 1.4; // sekunder på slutten av nedtellingen der kameraet svinger 
 const STANDARD = {
   maxDpr: 2, maxMp: Infinity, // tak på piksler per CSS-piksel og på hele lerretet (millioner)
   minStep: 0, // laveste trinn for dynamisk oppløsning (se quality.js)
+  strict: false, // senk oppløsningen alt når noen få bilder blir borte, og husk den til neste gang (krever platform.gpuLate)
   antialias: true, preserve: true, // preserveDrawingBuffer
   shadowFew: 2048, shadowMany: 1024, // skyggekart ved 1–2 og 3–5 ruter (0 = av, bare skyggeflekken under trucken)
   halfFew: 58, halfMany: 48, // halve bredden på skyggefeltet
@@ -31,6 +33,9 @@ const STANDARD = {
   shadowsFirst: false, // alle skyggekart før rutene, så lerretet tegnes i én omgang
   range: 1, rangeMany: 0.72, // rekkevidde for dekor ved 1–2 og 3–5 ruter
   decor: 1, decorShadow: true, // andel dekor som beholdes, og om den kaster skygge
+  // Det som er så langt unna alle kameraene at det bare er noen få piksler (m, ved 1–2 ruter; halvparten ved 3–5, der rutene er halvt så høye):
+  terrainLod: Infinity, // biter av bakken lenger unna enn dette tegnes med halvt så tett nett
+  smallRange: Infinity, // mynter og bokser lenger unna enn dette tegnes ikke
   terrainCells: 440, groundTaps: 7, anisotropy: Infinity, cloudLight: true,
   skyShare: 1, // bredde og høyde på de malte himlene (vulkan, høst, måne, by) i forhold til full størrelse
   particles: 1400, pointShare: 0, // største partikkel som andel av rutehøyden (0 = 900 px)
@@ -41,6 +46,8 @@ const STANDARD = {
 const LIVE = ['maxDpr', 'maxMp', 'range', 'rangeMany', 'particles', 'pointShare', 'raceFps', 'raceFpsMany'];
 
 // Skyggekartet dekker et kvadrat rundt og foran hver truck. Skyggene tones ut mot kanten, så grensen ikke synes.
+const SAVED = 'monstertruck.sparing.v1'; // trinnene spillet sparer på: [1–2 ruter, flere, oppløsningen når gfx.strict] (se quality.js)
+const savedLevels = () => { try { return JSON.parse(localStorage.getItem(SAVED)); } catch { return null; } };
 const SHADOW_DIST = 190;
 const NEAR_HIDE = 7; // meter foran kameraet der andre trucker ikke tegnes (på den ruta)
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
@@ -98,12 +105,16 @@ export class Renderer {
     this.cameras = Array.from({ length: VIEWS }, () => new THREE.PerspectiveCamera(60, 1, 0.8, 9000));
     this.chase = this.cameras.map((c) => new ChaseCam(c));
     this.showroom = new Showroom();
+    this.panes = Panes.for(this.renderer, this.scene); // bare på Apple TV
     this.camReady = false;
     this.trucks = [];
     this.world = null;
     this.size = { w: 1, h: 1 };
-    this.adaptive = new AdaptiveQuality(this.gfx.minStep);
-    this.quality = 1;
+    const saved = savedLevels(), { minStep, strict } = this.gfx;
+    this.adaptive = new AdaptiveQuality(minStep, strict, strict ? saved?.[2] : 0);
+    this.quality = this.adaptive.value;
+    this.savings = new Savings(saved, () => this.saveLevels());
+    this.bare = !this.savings.now.shadows; // skyggene er tatt bort for å spare
 
     // Himmellys + sol. Solas skyggekart flyttes til hver spiller før hver visning tegnes.
     this.hemi = new THREE.HemisphereLight();
@@ -169,6 +180,7 @@ export class Renderer {
     this.scene.add(world);
     if (old) this.scene.remove(old);
     this.world = world;
+    this.panes?.setWorld(world);
     // Alt kompileres nå (også det som er skjult), så ingenting hakker når det dukker opp midt i løpet.
     this.renderer.compile(this.scene, this.cameras[0]);
     if (old) disposeTree(old, this.sky.env);
@@ -183,6 +195,7 @@ export class Renderer {
     freeze(this.wrecks.group);
     splitDepth(this.wrecks.group);
     this.world.add(this.wrecks.group);
+    this.panes?.setWorld(this.world);
   }
 
   // Truckene lages en gang og gjenbrukes mellom løp. Bare den som har byttet modell eller utseende bygges på nytt.
@@ -218,25 +231,34 @@ export class Renderer {
   }
 
   applyLive() {
-    this.fx.max = this.gfx.particles;
+    this.fx.max = Math.round(this.gfx.particles * this.savings.now.smoke);
     this.fx.pointShare = this.gfx.pointShare;
   }
 
   // Kalles en gang per bilde i sanntid (se quality.js). target: ønsket bildetid i ms når det er satt et bildetak.
-  adaptQuality(now, target) {
+  // gpuLate: om skjermkortet henger etter, når plattformen vet det. busy, full, racing og many: se Savings i quality.js.
+  adaptQuality(now, target, gpuLate, { busy = 0, full = target, racing = false, many = false } = {}) {
     this.adaptive.aim(target);
-    const ft = now - (this.lastFrame ?? now);
+    const ft = now - (this.lastFrame ?? now), { adaptive } = this;
     this.lastFrame = now;
-    if (!this.adaptive.frame(ft)) return;
+    if (this.savings.frame({ ft, busy, target: target || 1000 / 60, full: full || 1000 / 60, racing, many, stuck: gpuLate !== false && adaptive.step === adaptive.steps.length - 1, wait: gpuLate !== undefined && adaptive.blamed })) this.applyLive();
+    if (!racing) this.bare = !this.savings.now.shadows;
+    if (!this.adaptive.frame(ft, gpuLate)) return;
     this.quality = this.adaptive.value;
+    if (this.gfx.strict) this.saveLevels();
     this.applySize();
+  }
+
+  saveLevels() {
+    const levels = [...this.savings.levels, ...(this.gfx.strict ? [this.adaptive.step] : [])];
+    try { localStorage.setItem(SAVED, JSON.stringify(levels)); } catch { /* ingen lagring */ }
   }
 
   // Skyggekart etter hvor mange ruter som tegnes (skyggekartet tegnes én gang per rute) og hvor tungt det går.
   setDetail(views) {
     const many = views > 2, low = this.quality < 0.7, { gfx, sun } = this;
-    this.range = (many ? gfx.rangeMany : gfx.range) * (low ? 0.7 : 1);
-    const full = many ? gfx.shadowMany : gfx.shadowFew, size = low && gfx.shadowDrop ? Math.min(full, 1024) : full;
+    this.range = (many ? gfx.rangeMany : gfx.range) * (low ? 0.7 : 1) * this.savings.now.far;
+    const full = this.bare ? 0 : many ? gfx.shadowMany : gfx.shadowFew, size = low && gfx.shadowDrop ? Math.min(full, 1024) : full;
     const key = `${many} ${size}`;
     if (this.detailKey === key) return;
     this.detailKey = key;
@@ -274,7 +296,7 @@ export class Renderer {
     const { renderer, sun } = this, map = renderer.shadowMap, render = map.render;
     renderer.autoClear = false;
     map.render = (_, __, camera) => render.call(map, [sun], this.scene, camera);
-    views.forEach((ti, k) => {
+    const all = () => views.forEach((ti, k) => {
       const restore = prepare(ti, k);
       sun.shadow.map = this.shadowMaps[k] ?? null;
       renderer.render(this.empty, this.cameras[ti]);
@@ -282,6 +304,7 @@ export class Renderer {
       this.shadowMatrices[k].copy(sun.shadow.matrix);
       restore();
     });
+    if (this.panes) this.panes.withCasters(all); else all();
     map.render = render;
     map.autoUpdate = false;
   }
@@ -318,6 +341,7 @@ export class Renderer {
     this.trucks.forEach((m, i) => { m.root.visible = i < game.trucks.length; });
     game.trucks.forEach((t, i) => {
       const moved = animateTruck(this.trucks[i], pose && i === shown ? pose : t, i, game, { time, dt, snap });
+      if (!this.savings.now.rig && !pose) this.trucks[i].axles.visible = this.trucks[i].shocks.visible = this.trucks[i].links.visible = false;
       this.chase[i].update(t, game.track, dt, { snap: snap || moved, aspect, small: views.length > 2, intro });
       this.fx.applyCamera(this.cameras[i], i, time);
     });
@@ -332,25 +356,32 @@ export class Renderer {
     this.road.update(time);
     if (this.wrecks.list !== game.track.wrecks) this.swapWrecks(game.track);
     this.wrecks.update(game.wrecks, dt);
-    this.props.update(game, time);
+    const eyes = views.map((ti) => this.cameras[ti].position), reach = (views.length > 2 ? 0.5 : 1) * this.savings.now.far;
+    this.props.update(game, time, eyes, this.gfx.smallRange * reach);
+    this.scenery.coarsen(eyes, this.gfx.terrainLod * reach);
     scene.updateMatrixWorld();
 
+    const fit = (ti, k) => {
+      const cam = this.cameras[ti];
+      cam.aspect = rects[k].w / rects[k].h;
+      cam.updateProjectionMatrix();
+      return cam;
+    };
+    // En truck helt inntil kameraet ville dekket bildet for den som kjører foran den.
+    const tooNear = (ti, i) => {
+      if (i === ti) return false;
+      if (pose) return true; // i utstillingen står trucken alene
+      const { angle } = this.chase[ti], { position: p } = this.cameras[ti], fx = Math.cos(angle), fz = Math.sin(angle);
+      const dx = game.trucks[i].x - p.x, dz = game.trucks[i].z - p.z, ahead = dx * fx + dz * fz;
+      return ahead > -4 && ahead < NEAR_HIDE && Math.abs(dz * fx - dx * fz) < 4.5;
+    };
     // Alt som er eget for rute k (kamera, skyggefelt og hva som vises). Gir en funksjon som viser det skjulte igjen.
     const prepare = (ti, k) => {
-      const { w, h } = rects[k], cam = this.cameras[ti];
-      cam.aspect = w / h;
-      cam.updateProjectionMatrix();
+      const cam = fit(ti, k);
       if (pose) this.aimShadow(pose, showroom.angle + Math.PI);
       else this.aimShadow(game.trucks[ti], this.chase[ti].angle);
       this.scenery.view(cam.position, this.range);
-      // En truck helt inntil kameraet ville dekket bildet for den som kjører foran den.
-      const { angle } = this.chase[ti], fx = Math.cos(angle), fz = Math.sin(angle);
-      const hidden = this.trucks.filter((m, i) => {
-        if (i === ti || !m.root.visible) return false;
-        if (pose) return true; // i utstillingen står trucken alene
-        const dx = game.trucks[i].x - cam.position.x, dz = game.trucks[i].z - cam.position.z, ahead = dx * fx + dz * fz;
-        return ahead > -4 && ahead < NEAR_HIDE && Math.abs(dz * fx - dx * fz) < 4.5;
-      });
+      const hidden = this.trucks.filter((m, i) => m.root.visible && tooNear(ti, i));
       hidden.forEach((m) => { m.root.visible = false; });
       return () => hidden.forEach((m) => { m.root.visible = true; });
     };
@@ -362,7 +393,14 @@ export class Renderer {
     renderer.setClearColor(0x10131a); // ledige ruter (3 spillere i 2×2, 5 i 3×2) skal være mørke
     renderer.clear();
     renderer.setScissorTest(true);
-    views.forEach((ti, k) => {
+    const together = this.panes && !pose && (first || !this.sun.castShadow);
+    if (together) this.scenery.cells.forEach((c) => { c.visible = true; }); // scenery.view kan ha skjult noen av dem
+    if (together) {
+      views.forEach(fit);
+      if (first) this.sun.shadow.map = this.shadowMaps[0];
+      this.panes.setRange(this.scenery.cells, this.range);
+      this.panes.draw({ views, rects, cameras: this.cameras, trucks: this.trucks, sunDir: this.sunDir, hidden: (k, i) => tooNear(views[k], i), ...(first && { maps: this.shadowMaps, matrices: this.shadowMatrices }) });
+    } else views.forEach((ti, k) => {
       const { x, y, w, h } = rects[k];
       renderer.setViewport(x, y, w, h);
       renderer.setScissor(x, y, w, h);

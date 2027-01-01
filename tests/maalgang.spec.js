@@ -57,6 +57,33 @@ test.describe('simuleringen', () => {
     expect(b.x).toBe(a.x + 1);
   });
 
+  test('raketter og hjulstyver går mot dem som fortsatt kjører', () => {
+    const { game, step, over } = race(3, [0, 1, 2]);
+    over(0);
+    step();
+    game.trucks[1].dist = 500;
+    game.trucks[2].dist = 100;
+    game.giveItem(game.trucks[2], 'rocket');
+    expect(game.projectiles.at(-1).target).toBe(1);
+    game.giveItem(game.trucks[2], 'wheelloss');
+    expect(game.trucks.map((t) => t.noWheels > 0)).toEqual([false, true, false]);
+  });
+
+  test('plassen i mål følger med over nettet, også fra en eldre vert', () => {
+    const { game, step, over } = race(3, [0, 1, 2]);
+    over(2, 1);
+    step();
+    over(0, 300);
+    step();
+    const copy = new Game(), snap = JSON.parse(JSON.stringify(game.snapshot()));
+    copy.applySnapshot(snap);
+    expect(copy.trucks.map((t) => t.finished)).toEqual([2, false, 1]);
+    expect(copy.order().map((t) => t.id)).toEqual([2, 0, 1]);
+    const old = snap.tr.map((v) => v.map((x) => (x === 1 && v === snap.tr[2] ? true : x))); // bygg 9 og eldre sender true
+    copy.applySnapshot({ ...snap, tr: old });
+    expect(copy.trucks[2].finished).toBe(1);
+  });
+
   test('tiden og stilen til den som er i mål står, og de andres teller videre', () => {
     const stats = new RaceStats();
     stats.sync(1, 2, 0);

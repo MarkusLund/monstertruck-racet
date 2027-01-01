@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { gfxFor, watchGfx } from '../src/app/gfx.js';
-import { AdaptiveQuality } from '../src/render/quality.js';
+import { AdaptiveQuality, Savings, SAVINGS, STEPS } from '../src/render/quality.js';
+import { inPixels } from '../src/render/panes.js';
 import { open, startRace } from './helpers.js';
 import { mockApp, openApp } from './app-helpers.js';
 
@@ -86,6 +87,116 @@ test('oppløsningen pumper ikke når målet er 30 bilder/s', () => {
   expect(new AdaptiveQuality(0.74).steps).toEqual([1, 0.86, 0.74]); // laveste trinn på det høyeste nivået
 });
 
+test('oppløsningen senkes ikke når det er prosessoren som er for sen', () => {
+  const run = (late) => {
+    const q = new AdaptiveQuality(0.62);
+    q.aim(33.3);
+    let changes = 0;
+    for (let t = 0; t < 120000; t += 45) changes += q.frame(45, late);
+    return changes;
+  };
+  expect(run(false)).toBe(0);
+  expect(run(true)).toBeGreaterThan(0);
+  expect(run(undefined)).toBe(run(true)); // nettet og telefonene vet det ikke, og gjør som før
+});
+
+test('strict senker alt når noen få bilder blir borte, og husker trinnet', () => {
+  // Målt på Apple TV 4K fra 2017 med fire ruter i 50 Hz: full oppløsning gir 44 bilder i sekundet, og 0,74 gir 50.
+  const run = (strict, seconds = 60) => {
+    const q = new AdaptiveQuality(0.62, strict);
+    q.aim(20);
+    let changes = 0;
+    for (let t = 0; t < seconds * 1000;) { const ft = q.value > 0.74 ? 22.6 : 20; t += ft; changes += q.frame(ft, true); }
+    return [q.value, changes];
+  };
+  expect(run(false)).toEqual([1, 0]);
+  expect(run(true, 30)).toEqual([0.74, 2]);
+  expect(run(true)[1]).toBeLessThanOrEqual(4); // ett forsøk på å gå opp igjen, ikke en pendel
+  expect(new AdaptiveQuality(0.62, true, 2).value).toBe(0.74);
+  for (const bad of [9, -1, 1.5, 'x', null, undefined]) expect(new AdaptiveQuality(0.62, true, bad).value).toBe(1);
+});
+
+test('rutene på Apple TV fyller lerretet også når oppløsningen er senket', () => {
+  const rects = [[0, 0], [960, 0], [0, 540], [960, 540]].map(([x, y]) => ({ x, y, w: 960, h: 540 }));
+  expect(rects.map((r) => inPixels(r, 1))[3]).toEqual([960, 540, 960, 540]);
+  for (const step of STEPS) {
+    const [x, y, w, h] = inPixels(rects[3], step);
+    expect(Math.abs(x + w - 1920 * step), `${step}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(y + h - 1080 * step), `${step}`).toBeLessThanOrEqual(1);
+  }
+});
+
+test.describe('spillet sparer når prosessoren er for treg', () => {
+  const LAST = SAVINGS.length - 1;
+  // Ett løp på så mange sekunder. ms(trinn): bildetiden og tiden prosessoren bruker, [ft, busy].
+  function race(s, ms, { seconds = 60, many = true, target = 33.3, ...more } = {}) {
+    for (let t = 0; t < seconds * 1000;) { const [ft, busy] = ms(s.level); t += ft; s.frame({ ft, busy, target, racing: true, many, ...more }); }
+    const during = s.level;
+    s.frame({ ft: target, busy: 1, target, racing: false, many, ...more });
+    return during;
+  }
+  const smooth = (busy) => () => [33.3, busy];
+
+  test('ett trinn om gangen til det går jevnt, og det huskes for hvert antall ruter', () => {
+    const stored = [], s = new Savings(null, (v) => stored.push(v));
+    expect(race(s, (level) => (level < 2 ? [50, 40] : [33.3, 25]))).toBe(2);
+    expect(stored).toEqual([[0, 1], [0, 2]]);
+    expect(race(s, smooth(10), { many: false, target: 16.7 })).toBe(0);
+    expect(new Savings([0, 2]).levels).toEqual([0, 2]);
+    expect(new Savings([9, 'x']).levels).toEqual([0, 0]);
+  });
+
+  test('ett og annet bilde for sent, eller et skjermkort som er for tregt, tar ikke bort noe', () => {
+    let n = 0;
+    expect(race(new Savings(), () => [++n % 30 ? 33.3 : 66, 25])).toBe(0);
+    expect(race(new Savings(), () => [50, 10])).toBe(0);
+    expect(race(new Savings(), () => [50, 10], { stuck: true })).toBe(LAST); // oppløsningen er alt så lav den kan bli
+    expect(race(new Savings(), () => [50, 40], { wait: true })).toBe(0); // oppløsningen skal ned først
+  });
+
+  test('ting kommer tilbake mellom løpene når det er tid til overs, og sjeldnere når det ikke gikk', () => {
+    const s = new Savings([0, 2]);
+    expect(race(s, smooth(10))).toBe(2); // ikke midt i løpet
+    expect(s.level).toBe(1);
+    const slow = (level) => (level < 2 ? [50, 40] : [33.3, 10]);
+    expect(race(s, slow)).toBe(2); // det hakket igjen
+    expect(s.level).toBe(2);
+    race(s, slow);
+    expect(s.level).toBe(1); // det andre gode løpet
+    const tight = new Savings([0, 1]);
+    race(tight, smooth(25));
+    expect(tight.level).toBe(1); // jevnt, men uten tid til overs
+  });
+});
+
+test('hvert sparetrinn tegner mindre, og uten sparing er alt som før', async ({ page }) => {
+  test.setTimeout(120000);
+  await openLevel(page, 'lav');
+  await drawRace(page, 7, 2);
+  const seen = [];
+  for (const level of [0, 1, 2]) {
+    await page.evaluate((level) => { const R = window.__game.renderer; R.savings.levels = [level, level]; R.bare = !R.savings.now.shadows; R.applyLive(); }, level);
+    const { triangles } = await drawRace(page, 7, 2);
+    seen.push({ triangles, ...await page.evaluate(() => { const R = window.__game.renderer; return { smoke: R.fx.max, shadows: R.sun.castShadow, rig: R.trucks[0].axles.visible }; }) });
+  }
+  expect(seen.map(({ smoke, shadows, rig }) => [smoke, shadows, rig])).toEqual([[500, true, true], [250, true, false], [125, false, false]]);
+  expect(seen[1].triangles).toBeLessThan(seen[0].triangles);
+  expect(seen[2].triangles).toBeLessThan(seen[1].triangles);
+});
+
+test('det som er langt unna, tegnes enklere bare når det er bedt om', async ({ page }) => {
+  test.setTimeout(120000);
+  await openLevel(page, 'lav');
+  const count = async (far) => {
+    await page.evaluate((far) => { Object.assign(window.__game.renderer.gfx, far); window.__game.renderer.buildWorld(window.__game.game.track, 7); }, far);
+    return (await drawRace(page, 7, 4)).triangles;
+  };
+  await count({}); // det første løpet på siden har andre trucker enn de neste
+  const before = await count({}), near = await count({ terrainLod: 1e9, smallRange: 1e9 }), far = await count({ terrainLod: 300, smallRange: 450 });
+  expect(near).toBe(before);
+  expect(far).toBeLessThan(before * 0.9);
+});
+
 test('uten gfx er alle verdiene nettutgavens', async ({ page }) => {
   await open(page);
   await startRace(page);
@@ -96,11 +207,12 @@ test('uten gfx er alle verdiene nettutgavens', async ({ page }) => {
     return {
       antialias: a.antialias, preserve: a.preserveDrawingBuffer, ratio: R.renderer.getPixelRatio(), shadow: R.sun.shadow.mapSize.x, casts: R.sun.castShadow,
       half: R.shadowHalf, range: R.range, particles: R.fx.max, pointShare: R.fx.pointShare, terrain, first: R.gfx.shadowsFirst, fps: [R.gfx.raceFps, R.gfx.raceFpsMany, R.gfx.menuFps],
+      far: [R.gfx.terrainLod, R.gfx.smallRange].map(String),
     };
   });
   expect(v).toEqual({
     antialias: true, preserve: true, ratio: 1, shadow: 2048, casts: true, half: 58, range: 1, particles: 1400, pointShare: 0,
-    terrain: 440 * 440, first: false, fps: [0, 0, 0],
+    terrain: 440 * 440, first: false, fps: [0, 0, 0], far: ['Infinity', 'Infinity'],
   });
 });
 
@@ -140,13 +252,14 @@ test('lavt nivå tynner dekoren likt hver gang, uten å røre simuleringen', asy
   expect(low.truck).toBe(high.truck);
 });
 
-for (const level of ['lav', 'middels']) test(`det grovere bakkenettet på nivå ${level} stikker ikke opp gjennom veien`, async ({ page }) => {
+for (const [level, far] of [['lav'], ['middels'], ['lav', 'langt unna']]) test(`det grovere bakkenettet på nivå ${level}${far ? ` ${far}` : ''} stikker ikke opp gjennom veien`, async ({ page }) => {
   test.setTimeout(240000);
   await openLevel(page, level);
-  const worst = await page.evaluate(async () => {
+  const worst = await page.evaluate(async (far) => {
     const { posAt, deckAt, halfWidthAt } = await import('/src/sim/track.js');
     const { groundHeight } = await import('/src/sim/terrain.js');
     const g = window.__game, G = g.game, R = g.renderer;
+    if (far) R.gfx.terrainLod = 300; // da er det et enda grovere nett ved siden av
     let worst = -Infinity;
     for (let seed = 7; seed <= 14; seed++) {
       G.newRace(seed);
@@ -156,7 +269,9 @@ for (const level of ['lav', 'middels']) test(`det grovere bakkenettet på nivå 
       R.scenery.group.children[0].traverse((o) => {
         if (!o.isMesh) return;
         const p = o.geometry.attributes.position, index = o.geometry.index;
-        for (let k = 0; k < index.count; k += 3) {
+        const { dense, sparse } = o.userData;
+        if (far && !(sparse > 0 && sparse < dense && dense + sparse === index.count)) throw new Error('mangler det grove nettet');
+        for (let k = far ? dense : 0; k < index.count; k += 3) {
           const t = [0, 1, 2].map((n) => { const i = index.getX(k + n); return [p.getX(i), p.getY(i), p.getZ(i)]; });
           const xs = t.map((v) => v[0]), zs = t.map((v) => v[2]);
           if (Math.max(...xs) - Math.min(...xs) > 60) continue;
@@ -184,7 +299,7 @@ for (const level of ['lav', 'middels']) test(`det grovere bakkenettet på nivå 
       }
     }
     return worst;
-  });
+  }, far);
   console.log(level, 'bakke over veiens underlag (m):', worst);
   expect(worst).toBeLessThan(0.03); // asfalten ligger 4 cm over underlaget
 });

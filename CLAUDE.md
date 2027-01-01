@@ -48,6 +48,7 @@ I `sim/` og `render/` hører filene sammen parvis, f.eks. `fences.js` (kollisjon
 ### Simuleringen
 - Fast tidssteg `DT = 1/60`. `game.step(inputs)` tar én input per truck (`{ throttle, steer, brake, jump }`).
 - Tilstander: `menu` → `countdown` → `racing` → `finished`.
+- **Målgang:** verten setter `game.waitFor` til plassene løpet venter på, og løpet varer til de er i mål (`game.waiting` når den første er framme) eller en som er i mål avslutter med ☰/Enter (`game.conclude`). `truck.finished` er plassen i mål, eller `false`. Kampanjen og Cloudflare-workeren setter den ikke, så der er det slutt når den første er framme. Hopp er □ eller ✕, og ✕ teller som «Kjør igjen» først `CROSS_AFTER` sekunder etter målgang.
 - Simuleringen legger hendelser i `game.events` (lyd/effekter). Kalleren tømmer listen etter hvert steg og sender dem videre i øyeblikksbildet (`s.ev`).
 
 ### Determinisme fra ett frø
@@ -120,6 +121,7 @@ Lobbyen hos verten (`main.js`): `seats()` lister alle som kan være med (lokale 
 - **Telefon som kontroller:** `?role=pad` laster bare `app/pad.js`. Hos verten er den en `peer` med `pad: true`, som får rute, lyd og vibrasjon som en lokal spiller, men ingen øyeblikksbilder. Den første tar ut vertens egen plass (`l0`), og den kommer tilbake når siste telefon er borte.
 - **Internett:** appen kobler til Cloudflare-rommet. `SIM_VERSION` (`sim/version.js`) må økes når banene eller øyeblikksbildene endres (`versjon.spec.js` sier fra), og da må gamle apper oppdateres før de kan spille på nett.
 - **Berøring:** `app/touch.js`, med markup i både `screen.js` og `pad.js`. Høyre tommel har gass og brems. Venstre har styreputa med hopp rett over, som én blokk (`data-touch="stick"`) som flyttes dit tommelen settes ned: vannrett er sving og loddrett er hopp for den samme fingeren, så hopp-drift går med én tommel. Med telefonen som ratt er hopp en rund knapp for seg. Tekstlupa til iOS (dobbelttrykk og hold) stoppes av `preventDefault` på `touchstart` og av `isTextInteractionEnabled = false` i Swift. `user-select: none` holder ikke.
+- **Sparing:** hakker det, senkes oppløsningen når skjermkortet er for tregt (`AdaptiveQuality`), og effekter og dekor tas bort i trinn når prosessoren er for treg (`Savings`, begge i `render/quality.js`). Gjelder alle tre utgavene.
 - **Grafikk:** `app/gfx.js` velger nivå (lav, middels, høy, ultra) fra brikken, varme og strømsparing. Feltene er forklart i `render/render.js`. Uten `gfx` (nettet) er alt som før. Nivåene er ikke målt på ekte enheter ennå.
 
 ### Appen for Apple TV
@@ -127,6 +129,8 @@ tvOS har ingen WKWebView, så `src/` kjører i JavaScriptCore uten JIT (rundt ti
 - **Skjermene er ikke HTML.** `platform.ui` har egne utgaver av `Menu`, `CampaignScreen`, `createScreen` og `SoundPanel` i `src/tv/`, som sender tilstanden til SwiftUI med `show(del, tilstand)`. Får en av HTML-klassene en ny metode som `host.js`, `campaign.js` eller `main.js` kaller, må TV-utgaven også få den.
 - **Nytt i nettleseren må lages:** bruker spillkoden en del av DOM, WebGL, canvas eller Web Audio som ikke er brukt før, må den legges til i `src/tv/browser.js` og `Motor/`.
 - **To utgaver av banebyggingen:** `Motor/World.mm` regner som `terrain.js`, `alongFrom` i `track.js`, `shape` i biomene, `tileNoise` og `weld`. Endres en av dem, må C++-koden endres likt.
+- **Menyen:** «Velg truck» er et eget steg der alle trykker samtidig på hver sin kontroller (`menu.each`), og så kommer banen. Se «Menyene» i `docs/tv.md`.
+- **Alle rutene i én omgang:** på Apple TV går three.js gjennom scenen én gang, og `Motor/WebGL.mm` gjentar hver tegning i rutene (`render/panes.js`). Rutene sendes i piksler på lerretet (`inPixels`), ellers blir de feil når oppløsningen er senket. Simulatoren viser ikke alt: se på skjermbilder fra en ekte TV når visningen er endret. Noe i verdenen som flytter eller dreier seg, må ha `userData.moves = true`, og en ny uniform som er ulik fra rute til rute må stå i `Slots`.
 - **Bilder:** `node scripts/tv-bilder.js` når figurer, verdener eller kampanjebaner er endret, og `node scripts/tv-ikon.js` for ikonet.
 
 ### Lyd

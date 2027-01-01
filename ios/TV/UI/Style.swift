@@ -6,12 +6,20 @@ extension Color {
     init(hex: UInt32) { self.init(.sRGB, red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
 }
 
-extension View {
-    /// Mørk kant rundt bokstavene, så de kan leses mot 3D-bildet.
-    func outlined(_ width: CGFloat = 2.5) -> some View {
-        shadow(color: Camp.ink, radius: 0.4, x: width, y: width).shadow(color: Camp.ink, radius: 0.4, x: -width, y: -width)
-            .shadow(color: Camp.ink, radius: 0.4, x: -width * 0.7, y: width * 0.7)
+/// Kanten tegnes inn i samme bilde som bokstavene, én gang. Skyggene til SwiftUI (`shadow`) blir egne lag, og dem må systemet regne ut på
+/// nytt hver gang 3D-bildet under er nytt, altså hele tiden.
+private struct Outline: TextRenderer {
+    let width: CGFloat
+    var displayPadding: EdgeInsets { let p = width * 2 + 2; return EdgeInsets(top: p, leading: p, bottom: p, trailing: p) }
+    func draw(layout: Text.Layout, in g: inout GraphicsContext) {
+        for (x, y) in [(1, 1), (-1, -1), (-0.7, 0.7)] { g.addFilter(.shadow(color: Camp.ink, radius: 0.4, x: x * width, y: y * width)) }
+        for line in layout { g.draw(line) }
     }
+}
+
+extension View {
+    /// Mørk kant rundt bokstavene i teksten, så de kan leses mot 3D-bildet.
+    func outlined(_ width: CGFloat = 2.5) -> some View { textRenderer(Outline(width: width)) }
     func blinking(_ seconds: Double) -> some View {
         phaseAnimator([1, 0.4]) { view, dim in view.opacity(dim) } animation: { _ in .easeInOut(duration: seconds) }
     }

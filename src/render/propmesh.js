@@ -187,7 +187,9 @@ export class Props {
     pool.add(this.m.compose(this.v.set(x, y, z), this.q.setFromAxisAngle(UP, rotY), scale));
   }
 
-  update(game, time) {
+  // eyes: kameraene som tegner. Mynter og bokser lenger unna alle sammen enn `range` (m) hoppes over.
+  update(game, time, eyes = [], range = Infinity) {
+    const near = range === Infinity ? () => true : (o) => eyes.some((e) => (o.x - e.x) ** 2 + (o.z - e.z) ** 2 < range * range);
     const { coins, boxes, rockets, flames, barricades, mines, lamps } = this;
     if (this.coinsOf !== game.coins || this.coinY.length !== game.coins.length) { // ny bane eller nye mynter: høyden regnes én gang
       this.coinsOf = game.coins;
@@ -196,14 +198,14 @@ export class Props {
     coins.begin();
     for (let k = 0; k < game.coins.length; k++) {
       const c = game.coins[k];
-      if (!c.taken) this.put(coins, c.x, this.coinY[k] + Math.sin(time * 2.4 + k * 0.9) * 0.16, c.z, time * 2.8 + k * 0.55);
+      if (!c.taken && near(c)) this.put(coins, c.x, this.coinY[k] + Math.sin(time * 2.4 + k * 0.9) * 0.16, c.z, time * 2.8 + k * 0.55);
     }
     coins.end();
 
     boxes.begin();
     for (let k = 0; k < game.boxes.length; k++) {
       const b = game.boxes[k];
-      if (b.cooldown > 0) continue;
+      if (b.cooldown > 0 || !near(b)) continue;
       this.m.compose(this.v.set(b.x, groundHeight(b.x, b.z) + 2.5 + Math.sin(time * 3 + k) * 0.3, b.z), this.q.setFromEuler(this.e.set(0.4, time * 1.8 + k, 0.3)), ONE);
       boxes.add(this.m);
     }
