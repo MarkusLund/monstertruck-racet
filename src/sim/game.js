@@ -1,5 +1,5 @@
-import { buildTrack, placeCoins, placeItemBoxes, posAt, wrapS, halfWidthAt, deckAt, clearOfZones } from './track.js';
-import { clearance, setTerrain, useTerrain, terrainBiome } from './terrain.js';
+import { buildTrack, placeCoins, placeItemBoxes, posAt, wrapS, halfWidthAt, clearOfZones } from './track.js';
+import { clearance, deckOver, groundHeight, setTerrain, useTerrain, terrainBiome } from './terrain.js';
 import { placePads, onPad, PAD_TURBO } from './pads.js';
 import { placeFences } from './fences.js';
 import { placeSurfaces } from './surfaces.js';
@@ -33,6 +33,7 @@ const SPIN_IMPACT = 8; // så hardt (m/s) må man rammes bakfra for å spinne
 const CRUSH_SPEED = 3, CRUSH_REACH = 1.4, CRUSH_HOP = 5.2, CRUSH_TURBO = 0.5, CRUSH_KICK = 2.5;
 const GRID_BACK = 7, GRID_SPACING = 5; // startoppstilling: alle i én rad like bak streken, jevnt fordelt sideveis (veien er 30 m bred her)
 
+const above = (t) => t.y - t.floor + t.lift; // høyden over veien (eller bakken) under trucken
 const wrapDiff = (d, length) => d - Math.round(d / length) * length;
 
 export function mulberry(seed) {
@@ -248,7 +249,7 @@ export class Game {
         const a = this.trucks[i], b = this.trucks[k];
         const dx = b.x - a.x, dz = b.z - a.z;
         const d = M.hypot(dx, dz) || 0.001;
-        if (d >= min || Math.abs(clearance(a) - clearance(b)) > 1.8 || a.rescue > 0 || b.rescue > 0 || a.plane > 0 || b.plane > 0) continue;
+        if (d >= min || Math.abs(above(a) - above(b)) > 1.8 || Math.abs(a.floor - b.floor) > 5 || a.rescue > 0 || b.rescue > 0 || a.plane > 0 || b.plane > 0) continue;
         if (this.state === 'racing' && (a.finished || b.finished)) continue; // den som er i mål, står ikke i veien
         const nx = dx / d, nz = dz / d;
         const push = (min - d) / 2;
@@ -285,7 +286,7 @@ export class Game {
     for (const bar of this.barricades) {
       for (const t of this.trucks) {
         const ds = wrapDiff(t.s - bar.s, length);
-        if (Math.abs(ds) > 4.2 || Math.abs(t.lat - bar.lat) > bar.halfWidth + 1.4 || clearance(t) > 1.4 || t.plane > 0) continue;
+        if (Math.abs(ds) > 4.2 || Math.abs(t.lat - bar.lat) > bar.halfWidth + 1.4 || above(t) > 1.4 || t.plane > 0) continue;
         if (t.shield > 0) {
           t.shield = 0;
           bar.life = 0;
@@ -329,9 +330,11 @@ export class Game {
         if (d < 3) this.hitByRocket(target);
         return false;
       }
-      p.deck += (deckAt(this.track, target.s) - p.deck) * Math.min(1, (ROCKET_SPEED * DT) / d);
+      // Høyden nærmer seg veien målet er på, også når det går en dal eller en annen vei imellom.
+      const ground = groundHeight(target.x, target.z), goal = ground + deckOver(this.track, target.s, target.x, target.z, ground), from = groundHeight(p.x, p.z) + p.deck;
       p.x += (dx / d) * ROCKET_SPEED * DT;
       p.z += (dz / d) * ROCKET_SPEED * DT;
+      p.deck = Math.max(0, from + (goal - from) * Math.min(1, (ROCKET_SPEED * DT) / d) - groundHeight(p.x, p.z));
       p.dir = M.atan2(dz, dx);
       return true;
     });
@@ -384,7 +387,7 @@ export class Game {
       t.clearDrift();
       t.say('FLY!', 2);
     } else if (item === 'rocket') {
-      this.projectiles.push({ x: t.x, z: t.z, deck: deckAt(this.track, t.s), owner: t.id, target: ahead.id, age: 0, dir: t.theta });
+      this.projectiles.push({ x: t.x, z: t.z, deck: deckOver(this.track, t.s, t.x, t.z), owner: t.id, target: ahead.id, age: 0, dir: t.theta });
       t.say('Rakett!');
     } else {
       let s = leader.s + BARRICADE_AHEAD;
@@ -455,7 +458,7 @@ export class Game {
     }
     this.crushWrecks(t);
     // Item-bokser
-    if (this.state === 'racing' && clearance(t) < 2.5) {
+    if (this.state === 'racing' && above(t) < 2.5) {
       for (const b of this.boxes) {
         if (b.cooldown > 0 || Math.abs(b.x - t.x) > BOX_RADIUS || Math.abs(b.z - t.z) > BOX_RADIUS) continue;
         if (M.hypot(b.x - t.x, b.z - t.z) < BOX_RADIUS) {

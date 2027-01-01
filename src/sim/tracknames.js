@@ -16,6 +16,8 @@ const KIND = {
   motocross: ['humpa', 'gyngestolen', 'trampolina', 'hoppeslottet', 'dumpa'],
   fjellpass: ['passet', 'toppen', 'heisen', 'kneika', 'stupet'],
   rundbane: ['karusellen', 'ringen', 'runden', 'svingen', 'rundkjøringa'],
+  knute: ['bretzelen', 'garnnøstet', 'virvaret', 'floka', 'kløveret'],
+  sloyfe: ['spiralen', 'snurren', 'korketrekkeren', 'lassoen', 'snirkelen'],
 };
 
 export function trackName(seed, biome, style) {

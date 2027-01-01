@@ -1,5 +1,5 @@
 import { posAt, curveAt, maxCurve, SPACING } from './track.js';
-import { groundHeight, clearance, roadHeight } from './terrain.js';
+import { groundHeight, deckOver, roadHeight } from './terrain.js';
 
 // Boost-pads på bakken. Plasseringen avhenger bare av banen (som lages fra frøet),
 // så verten og alle klienter får de samme padsene uten å sende noe over nettet.
@@ -14,6 +14,7 @@ export function placePads(track) {
   const groups = Math.max(4, Math.round(track.length / 300));
   const avoid = [
     ...track.jumps.map((j) => ({ s0: j.s0 - 14, s1: j.s1 + 30 })),
+    ...track.tunnels.map((t) => ({ s0: t.s0 - 20, s1: t.s1 + 10 })),
     ...track.boxRows.map((s) => ({ s0: s - 16, s1: s + 16 })),
   ];
   const spots = [];
@@ -37,7 +38,7 @@ export function placePads(track) {
   chosen.sort((a, b) => a - b);
   return chosen.flatMap((s, g) => (g % 2 ? [0] : [-4.2, 4.2]).map((lat) => {
     const p = posAt(track, s, lat);
-    return { s, lat, x: p.x, y: groundHeight(p.x, p.z), z: p.z, theta: p.theta };
+    return { s, lat, x: p.x, y: groundHeight(p.x, p.z) + deckOver(track, s, p.x, p.z), z: p.z, theta: p.theta };
   }));
 }
 
@@ -45,5 +46,5 @@ export function placePads(track) {
 export function onPad(pad, t, length) {
   let ds = t.s - pad.s;
   ds -= Math.round(ds / length) * length;
-  return Math.abs(ds) < PAD_LENGTH / 2 + 1 && Math.abs(t.lat - pad.lat) < PAD_HALF_WIDTH + 0.6 && clearance(t) < 1.5;
+  return Math.abs(ds) < PAD_LENGTH / 2 + 1 && Math.abs(t.lat - pad.lat) < PAD_HALF_WIDTH + 0.6 && t.y - t.floor < 1.5;
 }

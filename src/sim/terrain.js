@@ -1,7 +1,8 @@
 // Landskap: fjell og fjorder. Alt er deterministisk (seedet med bane-seed) så verten og klientene får identisk terreng.
-// Veien følger en egen høydeprofil langs banen (lange stigninger og utforkjøringer, flat ved start/mål).
+// Veien følger en egen høydeprofil langs banen (RISE: stigninger, utforkjøringer, trapper og daler, flat ved start/mål). Der banen krysser
+// seg selv eller går over en kløft, ligger bakken lavere enn veien (track.bridges), og i tunnelene går åsen over den (track.tunnels).
 // Utenfor barrierene går terrenget bratt over i et fjellfelt: høye tinder på den ene siden, stup ned mot fjorden på den andre.
-import { SPACING, RAMP_LEN, WALL_LAT, STYLES, alongFrom, smoothstep as smooth } from './track.js';
+import { SPACING, RAMP_LEN, WALL_LAT, WALL_MARGIN, STYLES, alongFrom, deckAt, halfWidthAt, rampAt, wrapS, smoothstep as smooth } from './track.js';
 import { BIOMES, biomeForSeed } from './biomes.js';
 import { trackName } from './tracknames.js';
 import { kernels } from './kernels.js';
@@ -23,9 +24,25 @@ const ROAD_BUMPS = 0.22; // hvor mye av de små kulene som slår inn på selve v
 const GRADIENT_EPS = 1.5;
 const FLAT_START = 10, FLAT_FADE = 16; // flat sone rundt start/mål og ramper (meter fra midtlinjen/rampen)
 const CLIFF_IN = WALL_LAT + 1.5, CLIFF_OUT = WALL_LAT + 30; // der veien slutter og fjellet tar over
+const STEEP_ROAD = 0.29; // bratteste veibakke uten bakketopper
+const SHORT = { trapp: 1.35, bolger: 1.4 }; // profiler med korte bakker kan være brattere enn karakteren ellers tillater
+const STEEP_CUT = 0.36; // bratteste bakke i en snarvei: den er kortere enn veien den går utenom, og tar den samme høyden
 const STEEPEST = 0.34; // bratteste veibakke når bakketopper legges oppå stigningen
 // Bratteste veibakke i lave landskap er en andel av det banekarakteren ber om (en strand skal ikke ha fjelloverganger).
-const CALM = { strand: 0.6, by: 0.55 };
+const CALM = { strand: 0.7, by: 0.7 };
+// Broer: dalen under har flat bunn så langt fra midten av kryssingen og stiger til veien over så mange meter. Veiene skal ligge minst
+// BRIDGE_MIN over hverandre (det er plass til kamera og hopp), og helst ikke mer enn BRIDGE_MAX.
+const VALLEY_FLAT = 24, VALLEY_SIDE = 28;
+export const BRIDGE_MIN = 8.5;
+const BRIDGE_MAX = 15;
+const DECK_BLEND = 0.6; // er veien så mye høyere enn bakken, følger den broen og ikke bakken
+const GORGE = { strand: [6.5, 2], by: [6.5, 2] }, GORGE_DEEP = [10, 9]; // dybden på kløftene: [minst, tilfeldig tillegg]
+// Tunneler: åsen over veien, og hvor langt utenfor åpningene og veien den avtar (meter).
+const HILL = 12, HILL_END = 34, HILL_RISE = 9, HILL_OUT = 26, HILL_FADE = 24;
+export const TUNNEL_ROOF = 9.4; // høyeste punkt i taket over veien
+export const TUNNEL_WALL = 1.7; // veggen står så langt utenfor asfalten
+export const FUNNEL = 24; // så langt utenfor åpningen begynner murene som leder inn i tunnelen
+const ROOM = 5; // så høyt over veien kan en truck komme i en tunnel
 const BANK_FROM = 1 / 160, BANK_FULL = 1 / 45; // doseringen starter ved denne krumningen og er full ved denne (rad per meter)
 const CUT_REACH = 34; // så langt fra midten av en snarvei terrenget rettes av for den (meter)
 const BANK_FADE = 14; // doseringen dør ut over så mange meter utenfor asfalten
@@ -47,7 +64,7 @@ const BUMPS = [[230, 4.2], [130, 3.2], [80, 2.4], [48, 1.4], [30, 0.9]];
 
 // Terrenget som er i bruk. Hvert spill (Game.terrain) har sitt eget og setter det aktivt med useTerrain før det regner: i Cloudflare-
 // workeren deler flere rom denne modulen.
-let active = null; // { track, seed, biome, params, bumps, peaks, noise, grid, profile, bank, base, water, top, cx, cz, reach, mem }
+let active = null; // { track, seed, biome, params, bumps, peaks, noise, grid, road, profile, bank, base, water, top, cx, cz, reach, mem }
 
 // Gradientstøy (Perlin) med egen seed: gir naturlige rygger, skar og daler i fjellene.
 function makeNoise(r) {
@@ -117,64 +134,171 @@ export function setTerrain(track, seed) {
   const r = mulberry((seed ^ 0x9e3779b9) >>> 0);
   const bumps = waves(r, BUMPS, params.bumpScale ?? 1);
   const peaks = waves(r, params.peaks);
-  const profile = roadProfile(track, r, STYLES[track.style].grade * (CALM[biome] ?? 1));
+  const road = roadProfile(track, r, STYLES[track.style].grade * (CALM[biome] ?? 1)); // veien
+  const profile = raiseBridges(track, road, GORGE[biome] ?? GORGE_DEEP); // bakken under den
   let base = 0;
-  for (const h of profile) base += h;
-  base /= profile.length;
+  for (const h of road) base += h;
+  base /= road.length;
   const xs = track.pts.map((p) => p.x), zs = track.pts.map((p) => p.z);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
   const reach = M.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2 + 120;
   const noise = makeNoise(mulberry((seed ^ 0x51ed27f3) >>> 0)); // egen strøm, så veiprofilen ikke endres
-  active = { track, seed, biome, params, bumps, peaks, noise, profile, bank: roadBank(track), base, cx, cz, reach, mem: {} };
+  active = { track, seed, biome, params, bumps, peaks, noise, road, profile, bank: roadBank(track), base, cx, cz, reach, mem: {} };
   active.grid = buildGrid(active);
+  coverTunnels(active);
+  track.room = headroom(track, road);
   let lo = Infinity;
-  profile.forEach((h, i) => { lo = Math.min(lo, h - Math.abs(active.bank[i]) * (track.pts[i].hw + 2)); }); // den lave kanten i doserte svinger teller med
+  road.forEach((h, i) => { lo = Math.min(lo, h - Math.abs(active.bank[i]) * (track.pts[i].hw + 2)); }); // den lave kanten i doserte svinger teller med
   active.water = params.waterBelow ? params.waterBelow(lo, base, track, active.mem) : -Infinity; // vannflaten relativt til veien (fjorden ligger godt under det laveste punktet); -Infinity = ingen vann
-  active.top = Math.max(...profile);
+  active.top = Math.max(...road);
   if (kernels.terrain) fillGrid(active);
   track.name = trackName(seed, biome, track.style);
   return active;
 }
 
-// Høyden til veien langs banen: noen få lange bølger per runde, skalert så den bratteste bakken blir grade, pluss bakketoppene
-// og bølgefeltene i track.relief.
+// Høydeprofilene: høyden for u = 0..1 rundt banen, i en vilkårlig skala. Hver stil velger blant noen av dem (rise i STYLES).
+const RISE = {
+  // Noen få lange bølger per runde.
+  aser(r) {
+    const harm = [[1, 1], [2, 0.75], [3, 0.35], [4, 0.15]].map(([k, a]) => [k, a * (0.6 + r() * 0.8), r() * Math.PI * 2]);
+    return (u) => harm.reduce((h, [k, a, ph]) => h + a * M.sin(Math.PI * 2 * k * u + ph), 0);
+  },
+  // Én lang klatring til en topp, og så rett ned igjen på kort tid (eller motsatt).
+  fjell(r) {
+    const top = 0.52 + r() * 0.16, flip = r() < 0.35, a = 0.04 + r() * 0.05, ph = r() * Math.PI * 2;
+    return knots([[0.06, 0], [top, 1], [top + 0.05, 1], [Math.min(0.94, top + 0.24), 0.02]], flip, (u) => a * M.sin(Math.PI * 10 * u + ph));
+  },
+  // Trapp: flate hyller med bratte bakker mellom, opp på den ene halvdelen av banen og ned på den andre.
+  trapp(r) {
+    const up = 2 + Math.floor(r() * 2), down = 1 + Math.floor(r() * 2), list = [[0.07, 0]];
+    for (let n = 1; n <= up; n++) { const u = 0.07 + (0.5 * n) / up; list.push([u - 0.055, (n - 1) / up], [u, n / up]); }
+    for (let n = 1; n <= down; n++) { const u = 0.6 + (0.33 * n) / down; list.push([u - 0.08, 1 - (n - 1) / down], [u, 1 - n / down]); }
+    return knots(list, r() < 0.4);
+  },
+  // Berg-og-dal-bane: bakke opp og bakke ned hele veien, mest på det ene stedet.
+  bolger(r, length) {
+    const n = Math.round(length / (150 + r() * 70)), slow = 0.5 + r() * 0.6, a = r() * Math.PI * 2, b = r() * Math.PI * 2, c = r() * Math.PI * 2;
+    return (u) => (0.7 + 0.3 * M.sin(Math.PI * 2 * u + b)) * M.sin(Math.PI * 2 * n * u + a) + slow * M.sin(Math.PI * 2 * u + c);
+  },
+  // Høyslette med en dyp dal i.
+  juv(r) {
+    const at = 0.3 + r() * 0.28, wide = 0.03 + r() * 0.08, rise = 0.15 + r() * 0.2, a = 0.05, ph = r() * Math.PI * 2;
+    return knots([[0.08, 0], [at - 0.13, rise], [at, -1], [at + wide, -1], [at + wide + 0.15, rise], [0.93, 0]], r() < 0.5, (u) => a * M.sin(Math.PI * 12 * u + ph));
+  },
+};
+
+// Myk kurve gjennom punktene [u, h], med samme høyde i begge ender. flip: kjørt motsatt vei. more: noe som legges til.
+function knots(list, flip, more = () => 0) {
+  const at = [[0, 0], ...list, [1, 0]];
+  return (x) => {
+    const u = flip ? 1 - x : x, k = Math.max(1, at.findIndex(([v]) => v >= u));
+    const [u0, h0] = at[k - 1], [u1, h1] = at[k];
+    return h0 + (h1 - h0) * (u1 > u0 ? smooth(u0, u1, u) : 1) + more(u);
+  };
+}
+
+function pickRise(rise, r) {
+  const list = Object.entries(rise);
+  let u = r() * list.reduce((sum, [, w]) => sum + w, 0);
+  for (const [name, w] of list) { if (u < w) return name; u -= w; }
+  return list[0][0];
+}
+
+// Høyden til veien langs banen: en av profilene i RISE, skalert så den bratteste bakken blir grade, med god høyde mellom delene der banen
+// krysser seg selv, pluss bakketoppene og bølgefeltene i track.relief.
 function roadProfile(track, r, grade) {
   const { count, length } = track;
-  const harm = [[1, 1], [2, 0.75], [3, 0.35], [4, 0.15]].map(([k, a]) => ({ k, a: a * (0.6 + r() * 0.8), ph: r() * Math.PI * 2 }));
-  const raw = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    const u = (i * SPACING) / length;
-    for (const h of harm) raw[i] += h.a * M.sin(Math.PI * 2 * h.k * u + h.ph);
-  }
-  // Kryssing (bro over undergang): begge veiene ligger på samme nivå ved kryssingen, så bakken under broen er entydig.
-  if (track.bridge) {
-    const { index: a, under: b } = track.bridge;
-    const v = (raw[a] + raw[b]) / 2;
-    for (const c of [a, b]) {
-      for (let i = 0; i < count; i++) {
-        const d = Math.min(Math.abs(i - c), count - Math.abs(i - c)) * SPACING;
-        const w = 1 - smooth(45, 120, d);
-        raw[i] = raw[i] + (v - raw[i]) * w;
-      }
-    }
-  }
+  const kind = pickRise(STYLES[track.style].rise, r), shape = RISE[kind](r, length);
+  const raw = Float64Array.from({ length: count }, (_, i) => shape(i / count));
+  const away = (i, c) => { const d = Math.abs(i - c); return Math.min(d, count - d) * SPACING; };
   // Flat oppstilling: rundt start/mål holdes veien på samme høyde som startstreken.
-  for (let i = 0; i < count; i++) {
-    const d = Math.min(i, count - i) * SPACING;
-    raw[i] = raw[0] + (raw[i] - raw[0]) * smooth(30, 110, d);
-  }
+  const y0 = raw[0];
+  for (let i = 0; i < count; i++) raw[i] = (raw[i] - y0) * smooth(30, 110, away(i, 0));
   let steep = 1e-6;
   for (let i = 0; i < count; i++) steep = Math.max(steep, Math.abs(raw[(i + 1) % count] - raw[i]) / SPACING);
-  const k = grade / steep;
-  const profile = Float32Array.from(raw, (h) => (h - raw[0]) * k);
-  for (const { s, half, h } of track.relief) {
+  const slope = (i) => Math.abs(road[(i + 1) % count] - road[i]) / SPACING;
+  let k = Math.min(STEEP_ROAD, grade * (SHORT[kind] ?? 1)) / steep, road;
+  for (let n = 0; n < 8; n++, k *= 0.8) { // løftene ved kryssingene kommer i tillegg til bakkene: blir summen for bratt, må bakkene bli slakere
+    road = Float32Array.from(raw, (h) => h * k);
+    crossOver(track, road, away);
+    if (road.every((_, i) => slope(i) < STEEP_ROAD) && track.shortcuts.every((c) => cutSlope(track, road, c) < STEEP_CUT)) break;
+  }
+  const hills = track.relief.map(({ s, half, h }) => {
     // Der bakken alt er bratt, blir kulen lavere, så summen aldri blir brattere enn STEEPEST.
     let g = 0;
-    for (let i = Math.ceil((s - half) / SPACING); i * SPACING < s + half; i++) g = Math.max(g, Math.abs(raw[i + 1] - raw[i]) * k / SPACING);
-    const top = Math.max(1, Math.min(h, ((STEEPEST - g) * 2 * half) / Math.PI));
-    for (let i = Math.ceil((s - half) / SPACING); i * SPACING < s + half; i++) profile[i] += (top / 2) * (1 + M.cos((Math.PI * (i * SPACING - s)) / half));
+    for (let i = Math.ceil((s - half) / SPACING); i * SPACING < s + half; i++) g = Math.max(g, slope(i));
+    return Math.max(1, Math.min(h, ((STEEPEST - g) * 2 * half) / Math.PI));
+  });
+  track.relief.forEach(({ s, half }, n) => {
+    for (let i = Math.ceil((s - half) / SPACING); i * SPACING < s + half; i++) road[i] += (hills[n] / 2) * (1 + M.cos((Math.PI * (i * SPACING - s)) / half));
+  });
+  return road;
+}
+
+// Den bratteste biten (over 10 m vei) i snarveien c.
+function cutSlope({ pts }, road, c) {
+  const lat = (c.lat0 + c.lat1) / 2, step = 5;
+  let steep = 0;
+  for (let i = Math.ceil(c.s0 / SPACING); (i + step) * SPACING <= c.s1; i++) {
+    const a = pts[i], b = pts[i + step], d = M.hypot(b.x + b.nx * lat - a.x - a.nx * lat, b.z + b.nz * lat - a.z - a.nz * lat);
+    steep = Math.max(steep, Math.abs(road[i + step] - road[i]) / d);
   }
-  return profile;
+  return steep;
+}
+
+// Kryssingene: den delen som alt ligger høyest, går over. Er det for liten (eller unødig stor) forskjell, løftes den ene og senkes den andre
+// over en lang strekning. Den nederste ligger flatt under broen. Setter track.bridges.
+const LIFT_REACH = 125;
+function crossOver(track, road, away) {
+  const { count } = track;
+  track.bridges = track.crossings.map(({ a, b }) => {
+    const [index, under] = road[a] > road[b] ? [a, b] : [b, a], half = VALLEY_FLAT + VALLEY_SIDE;
+    return { index, under, s0: index * SPACING - half, s1: index * SPACING + half };
+  });
+  const move = (c, by) => {
+    if (by) for (let i = 0; i < count; i++) road[i] += by * (1 - smooth(8, LIFT_REACH, away(i, c))) * smooth(30, 130, away(i, 0));
+  };
+  for (let pass = 0; pass < 12; pass++) {
+    for (const { index, under } of track.bridges) {
+      const gap = road[index] - road[under], by = (Math.max(BRIDGE_MIN + 0.3, Math.min(BRIDGE_MAX, gap)) - gap) / 2;
+      move(index, by);
+      move(under, -by);
+    }
+  }
+  for (const { under } of track.bridges) {
+    const y = road[under];
+    for (let i = 0; i < count; i++) { const d = away(i, under); if (d < 75) road[i] += (y - road[i]) * (1 - smooth(20, 75, d)); }
+  }
+}
+
+// Bakken under veien: som veien, unntatt under broene. Setter track.bridges for kløftene og p.deck = veiens høyde over bakken.
+function raiseBridges(track, road, [low, more]) {
+  const { pts, count, length } = track;
+  for (const { s0, s1, u } of track.gorges) track.bridges.push({ index: Math.round((s0 + s1) / 2 / SPACING), under: -1, s0, s1, depth: low + more * u });
+  track.bridges.sort((a, b) => a.s0 - b.s0);
+  for (const p of pts) p.deck = 0;
+  for (const { index, under, s0, s1, depth } of track.bridges) {
+    const mid = (s0 + s1) / 2, half = (s1 - s0) / 2, flat = under < 0 ? half * 0.35 : VALLEY_FLAT;
+    for (let i = Math.ceil(s0 / SPACING); i * SPACING < s1; i++) {
+      const p = pts[(i + count) % count], d = Math.abs(i * SPACING - mid), v = 1 - smooth(flat, half, d);
+      p.deck = Math.max(p.deck, v * (under < 0 ? depth : road[(i + count) % count] - road[under]));
+    }
+  }
+  return Float32Array.from(road, (h, i) => h - pts[i].deck);
+}
+
+// Hvor høyt over veien en truck kan komme (meter) i hvert banepunkt: lavt i tunneler og under broer. null = fritt overalt.
+function headroom(track, road) {
+  const { count, pts } = track;
+  if (!track.tunnels.length && !track.crossings.length) return null;
+  const room = new Float32Array(count).fill(Infinity);
+  const low = (s0, s1, h) => pts.forEach((p, i) => {
+    const out = Math.max(0, s0 - p.s, p.s - s1);
+    if (out < 50) room[i] = Math.min(room[i], h + 0.4 * out);
+  });
+  for (const { s0, s1 } of track.tunnels) low(s0, s1, ROOM);
+  for (const { index, under } of track.bridges) if (under >= 0) low(under * SPACING - 18, under * SPACING + 18, road[index] - road[under] - 4);
+  return room;
 }
 
 // Dosering: sidehelningen (høyde per meter mot høyre, altså negativ i høyresvinger) i hvert banepunkt. Glattet langs banen, og
@@ -190,7 +314,9 @@ function roadBank(track) {
     const c = sum / w, s = i * SPACING;
     let b = -Math.sign(c) * max * smooth(BANK_FROM, BANK_FULL, Math.abs(c)) * smooth(110, 170, Math.min(i, count - i) * SPACING);
     const near = (z) => Math.max(0, z.s0 - s, s - z.s1);
-    for (const z of track.zones) b *= smooth(2, 50, near(z));
+    for (const z of track.zones) b *= smooth(18, 60, near(z));
+    for (const z of track.gorges) b *= smooth(2, 40, near(z));
+    for (const t of track.tunnels) b *= smooth(2, 50, near(t));
     for (const j of track.jumps) b *= smooth(4, 34, near(j));
     for (const c of track.shortcuts) b *= 0.45 + 0.55 * smooth(0, 40, near(c));
     bank[i] = b;
@@ -209,7 +335,7 @@ function buildGrid({ track, profile, bank }) {
   const nz = Math.ceil((Math.max(...zs) + MARGIN - z0) / CELL) + 1;
   const size = nx * nz;
   const dist = new Float32Array(size), road = new Float32Array(size), cliff = new Float32Array(size), clear = new Float32Array(size), factor = new Float32Array(size);
-  const grid = { x0, z0, nx, nz, factor, dist, road, cliff, clear, h: new Float32Array(size).fill(NaN) };
+  const grid = { x0, z0, nx, nz, factor, dist, road, cliff, clear, h: new Float32Array(size).fill(NaN), hill: null, hillTop: null };
   const flatAt = flatPoints(track), cutAt = track.shortcuts.flatMap(shortcutPoints(track));
   if (kernels.grid) {
     const xz = (list) => Float64Array.from(list.flatMap((p) => [p.x, p.z]));
@@ -257,7 +383,11 @@ function flatPoints(track) {
   const out = [];
   const add = (i) => out.push(pts[(i + count) % count]);
   for (let o = -30; o <= 20; o += 3) add(o);
-  if (track.bridge) for (const c of [track.bridge.index, track.bridge.under]) for (let o = -30; o <= 30; o += 3) add(c + o);
+  for (const { index, under, s0, s1 } of track.bridges) {
+    for (let i = Math.floor(s0 / SPACING) - 4; i * SPACING < s1 + 8; i += 3) add(i);
+    if (under >= 0) for (let o = -30; o <= 30; o += 3) add(under + o);
+  }
+  for (const { s0, s1 } of track.tunnels) for (let s = s0 - 12; s <= s1 + 12; s += 6) add(Math.round(s / SPACING));
   for (const j of track.jumps) for (let s = j.s0 - 4; s <= j.s1 + RAMP_LEN * 0.4; s += SPACING) add(Math.round(s / SPACING));
   return out;
 }
@@ -397,10 +527,65 @@ function terrain(x, z, r, c, d, factor) {
 
 // Regner ut høyden i en node i rutenettet (hver node bare én gang; verdien avhenger ikke av rekkefølgen).
 function fillNode(g, k) {
-  if (g.h[k] === g.h[k]) return;
+  if (g.h[k] !== g.h[k]) g.h[k] = withHill(g, k, nodeHeight(g, k));
+}
+
+function nodeHeight(g, k) {
   const ix = k % g.nx;
   const y = terrain(g.x0 + ix * CELL, g.z0 + ((k - ix) / g.nx) * CELL, g.road[k], g.cliff[k], g.dist[k], g.factor[k]);
-  g.h[k] = Number.isFinite(y) ? y : g.road[k];
+  return Number.isFinite(y) ? y : g.road[k];
+}
+
+// Åsen over en tunnel: terrenget løftes mot hillTop, mest (hill = 1) tett ved veien og mindre og mindre utover.
+const withHill = (g, k, y) => (g.hill && g.hill[k] > 0 ? y + g.hill[k] * Math.max(0, g.hillTop[k] - y) : y);
+
+// Høyden på åsen over veien ved s i tunnelen t (litt ujevn), uten nedtrappingen utenfor åpningene.
+const hillAt = (t, s) => HILL * (1 + 0.1 * M.sin(s * 0.09 + t.u * 40)) + 3 * t.u * smooth(0, 30, Math.min(s - t.s0, t.s1 - s));
+
+// Åsene over tunnelene. Selve veien går i bunnen av en skjæring med bratte sider, og taket legges over når det tegnes (tunnelRoof).
+function coverTunnels({ track, road, grid: g }) {
+  if (!track.tunnels.length) return;
+  const { pts } = track, size = g.nx * g.nz, out = HILL_OUT + HILL_FADE;
+  g.hill = new Float32Array(size);
+  g.hillTop = new Float32Array(size);
+  for (const t of track.tunnels) {
+    const i0 = Math.floor((t.s0 - HILL_END) / SPACING), i1 = Math.ceil((t.s1 + HILL_END) / SPACING), some = pts.slice(i0, i1 + 1);
+    const box = [(p) => p.x, (p) => p.z].map((f) => [Math.min(...some.map(f)) - out, Math.max(...some.map(f)) + out]);
+    const range = ([a, b], o, n) => [Math.max(0, Math.ceil((a - o) / CELL)), Math.min(n - 1, Math.floor((b - o) / CELL))];
+    const [ix0, ix1] = range(box[0], g.x0, g.nx), [iz0, iz1] = range(box[1], g.z0, g.nz);
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const k = ix + iz * g.nx, x = g.x0 + ix * CELL, z = g.z0 + iz * CELL;
+        if (g.dist[k] > out) continue;
+        let i = -1, d = Infinity;
+        for (let j = i0; j <= i1; j++) { const e = (pts[j].x - x) ** 2 + (pts[j].z - z) ** 2; if (e < d) { d = e; i = j; } }
+        d = Math.sqrt(d);
+        if (d > out || d > g.dist[k] + 1) continue; // en annen del av banen er nærmere
+        const s = pts[i].s + alongFrom(pts, i, x, z), beyond = Math.max(0, t.s0 - s, s - t.s1);
+        const end = 1 - smooth(0, HILL_END, beyond);
+        if (end <= 0) continue;
+        // Skjæringen begynner rett utenfor tunnelveggen, og utenfor åpningen bak murene som leder inn.
+        const foot = pts[i].hw + TUNNEL_WALL + 1.2 + WALL_MARGIN * smooth(0, FUNNEL, beyond);
+        g.hill[k] = end * (1 - smooth(HILL_OUT, out, d));
+        g.hillTop[k] = road[i] + hillAt(t, Math.max(t.s0, Math.min(t.s1, s))) * smooth(foot, foot + HILL_RISE, d);
+      }
+    }
+  }
+}
+
+// Toppen av åsen over tunnelen i (x, z), rett over veien og skjæringen, eller -Infinity utenfor. Bare for tegningen: for trucken er det vei her.
+export function tunnelRoof(x, z) {
+  const { track, road } = active;
+  for (const t of track.tunnels) {
+    const a = track.pts[Math.round(t.s0 / SPACING)], reach = t.s1 - t.s0 + 40;
+    if (Math.abs(x - a.x) > reach || Math.abs(z - a.z) > reach) continue;
+    let i = -1, d = Infinity;
+    for (let j = Math.floor(t.s0 / SPACING) - 2; j <= t.s1 / SPACING + 2; j++) { const p = track.pts[j], e = (p.x - x) ** 2 + (p.z - z) ** 2; if (e < d) { d = e; i = j; } }
+    d = Math.sqrt(d);
+    const p = track.pts[i], s = p.s + alongFrom(track.pts, i, x, z);
+    if (d < p.hw + TUNNEL_WALL + 1.2 + HILL_RISE && s >= t.s0 && s <= t.s1) return road[i] + hillAt(t, s);
+  }
+  return -Infinity;
 }
 
 // Regner ut alle nodene på én gang med C++-koden (tallene står i samme rekkefølge i World.mm). Alle maskinene må ha det samme
@@ -414,10 +599,10 @@ function fillGrid(t) {
     g.x0, g.z0, g.nx, g.nz, mem.hx ?? 0, mem.hz ?? 0, CLIFF_IN), ...noise.tables, ...waves, g.road, g.cliff, g.dist, g.factor, h);
   for (let i = 0; i < 40; i++) {
     const k = Math.floor((i / 40) * h.length), y = h[k], x = t.cx + (i - 20) * 170, z = t.cz + ((i * 7) % 40 - 20) * 170;
-    h[k] = NaN;
-    fillNode(g, k);
+    h[k] = nodeHeight(g, k); // rundet til Float32, som i C++
     if (h[k] !== y || Math.abs(kernels.far(x, z) - terrain(x, z, t.base, 1, 1e4, 1)) > 1e-6) { h.fill(NaN); delete kernels.terrain; return; }
   }
+  if (g.hill) g.hill.forEach((w, k) => { if (w > 0) h[k] = withHill(g, k, h[k]); });
   filled = t;
 }
 
@@ -457,6 +642,21 @@ export function groundHeight(x, z) {
 // Høyde over bakken for noe med absolutt y (terreng + hoppehøyde).
 export const clearance = (o) => o.y - groundHeight(o.x, o.z);
 
+// Hvor mye høyere enn bakken i (x, z) brodekket ligger ved s langs banen (0 utenfor broene). Dekket følger veiprofilen, ikke dalen under,
+// og går gradvis over i bakken i hver ende.
+export function deckOver(track, s, x, z, ground = groundHeight(x, z)) {
+  const deck = deckAt(track, s);
+  return deck > 0 ? (roadHeight(s) - ground) * smooth(0, DECK_BLEND, deck) : 0;
+}
+
+// Høyden over bakken til det en truck kjører på i (x, z): brodekket (det stikker en meter utenfor asfalten) og rampene.
+export function liftAt(track, s, lat, x, z, ground = groundHeight(x, z)) {
+  return rampAt(track, s, lat) + (Math.abs(lat) > halfWidthAt(track, s) + 1 ? 0 : deckOver(track, s, x, z, ground));
+}
+
+// Hvor høyt over veien en truck kan komme ved s (lavt i tunneler og under broer).
+export const roomAt = (track, s) => (track.room ? track.room[Math.floor(wrapS(track, s) / SPACING) % track.count] : Infinity);
+
 // Avstand til veiens midtlinje (omtrent), der snarveiene regnes som vei. Brukes av rendereren til å senke bakken litt under veien
 // og til å holde trær, steiner og hus unna.
 export function roadDistance(x, z) {
@@ -476,7 +676,7 @@ export const terrainGravity = () => active?.params.gravity ?? 1;
 
 // Veiprofilens høyde i avstand s langs banen (uten småkuler).
 export function roadHeight(s) {
-  return active ? profileAtRaw(active.profile, active.track, s) : 0;
+  return active ? profileAtRaw(active.road, active.track, s) : 0;
 }
 
 // Stigning (høyde per meter) i retning theta, og sidehelning (positiv mot høyre for en truck som peker i theta).

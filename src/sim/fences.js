@@ -2,11 +2,12 @@
 // tilbake til veien etter en stund). Gjerder står bare der det gir mening i landskapet:
 //  - autovern der bakken stuper ned fra veikanten (mot fjorden),
 //  - skigard der en annen del av banen ligger tett innpå (så man ikke kan skjære over), og noen strekk på flate jorder,
-//  - rekkverk langs hele broen (og ingenting ved selve kryssingen, der delene ligger over hverandre).
+//  - rekkverk langs broene (og ingenting ved selve kryssingen, der delene ligger over hverandre),
+//  - vegger i tunnelene, og murer som leder inn i dem. De er det ingen vei rundt eller over.
 // Snarveiene (track.shortcuts) holdes åpne: der står det aldri gjerde på innsiden av svingen.
 // Alt beregnes fra banen og terrenget, så verten og klientene får de samme gjerdene.
-import { WALL_LAT, WALL_MARGIN, SPACING } from './track.js';
-import { groundHeight, roadHeight } from './terrain.js';
+import { WALL_LAT, WALL_MARGIN, SPACING, smoothstep as smooth } from './track.js';
+import { groundHeight, roadHeight, FUNNEL } from './terrain.js';
 import * as M from './math.js';
 
 function mulberry(seed) {
@@ -20,11 +21,15 @@ function mulberry(seed) {
 }
 
 export const FENCE_BAND = 2; // trucken stoppes ved fenceLat innenfra og ved fenceLat + FENCE_BAND utenfra; selve gjerdet står midt imellom
-export const GUARDRAIL = 1, SKIGARD = 2, BRIDGE_RAIL = 3;
+export const GUARDRAIL = 1, SKIGARD = 2, BRIDGE_RAIL = 3, TUNNEL = 4;
 
 // Sideforskyvningen der gjerdet av slag kind stopper trucken innenfra ved banepunkt index (følger veibredden).
 export function fenceLat(track, index, kind) {
-  const hw = track.pts[index].hw;
+  const { hw, s } = track.pts[index];
+  if (kind === TUNNEL) {
+    const out = Math.min(...track.tunnels.map((t) => Math.max(0, t.s0 - s, s - t.s1)));
+    return hw - 0.4 + (WALL_MARGIN + 0.4) * smooth(0, FUNNEL, out);
+  }
   return kind === BRIDGE_RAIL ? hw - 0.4 : hw + WALL_MARGIN; // rekkverket står på brodekket, de andre på gresskanten
 }
 
@@ -38,7 +43,7 @@ export function placeFences(track, seed) {
   const rand = mulberry((seed ^ 0x2f6b1d37) >>> 0);
   const kinds = [new Uint8Array(count), new Uint8Array(count)];
   const runs = [];
-  const inZone = (s) => track.zones.some((z) => s > z.s0 && s < z.s1); // kryssingen: delene ligger over hverandre, ikke ved siden av
+  const inZone = (s) => track.zones.some((z) => s > z.s0 - 30 && s < z.s1 + 30); // kryssingen: delene ligger over hverandre, ikke ved siden av
   const far = Math.ceil(80 / SPACING); // punkter nærmere enn dette langs banen regnes som samme strekning
 
   for (let side = 0; side < 2; side++) {
@@ -69,6 +74,7 @@ export function placeFences(track, seed) {
     mark(close, SKIGARD);
     mark(drop, GUARDRAIL);
     for (let i = 0; i < count; i++) if (pts[i].deck > 0.3) kinds[side][i] = BRIDGE_RAIL;
+    for (const t of track.tunnels) for (let i = Math.ceil((t.s0 - FUNNEL) / SPACING); i * SPACING <= t.s1 + FUNNEL; i++) kinds[side][i] = TUNNEL;
     // Åpning langs snarveiene (og litt før og etter, så man kommer seg inn og ut).
     const open = new Uint8Array(count);
     for (const c of track.shortcuts) {

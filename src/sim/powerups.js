@@ -1,5 +1,5 @@
 import { STUN_TIME, IMMUNE_TIME, PLANE_TIME } from './truck.js';
-import { deckAt } from './track.js';
+import { deckOver } from './terrain.js';
 import * as M from './math.js';
 
 // Oljeflekker og miner: slippes bakover og ligger på banen. Spillogikken (kollisjon, stun/spinn) bor her,
@@ -55,10 +55,11 @@ export function pickItem(rank, r, n = 0) {
 
 // deck: høyden på brodekket fella ligger på (0 på bakken), så den bare treffer trucker på samme vei der banen krysser seg selv.
 function behind(game, t) {
-  return { x: t.x - M.cos(t.theta) * DROP_BEHIND, z: t.z - M.sin(t.theta) * DROP_BEHIND, deck: deckAt(game.track, t.s - DROP_BEHIND) };
+  const x = t.x - M.cos(t.theta) * DROP_BEHIND, z = t.z - M.sin(t.theta) * DROP_BEHIND;
+  return { x, z, deck: deckOver(game.track, t.s - DROP_BEHIND, x, z) };
 }
 
-const otherLevel = (game, t, trap) => Math.abs(deckAt(game.track, t.s) - (trap.deck ?? 0)) > 3;
+const otherLevel = (game, t, trap) => Math.abs(deckOver(game.track, t.s, t.x, t.z) - (trap.deck ?? 0)) > 5;
 
 export function dropOil(game, t) {
   game.oils.push({ ...behind(game, t), owner: t.id, age: 0, life: OIL_LIFE });

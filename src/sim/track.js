@@ -14,27 +14,30 @@ export const SPACING = 2; // avstand mellom banepunktene
 
 const WIDE_BEFORE = 60, WIDE_AFTER = 40, TAPER = 110; // full bredde fra WIDE_BEFORE før til WIDE_AFTER etter streken, så smalner veien over TAPER meter
 const STRAIGHT = 35; // banepunkter på hver side av startstreken som må være rette (70 m)
-// Bro og undergang: banen krysser seg selv ett sted. Den ene delen går på en hevet bro, den andre under.
-export const BRIDGE_H = 7; // brodekkets høyde over bakken (meter)
-const BRIDGE_PLATEAU = 25, BRIDGE_RAMP = 80; // flat topp (halvlengde) og oppkjørsel/nedkjørsel (meter)
-const BRIDGE_HALF = BRIDGE_PLATEAU + BRIDGE_RAMP;
+// Bro og undergang: der banen krysser seg selv, går den ene delen på bro over den andre. Hvilken som ligger øverst, og hvor høyt,
+// bestemmes av høydeprofilen (terrain.js).
 const CROSS_ZONE = 36; // banepunkter på hver side av kryssingen der delene får ligge tett (72 m)
-const CROSS_CLEAR = 150; // kryssingen må ligge minst så mange punkter (300 m) fra start/mål
-const BRIDGE_HALF_WIDTH = 10.5; // fast veibredde på broen og i undergangen
+const CROSS_CLEAR = 90; // kryssingen må ligge minst så mange punkter (180 m) fra start/mål
+const CROSS_APART = 50; // ... og så mange (100 m) fra neste kryssing langs banen
+const ZONE = 42; // så langt (meter) på hver side av kryssingen ligger det ingen item-bokser, pads, mynter eller sperrer
+const BRIDGE_HALF_WIDTH = 10.5; // fast veibredde på broer, i underganger og i tunneler
 const START_CLEAR = 150; // ingen ramper, bakketopper eller snarveier så nær startstreken (meter)
 
 // Banekarakterene. Karakteren styrer form, lengde, bredde, stigning, hopp, bakketopper, snarveier, underlag og vrak.
 //  weight: hvor ofte den trekkes, length: [min, maks] meter, minR: krappeste sving, grade: bratteste bakke,
 //  hw: [smal, vanlig, bred] halv veibredde, narrow/wide: sannsynlighet for smale og brede partier, bank: største dosering,
 //  jumps: ønskede hopp (i prioritert rekkefølge), crests/waves: bakketopper og bølgefelt i veiprofilen,
-//  cuts: maks antall snarveier, surfaces/wrecks: omtrentlig antall felt med annet underlag og grupper med bilvrak.
+//  cuts: maks antall snarveier, surfaces/wrecks: omtrentlig antall felt med annet underlag og grupper med bilvrak,
+//  rise: høydeprofilene den kan få, med vekt (RISE i terrain.js), tunnels/gorges: maks antall tunneler og kløfter med bro over.
 export const STYLES = {
-  fart: { weight: 0.16, length: [1450, 2300], minR: 42, grade: 0.12, hw: [10, 12, 13.5], narrow: 0.12, wide: 0.45, bank: 0.17, jumps: ['stor', 'stor', 'halv'], crests: 2, waves: 0, cuts: 1, surfaces: 3, wrecks: 2 },
-  teknisk: { weight: 0.17, length: [1100, 1850], minR: 23, grade: 0.12, hw: [8.5, 10, 12], narrow: 0.4, wide: 0.15, bank: 0.13, jumps: ['standard', 'halv', 'standard'], crests: 1, waves: 1, cuts: 3, surfaces: 6, wrecks: 3 },
-  atter: { weight: 0.25, length: [1100, 2300], minR: 24, grade: 0.18, hw: [9, 11, 13], narrow: 0.25, wide: 0.3, bank: 0.15, jumps: ['stor', 'standard', 'halv', 'standard'], crests: 1, waves: 1, cuts: 2, surfaces: 4, wrecks: 3 },
-  motocross: { weight: 0.17, length: [1100, 2100], minR: 23, grade: 0.13, hw: [9.5, 11, 13], narrow: 0.2, wide: 0.25, bank: 0.16, jumps: ['stor', 'bolge', 'standard', 'bolge', 'halv', 'standard', 'standard', 'standard'], crests: 2, waves: 2, cuts: 2, surfaces: 4, wrecks: 5 },
-  fjellpass: { weight: 0.14, length: [1450, 2300], minR: 24, grade: 0.24, hw: [8.5, 10.5, 12.5], narrow: 0.35, wide: 0.2, bank: 0.14, jumps: ['stor', 'halv', 'standard'], crests: 3, waves: 0, cuts: 2, surfaces: 4, wrecks: 2 },
-  rundbane: { weight: 0.11, length: [1100, 2300], minR: 26, grade: 0.16, hw: [9, 11.5, 13.5], narrow: 0.25, wide: 0.35, bank: 0.15, jumps: ['standard', 'stor', 'halv', 'standard'], crests: 2, waves: 1, cuts: 2, surfaces: 4, wrecks: 3 },
+  fart: { weight: 0.15, length: [1450, 2300], minR: 42, grade: 0.17, hw: [10, 12, 13.5], narrow: 0.12, wide: 0.45, bank: 0.17, jumps: ['stor', 'stor', 'halv'], crests: 2, waves: 0, cuts: 1, surfaces: 3, wrecks: 2, rise: { fjell: 3, aser: 2, trapp: 2 }, tunnels: 1, gorges: 2 },
+  teknisk: { weight: 0.13, length: [1100, 1850], minR: 23, grade: 0.2, hw: [8.5, 10, 12], narrow: 0.4, wide: 0.15, bank: 0.13, jumps: ['standard', 'halv', 'standard'], crests: 1, waves: 1, cuts: 3, surfaces: 6, wrecks: 3, rise: { trapp: 3, aser: 2, bolger: 2 }, tunnels: 1, gorges: 1 },
+  atter: { weight: 0.14, length: [1100, 2300], minR: 24, grade: 0.19, hw: [9, 11, 13], narrow: 0.25, wide: 0.3, bank: 0.15, jumps: ['stor', 'standard', 'halv', 'standard'], crests: 1, waves: 1, cuts: 2, surfaces: 4, wrecks: 3, rise: { aser: 2, fjell: 2, bolger: 1 }, tunnels: 1, gorges: 0 },
+  motocross: { weight: 0.14, length: [1100, 2100], minR: 23, grade: 0.19, hw: [9.5, 11, 13], narrow: 0.2, wide: 0.25, bank: 0.16, jumps: ['stor', 'bolge', 'standard', 'bolge', 'halv', 'standard', 'standard', 'standard'], crests: 2, waves: 2, cuts: 2, surfaces: 4, wrecks: 5, rise: { bolger: 4, trapp: 2, aser: 1 }, tunnels: 0, gorges: 1 },
+  fjellpass: { weight: 0.14, length: [1450, 2300], minR: 24, grade: 0.27, hw: [8.5, 10.5, 12.5], narrow: 0.35, wide: 0.2, bank: 0.14, jumps: ['stor', 'halv', 'standard'], crests: 3, waves: 0, cuts: 2, surfaces: 4, wrecks: 2, rise: { fjell: 4, juv: 2, trapp: 1 }, tunnels: 2, gorges: 1 },
+  rundbane: { weight: 0.08, length: [1100, 2300], minR: 26, grade: 0.2, hw: [9, 11.5, 13.5], narrow: 0.25, wide: 0.35, bank: 0.15, jumps: ['standard', 'stor', 'halv', 'standard'], crests: 2, waves: 1, cuts: 2, surfaces: 4, wrecks: 3, rise: { juv: 2, bolger: 2, fjell: 1 }, tunnels: 1, gorges: 1 },
+  knute: { weight: 0.11, length: [1300, 2500], minR: 24, grade: 0.2, hw: [9.5, 11, 12.5], narrow: 0.15, wide: 0.25, bank: 0.16, jumps: ['standard', 'halv', 'standard'], crests: 1, waves: 0, cuts: 1, surfaces: 3, wrecks: 2, rise: { aser: 2, fjell: 2 }, tunnels: 1, gorges: 0 },
+  sloyfe: { weight: 0.11, length: [1200, 2500], minR: 24, grade: 0.2, hw: [9.5, 11, 13], narrow: 0.2, wide: 0.3, bank: 0.17, jumps: ['stor', 'standard', 'halv'], crests: 1, waves: 1, cuts: 1, surfaces: 3, wrecks: 2, rise: { trapp: 2, aser: 2, fjell: 1 }, tunnels: 1, gorges: 1 },
 };
 
 export const smoothstep = (a, b, x) => {
@@ -66,8 +69,9 @@ function throughPoints(control) {
   return dense;
 }
 
-// Tett kurve langs en mangekant der hvert hjørne er en sirkelbue: { corners: [[x, z]], radii: [r] }.
-function roundedPolygon({ corners, radii }) {
+// Tett kurve langs en mangekant der hvert hjørne er en sirkelbue: { corners: [[x, z]], radii: [r] }. Hjørnene i curls tas som en
+// sløyfe i stedet: rett fram forbi hjørnet, rundt tre kvarte sirkler på yttersiden og på tvers over seg selv.
+function roundedPolygon({ corners, radii, curls = [] }) {
   const n = corners.length;
   const dense = [];
   for (let i = 0; i < n; i++) {
@@ -75,12 +79,13 @@ function roundedPolygon({ corners, radii }) {
     const la = M.hypot(a[0] - b[0], a[1] - b[1]), lc = M.hypot(c[0] - b[0], c[1] - b[1]);
     const ux = (a[0] - b[0]) / la, uz = (a[1] - b[1]) / la, vx = (c[0] - b[0]) / lc, vz = (c[1] - b[1]) / lc;
     const half = M.acos(clamp(ux * vx + uz * vz, -1, 1)) / 2; // halve vinkelen mellom kantene
-    const cut = Math.min(radii[i] / M.tan(half), la * 0.48, lc * 0.48);
-    const r = cut * M.tan(half);
-    const bx = ux + vx, bz = uz + vz, bl = M.hypot(bx, bz) || 1e-9;
+    const curl = curls.includes(i) ? -1 : 1; // sløyfa er sirkelen på motsatt side av hjørnet
+    const cut = curl * (curl < 0 ? radii[i] / M.tan(half) : Math.min(radii[i] / M.tan(half), la * 0.48, lc * 0.48));
+    const r = Math.abs(cut) * M.tan(half);
+    const bx = (ux + vx) * curl, bz = (uz + vz) * curl, bl = M.hypot(bx, bz) || 1e-9;
     const cx = b[0] + (bx / bl) * (r / M.sin(half)), cz = b[1] + (bz / bl) * (r / M.sin(half));
     const a0 = M.atan2(b[1] + uz * cut - cz, b[0] + ux * cut - cx), a1 = M.atan2(b[1] + vz * cut - cz, b[0] + vx * cut - cx);
-    const turn = M.atan2(M.sin(a1 - a0), M.cos(a1 - a0));
+    const short = M.atan2(M.sin(a1 - a0), M.cos(a1 - a0)), turn = curl < 0 ? short - Math.sign(short) * 2 * Math.PI : short;
     const steps = Math.max(2, Math.ceil((Math.abs(turn) * r) / 3));
     for (let k = 0; k <= steps; k++) dense.push([cx + r * M.cos(a0 + (turn * k) / steps), cz + r * M.sin(a0 + (turn * k) / steps)]);
   }
@@ -154,32 +159,61 @@ function curvature(pts) {
 
 const cyc = (a, b, n) => { const d = Math.abs(a - b); return Math.min(d, n - d); };
 
-// Brodekkets høyde over bakken i avstand d (meter) fra brosenteret.
-const deckProfile = (d) => BRIDGE_H * (1 - smoothstep(BRIDGE_PLATEAU, BRIDGE_HALF, d));
-
 // Overlapper strekningen s0..s1 noe i listen (av { s0, s1 })? Ingenting i listene krysser startstreken.
 const clash = (list, s0, s1, pad = 0) => list.some((r) => s0 < r.s1 + pad && s1 > r.s0 - pad);
 
-// cross: { bridge, under } = banepunktene der delen på broen og delen under krysser hverandre (eller null).
-function finish(raw, cross, style, rand) {
+// crossings: [{ a, b }] = banepunktene der to deler av banen krysser hverandre.
+function finish(raw, crossings, style, rand) {
   const count = raw.length, length = count * SPACING;
   const pts = frames(raw);
-  const k = curvature(pts);
   const track = {
-    pts, count, length, k, style, halfWidth: HALF_WIDTH, wallLat: WALL_LAT, name: '',
-    jumps: [], relief: [], shortcuts: [], bridge: null, zones: [],
+    pts, count, length, k: curvature(pts), style, halfWidth: HALF_WIDTH, wallLat: WALL_LAT, name: '',
+    jumps: [], relief: [], shortcuts: [], crossings, zones: [], tunnels: [], gorges: [],
+    bridges: [], // { index, under, s0, s1 }: veien ved index går på bro over veien ved under, eller over en kløft (-1). Fylles ut av terrain.js
   };
-  for (const p of pts) p.deck = 0;
-  if (cross) {
-    const sc = cross.bridge * SPACING, su = cross.under * SPACING;
-    for (const p of pts) p.deck = deckProfile(cyc(p.s, sc, length));
-    track.bridge = { index: cross.bridge, under: cross.under, s0: sc - BRIDGE_HALF, s1: sc + BRIDGE_HALF };
-    // Her ligger ingen item-bokser, pads, mynter eller sperrer (de ville havnet under brodekket eller blitt plukket fra feil nivå).
-    track.zones = [track.bridge, { s0: su - CROSS_ZONE * SPACING, s1: su + CROSS_ZONE * SPACING }].sort((p, q) => p.s0 - q.s0);
-  }
+  for (const p of pts) p.deck = 0; // brodekkets høyde over bakken, også fra terrain.js
+  // I sonene ville ting havnet under brodekket eller blitt plukket fra feil nivå.
+  track.zones = crossings.flatMap(({ a, b }) => [a, b]).map((i) => ({ s0: i * SPACING - ZONE, s1: i * SPACING + ZONE })).sort((p, q) => p.s0 - q.s0);
+  placeSpans(track, rand);
   placeShortcuts(track, rand);
   setWidths(track, rand);
   return track;
+}
+
+// Tunneler og kløfter: { s0, s1, u } der u er et tilfeldig tall for høyden på åsen eller dybden på kløfta. Andre deler av banen må ligge
+// så langt unna at det er plass til åsen over tunnelen og dalen under broen.
+const SPAN_CLEAR = 170, SPAN_APART = 66, SPAN_GAP = 60; // meter fra start/mål, til andre deler av banen og mellom to av dem
+function placeSpans(track, rand) {
+  const { pts, count, length } = track, style = STYLES[track.style];
+  const alone = new Map(); // banepunkt -> ligger det langt nok fra de andre delene av banen?
+  const isAlone = (i) => {
+    if (!alone.has(i)) {
+      let ok = true;
+      for (let j = 0; j < count && ok;) {
+        const d = M.hypot(pts[j].x - pts[i].x, pts[j].z - pts[i].z);
+        if (d < SPAN_APART && cyc(i, j, count) * SPACING > SPAN_APART * 2) ok = false;
+        j += Math.max(2, Math.floor((d - SPAN_APART) / SPACING));
+      }
+      alone.set(i, ok);
+    }
+    return alone.get(i);
+  };
+  const place = (list, len, bend) => {
+    const spots = [];
+    for (let s = SPAN_CLEAR; s + len < length - SPAN_CLEAR; s += 8) {
+      if (clash(track.zones, s, s + len, 45) || clash(track.tunnels, s, s + len, SPAN_GAP) || clash(track.gorges, s, s + len, SPAN_GAP)) continue;
+      if (maxCurve(track, s - 10, s + len + 10) > bend) continue;
+      let ok = true;
+      for (let i = Math.round(s / SPACING) - 10; i * SPACING < s + len + 20 && ok; i += 6) ok = isAlone(i);
+      if (ok) spots.push(s);
+    }
+    if (!spots.length) return;
+    const s0 = spots[Math.floor(rand() * spots.length)];
+    list.push({ s0, s1: s0 + len, u: rand() });
+  };
+  const tunnels = Math.floor(rand() * 0.999 + style.tunnels * 0.75), gorges = Math.floor(rand() * 0.999 + style.gorges * 0.6);
+  for (let n = 0; n < tunnels; n++) place(track.tunnels, 70 + Math.floor(rand() * 9) * 10, 1 / 46);
+  for (let n = 0; n < gorges; n++) place(track.gorges, 100 + Math.floor(rand() * 5) * 10, 1 / 75);
 }
 
 // Veibredden: skiftende smale, vanlige og brede partier, glattet så kantene aldri knekker. Fast bredde ved bro, undergang og
@@ -200,7 +234,7 @@ function setWidths(track, rand) {
   }
   for (let i = 0; i < count; i++) if (Math.abs(k[i]) > 1 / 38) target[i] = Math.max(target[i], base, 10.5);
   const w = blur(target, 14, 2);
-  const fixed = track.zones.concat(track.shortcuts);
+  const fixed = track.zones.concat(track.shortcuts, track.tunnels, track.gorges);
   for (let i = 0; i < count; i++) {
     const p = pts[i];
     let hw = clamp(w[i], MIN_HALF_WIDTH, MAX_HALF_WIDTH);
@@ -241,7 +275,7 @@ function placeShortcuts(track, rand) {
     const s0 = c.i0 * SPACING - 6, s1 = c.i1 * SPACING + 6;
     const outer = Math.min(BRIDGE_HALF_WIDTH + 13, c.minR * 0.62);
     if (outer < BRIDGE_HALF_WIDTH + 6.5 || s1 - s0 > 150) continue;
-    if (s0 < START_CLEAR || s1 > length - START_CLEAR || clash(track.zones, s0, s1, 30) || clash(track.shortcuts, s0, s1, 90)) continue;
+    if (s0 < START_CLEAR || s1 > length - START_CLEAR || clash(track.zones, s0, s1, 50) || clash(track.tunnels, s0, s1, 45) || clash(track.gorges, s0, s1, 20) || clash(track.shortcuts, s0, s1, 90)) continue;
     if (rand() < 0.3) continue;
     const near = outer + CUT_MARGIN;
     let ok = true;
@@ -277,8 +311,8 @@ function along(track, s, field) {
 // Halv veibredde i avstand s langs banen.
 export const halfWidthAt = (track, s) => along(track, s, 'hw');
 
-// Brodekkets høyde over bakken i avstand s langs banen (0 utenfor broen).
-export const deckAt = (track, s) => (track.bridge ? along(track, s, 'deck') : 0);
+// Hvor høyt veien ligger over dalbunnen på broene, i avstand s langs banen (0 ellers). Den nøyaktige høyden i et punkt er deckOver i terrain.js.
+export const deckAt = (track, s) => (track.bridges.length ? along(track, s, 'deck') : 0);
 
 // Krumning med fortegn i avstand s (positiv = svinger mot høyre).
 export const curveAt = (track, s) => track.k[Math.floor(wrapS(track, s) / SPACING) % track.count];
@@ -351,6 +385,43 @@ function figureEight(rand) {
   })));
 }
 
+// Knute: tre kryssinger (kløverknute), to kryssinger på rad (pretzel) eller to runder i hverandre (snegle). Trykkes ulikt sammen hver gang.
+function knot(rand) {
+  const kind = Math.floor(rand() * 3), jitter = Array.from({ length: 3 }, () => [0.06 * rand(), rand() * Math.PI * 2]);
+  const sx = 1 + rand() * 0.25, sz = 0.85 + rand() * 0.15, size = [66 + rand() * 18, 1, 138 + rand() * 30][kind], lobe = 1.05 + rand() * 0.25;
+  const A = 290 + rand() * 90, B = 105 + rand() * 35;
+  const flat = (v, max) => (v > max ? max + (v - max) * 0.1 : v); // den ytterste buen klemmes flat, så det blir en rett strekning til start/mål
+  const at = (t) => [
+    () => [size * (M.sin(t) + 2 * M.sin(2 * t)), -size * flat(2 * M.cos(2 * t) - M.cos(t), 2.3)],
+    () => [A * M.cos(t), B * flat(M.sin(3 * t) * (1 - 0.35 * M.cos(2 * t)), 0.95)],
+    () => [size * flat(M.cos(t) + lobe * M.cos(2 * t), 0.78 * (1 + lobe)), size * (M.sin(t) + lobe * M.sin(2 * t))],
+  ][kind]();
+  const n = 30;
+  return throughPoints(flipped(rand, Array.from({ length: n }, (_, i) => {
+    const t = (i / n) * Math.PI * 2, [x, z] = at(t);
+    let k = 1;
+    for (const [j, [a, ph]] of jitter.entries()) k += a * M.sin((j + 1) * t + ph);
+    return [x * sx * k, z * sz * k];
+  })));
+}
+
+// Sløyfebane: mangekant der ett til tre av hjørnene tas som en sløyfe over (eller under) seg selv.
+function loops(rand) {
+  const corners = shapeCorners(rand, 88 + rand() * 24, 1.2, 0.12), n = corners.length;
+  const turn = (i) => {
+    const a = corners[(i + n - 1) % n], b = corners[i], c = corners[(i + 1) % n];
+    return M.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]));
+  };
+  const sum = corners.reduce((v, _, i) => v + turn(i), 0);
+  const free = corners.map((_, i) => i).filter((i) => turn(i) * sum > 0 && Math.abs(turn(i)) > 1.2 && Math.abs(turn(i)) < 1.95); // ytterhjørnene
+  const want = 1 + Math.floor(rand() * 2.6), curls = [];
+  while (curls.length < want && free.length) {
+    const i = free.splice(Math.floor(rand() * free.length), 1)[0];
+    if (!curls.some((c) => cyc(c, i, n) < 2)) curls.push(i); // aldri to hjørner på rad
+  }
+  return roundedPolygon({ corners, radii: corners.map((_, i) => (curls.includes(i) ? 36 + rand() * 14 : 28 + rand() * 26)), curls });
+}
+
 // Fjellpass: langstrakt, med slyng langs begge langsidene og en vending i hver ende.
 function mountainPass(rand) {
   const A = 330 + rand() * 110; // halve lengden
@@ -377,6 +448,11 @@ const SHAPES = [
   [[0, 0], [3, 0], [3, 1.1], [4.4, 1.1], [4.4, 2.6], [1.4, 2.6], [1.4, 1.3], [0, 1.3]],
   [[0, 0], [4.4, 0], [4.4, 1.1], [2.9, 1.1], [2.9, 2.6], [1.5, 2.6], [1.5, 1.1], [0, 1.1]],
   [[0, 0], [2.6, 0], [3.9, 1.2], [3.9, 2.7], [2.7, 2.7], [2.2, 1.5], [1.1, 1.5], [0.9, 2.7], [0, 2.7]],
+  [[0, 0], [3, 0], [4.4, 1.3], [4.4, 2.8], [3.1, 2.8], [1.6, 1.4], [0, 1.4]], // lyn
+  [[0, 0], [4.2, 0], [2.5, 3.3], [1, 2]], // trekant
+  [[0, 0], [2.2, 1.1], [4.4, 0], [4.4, 1.5], [2.2, 2.7], [0, 1.5]], // pilspiss
+  [[0, 0], [3.6, 0], [3.6, 3], [1.2, 3], [1.2, 1.95], [2.4, 1.95], [2.4, 1], [0, 1]], // krok
+  [[0, 1.1], [1.55, 1.1], [2.2, 0], [2.9, 1.1], [4.4, 1.1], [3.3, 2.2], [3.7, 3.5], [2.2, 2.8], [0.7, 3.5], [1.1, 2.2]], // stjerne
 ];
 
 const FOLDS = [
@@ -423,12 +499,12 @@ function rhythmic(rand) {
 
 const SHAPE_OF = {
   fart: sweeping, teknisk: rhythmic, atter: figureEight, motocross: supercross, fjellpass: mountainPass,
-  rundbane: (rand) => (rand() < 0.5 ? ring(rand) : stadium(rand)),
+  rundbane: (rand) => (rand() < 0.5 ? ring(rand) : stadium(rand)), knute: knot, sloyfe: loops,
 };
 
-// Kryssingen i en lukket bane: banepunktene { a, b } (a < b) der midtlinjene krysser. null = ingen kryssing,
-// false = ugyldig (flere kryssinger eller deler som ligger langs hverandre).
-function findCrossing(pts) {
+// Kryssingene i en lukket bane: [{ a, b }] (a < b) = banepunktene der midtlinjene krysser. null = ugyldig (to kryssinger tett på hverandre,
+// eller deler som ligger langs hverandre).
+function findCrossings(pts) {
   const count = pts.length;
   const skip = Math.ceil(60 / SPACING);
   const R2 = 5 * 5;
@@ -442,16 +518,17 @@ function findCrossing(pts) {
       j += d < 100 ? 1 : Math.max(1, Math.floor((Math.sqrt(d) - 5) / SPACING));
     }
   }
-  if (!close.length) return null;
-  const [, a, b] = close.reduce((m, c) => (c[0] < m[0] ? c : m));
-  if (close.some(([, i, j]) => cyc(i, a, count) > 6 || cyc(j, b, count) > 6)) return false;
-  return { a, b };
+  close.sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2]);
+  const out = [];
+  for (const [, a, b] of close) if (!out.some((c) => cyc(a, c.a, count) <= 6 && cyc(b, c.b, count) <= 6)) out.push({ a, b });
+  const at = out.flatMap(({ a, b }) => [a, b]);
+  return at.some((p, i) => at.some((q, j) => j > i && cyc(p, q, count) < CROSS_APART)) ? null : out;
 }
 
 function valid(track) {
-  const { pts, count, bridge, k } = track;
-  const a = bridge?.index, b = bridge?.under;
-  const inZone = (i, j) => bridge && ((cyc(i, a, count) <= CROSS_ZONE && cyc(j, b, count) <= CROSS_ZONE) || (cyc(i, b, count) <= CROSS_ZONE && cyc(j, a, count) <= CROSS_ZONE));
+  const { pts, count, crossings, k } = track;
+  const near = (i, j) => cyc(i, j, count) <= CROSS_ZONE;
+  const inZone = (i, j) => crossings.some(({ a, b }) => (near(i, a) && near(j, b)) || (near(i, b) && near(j, a)));
   // Ulike deler av banen må ikke ligge for nær hverandre (unntatt ved kryssingen).
   const skip = Math.ceil(((2 * (START_HALF_WIDTH + WALL_MARGIN) + 4) * 2.2) / SPACING);
   const widest = 2 * (START_HALF_WIDTH + WALL_MARGIN) + 4;
@@ -463,23 +540,22 @@ function valid(track) {
       j += Math.max(2, Math.floor((d - widest) / SPACING));
     }
   }
-  if (bridge) {
-    // Kryssingen må være rettlinjet, tydelig skrå og langt unna start/mål.
+  // Kryssingene må være nesten rettlinjede, tydelig skrå og langt unna start/mål.
+  return crossings.every(({ a, b }) => {
     const pa = pts[a], pb = pts[b];
     if (Math.abs(pa.tx * pb.tz - pa.tz * pb.tx) < 0.7) return false;
-    for (const c of [a, b]) for (let o = -CROSS_ZONE; o <= CROSS_ZONE; o++) if (Math.abs(k[(c + o + count) % count]) > 0.012) return false;
-    if (Math.min(cyc(a, 0, count), cyc(b, 0, count)) < CROSS_CLEAR) return false;
-  }
-  return true;
+    for (const c of [a, b]) for (let o = -14; o <= 14; o++) if (Math.abs(k[(c + o + count) % count]) > 0.021) return false;
+    return Math.min(cyc(a, 0, count), cyc(b, 0, count)) >= CROSS_CLEAR;
+  });
 }
 
 // Startpunktet: midt på et rett stykke (og bort fra kryssingen), så oppstillingen alltid står på en rett strekning.
 // strict: også kreve at ingen sving i startområdet er skarpere enn 1/150 m. Gir -1 når det ikke finnes.
-function straightest(k, cross, strict) {
+function straightest(k, crossings, strict) {
   const count = k.length;
   let best = -1, bestV = Infinity;
   for (let i = 0; i < count; i++) {
-    if (cross && (cyc(i, cross.bridge, count) < CROSS_CLEAR || cyc(i, cross.under, count) < CROSS_CLEAR)) continue;
+    if (crossings.some(({ a, b }) => cyc(i, a, count) < CROSS_CLEAR || cyc(i, b, count) < CROSS_CLEAR)) continue;
     let v = 0, m = 0;
     for (let o = -STRAIGHT; o <= STRAIGHT; o++) { const c = Math.abs(k[(i + o + count) % count]); v += c; m = Math.max(m, c); }
     if (strict && m > 1 / 150) continue;
@@ -488,10 +564,10 @@ function straightest(k, cross, strict) {
   return best;
 }
 
-function rotated(raw, cross, start, style, rand) {
+function rotated(raw, crossings, start, style, rand) {
   const count = raw.length;
   const shift = (i) => (i - start + count) % count;
-  return finish(raw.map((_, i) => raw[(start + i) % count]), cross && { bridge: shift(cross.bridge), under: shift(cross.under) }, style, rand);
+  return finish(raw.map((_, i) => raw[(start + i) % count]), crossings.map(({ a, b }) => ({ a: shift(a), b: shift(b) })), style, rand);
 }
 
 // ---- Hopp og bakketopper ---------------------------------------------------------------------------------------------
@@ -516,7 +592,7 @@ export const rampHeight = (j, u) => j.h * u * (1 - (j.curve ?? 0) * (1 - u));
 function findSpot(track, rand, taken, before, after, bend, minHw = 0) {
   const spots = [];
   for (let s = START_CLEAR + before; s < track.length - START_CLEAR - after; s += 4) {
-    if (clash(track.zones, s - before, s + after, 30) || clash(track.shortcuts, s - before, s + after, 10) || clash(taken, s - before, s + after)) continue;
+    if (clash(track.zones, s - before, s + after, 50) || clash(track.tunnels, s - before, s + after, 25) || clash(track.gorges, s - before, s + after, 10) || clash(track.shortcuts, s - before, s + after, 10) || clash(taken, s - before, s + after)) continue;
     if (maxCurve(track, s - before, s + after) > bend) continue;
     if (minHw && [0, 0.33, 0.67, 1].some((u) => halfWidthAt(track, s + after * u) < minHw)) continue;
     spots.push(s);
@@ -589,19 +665,18 @@ export function* trackSteps(rand = null) {
       if (raw.length * SPACING < min || raw.length * SPACING > max) continue;
       const pts = frames(raw), k = curvature(pts);
       if (k.some((v) => Math.abs(v) > 1 / minR)) continue; // for krappe svinger
-      const found = findCrossing(pts);
-      if (found === false) continue;
-      const cross = found && (rand() < 0.5 ? { bridge: found.a, under: found.b } : { bridge: found.b, under: found.a });
-      const start = straightest(k, cross, true);
+      const crossings = findCrossings(pts);
+      if (!crossings) continue;
+      const start = straightest(k, crossings, true);
       if (start < 0) continue;
-      const t = rotated(raw, cross, start, style, rand);
+      const t = rotated(raw, crossings, start, style, rand);
       if (valid(t)) track = t;
     }
   }
   const r = rand || (() => 0.37);
   if (!track) {
     const raw = centreline(throughPoints(CONTROL));
-    track = rotated(raw, null, straightest(curvature(frames(raw)), null, false), 'rundbane', r);
+    track = rotated(raw, [], straightest(curvature(frames(raw)), [], false), 'rundbane', r);
     track.fallback = true;
   }
   yield;
@@ -611,15 +686,14 @@ export function* trackSteps(rand = null) {
   return track;
 }
 
-// Høyde over terrenget (ramper og brodekke) i punktet s langs banen med sideforskyvning lat.
-export function heightAt(track, s, lat) {
-  const deck = deckAt(track, s);
-  if (Math.abs(lat) > halfWidthAt(track, s) + (deck > 0 ? 1 : 0)) return 0; // brodekket stikker en meter utenfor asfalten
+// Høyden rampene har over veien i punktet s langs banen med sideforskyvning lat (0 der det ikke er noen rampe).
+export function rampAt(track, s, lat) {
+  if (!track.jumps.length || Math.abs(lat) > halfWidthAt(track, s)) return 0;
   const w = wrapS(track, s);
   for (const j of track.jumps) {
-    if (w >= j.s0 && w < j.s1 && lat >= (j.lat0 ?? -Infinity) && lat <= (j.lat1 ?? Infinity)) return deck + rampHeight(j, (w - j.s0) / (j.s1 - j.s0));
+    if (w >= j.s0 && w < j.s1 && lat >= (j.lat0 ?? -Infinity) && lat <= (j.lat1 ?? Infinity)) return rampHeight(j, (w - j.s0) / (j.s1 - j.s0));
   }
-  return deck;
+  return 0;
 }
 
 // ---- Item-bokser og mynter --------------------------------------------------------------------------------------------

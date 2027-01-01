@@ -1,6 +1,6 @@
-import { nearest, posAt, wrapS, heightAt, deckAt, halfWidthAt, WALL_MARGIN } from './track.js';
-import { groundHeight, groundSlope, terrainLevels, terrainGravity } from './terrain.js';
-import { fenceAt, fenceLat, FENCE_BAND } from './fences.js';
+import { nearest, posAt, wrapS, rampAt, deckAt, halfWidthAt, WALL_MARGIN } from './track.js';
+import { groundHeight, groundSlope, roadHeight, terrainLevels, terrainGravity, deckOver, liftAt, roomAt } from './terrain.js';
+import { fenceAt, fenceLat, FENCE_BAND, TUNNEL } from './fences.js';
 import { surfaceAt, SURFACE, DIRT } from './surfaces.js';
 import * as M from './math.js';
 
@@ -113,7 +113,7 @@ export class Truck {
     const p = posAt(track, s, lat);
     this.x = p.x;
     this.z = p.z;
-    this.y = groundHeight(p.x, p.z) + deckAt(track, s); // y er absolutt høyde: terreng + brodekke + hoppehøyde
+    this.y = groundHeight(p.x, p.z) + deckOver(track, s, p.x, p.z); // y er absolutt høyde: terreng + brodekke + hoppehøyde
     this.vy = 0;
     this.air = false;
     this.rampVy = 0;
@@ -123,7 +123,7 @@ export class Truck {
     this.crest = 0; // steg på rad der bakken faller raskere enn trucken ville gjort
     this.stepUp = false; // på vei opp en kant (siden på en rampe)
     this.climb = 0; // hvor fort (m/s) underlaget stiger (negativt: synker) der trucken kjører
-    this.lift = 0; // høyden rampen/broen under trucken har over bakken
+    this.lift = 0; // høyden rampen under trucken har over veien
     this.floor = this.y; // høyden til underlaget rett under trucken
     this.coyote = 0;
     this.jumpBuf = 0;
@@ -198,6 +198,13 @@ export class Truck {
     }
     this.s = wrapS(track, sNew);
     return n;
+  }
+
+  // Helningen under trucken. På broene er det veiens egen: dalen under teller ikke, og dekket er flatt på tvers.
+  slope(track) {
+    if (deckAt(track, this.s) < 1 || Math.abs(this.lat) > halfWidthAt(track, this.s) + 1) return groundSlope(this.x, this.z, this.theta);
+    const { tx, tz } = this.nearest, along = (roadHeight(this.s + 2) - roadHeight(this.s - 2)) / 4;
+    return { forward: along * (M.cos(this.theta) * tx + M.sin(this.theta) * tz), side: along * (M.cos(this.theta) * tz - M.sin(this.theta) * tx) };
   }
 
   say(text, time = 1.6) {
@@ -348,8 +355,8 @@ export class Truck {
     const p = posAt(track, s, lat);
     this.x = p.x;
     this.z = p.z;
-    this.lift = deckAt(track, s);
-    this.y = groundHeight(p.x, p.z) + this.lift;
+    this.lift = 0;
+    this.y = groundHeight(p.x, p.z) + deckOver(track, s, p.x, p.z);
     this.theta = p.theta;
     this.vx = this.vz = this.vy = this.rampVy = 0;
     this.floor = this.y;
@@ -395,11 +402,11 @@ export class Truck {
     this.clearDrift();
     this.clearTrick();
 
-    const ground = groundHeight(this.x, this.z) + heightAt(track, this.s, this.lat);
+    const ground = groundHeight(this.x, this.z) + liftAt(track, this.s, this.lat, this.x, this.z);
     if (this.plane > 0) {
       const lift = Math.min(1, (PLANE_TIME - this.plane) / PLANE_RAMP, this.plane / PLANE_RAMP);
       const f = lift * lift * (3 - 2 * lift);
-      this.y = ground + PLANE_ALTITUDE * f;
+      this.y = ground + Math.min(PLANE_ALTITUDE * f, roomAt(track, this.s)); // lavt gjennom tunneler og under broer
       this.air = true;
     } else {
       // Landing på veien: sideplasseringen klemmes innenfor asfalten.
@@ -410,12 +417,12 @@ export class Truck {
         this.z = p.z;
         this.locate(track, false);
       }
-      this.y = groundHeight(this.x, this.z) + heightAt(track, this.s, this.lat);
+      this.y = groundHeight(this.x, this.z) + liftAt(track, this.s, this.lat, this.x, this.z);
       this.vy = this.rampVy = 0;
       this.air = false;
       this.landed = true;
       this.landPower = 6;
-      this.lift = heightAt(track, this.s, this.lat);
+      this.lift = rampAt(track, this.s, this.lat);
       this.floor = this.y;
       this.vx = M.cos(this.theta) * PLANE_LAND_SPEED;
       this.vz = M.sin(this.theta) * PLANE_LAND_SPEED;
@@ -486,7 +493,7 @@ export class Truck {
     const air = this.air;
     const under = SURFACE[this.surface];
     const paved = this.onRoad;
-    const slope = air ? null : groundSlope(this.x, this.z, this.theta);
+    const slope = air ? null : this.slope(track);
     // Slipstream og strikk gir litt ekstra topp- og akselerasjon; turbo gir mye.
     const maxMul = 1 + (this.turbo > 0 ? TURBO_TOP : 0) + 0.16 * this.draft + 0.15 * this.catchup;
     // Hver mynt gir litt bedre akselerasjon (opptil +60 %).
@@ -571,25 +578,28 @@ export class Truck {
     const kind = fenceAt(track, n.index, n.lat);
     const fence = kind ? fenceLat(track, n.index, kind) : 0;
     this.hitWall = false;
-    if (kind && a > fence && a < fence + FENCE_BAND && this.y - groundHeight(this.x, this.z) - deckAt(track, this.s) < 1.2) {
+    const wall = kind === TUNNEL; // er man først kommet utenfor den (ute på åsen), skyves man mykt inn igjen
+    if (kind && a > fence && (wall ? a < hw + 2 * WALL_MARGIN : a < fence + FENCE_BAND && this.y - groundHeight(this.x, this.z) - deckOver(track, this.s, this.x, this.z) < 1.2)) {
       const side = Math.sign(n.lat);
-      const inside = Math.abs(prevLat) < fence + FENCE_BAND / 2;
-      const target = inside ? fence : fence + FENCE_BAND;
+      const inside = wall || Math.abs(prevLat) < fence + FENCE_BAND / 2;
+      const target = !inside ? fence + FENCE_BAND : wall ? Math.max(fence, a - Math.max(1, Math.abs(prevLat) < fence + 1 ? 9 : 0)) : fence;
       const move = (a - target) * side;
       this.x -= n.nx * move;
       this.z -= n.nz * move;
       const out = (this.vx * n.nx + this.vz * n.nz) * side * (inside ? 1 : -1);
       if (out > 0) { this.vx -= n.nx * out * side * (inside ? 1 : -1); this.vz -= n.nz * out * side * (inside ? 1 : -1); }
-      this.vx *= 1 - 1.5 * dt;
-      this.vz *= 1 - 1.5 * dt;
-      if (inside && !stunned && vf > -1) this.theta += angleDiff(M.atan2(n.tz, n.tx), this.theta) * 2.2 * dt;
+      // I tunnelen kommer man ikke forbi veggen, så der bremser den mindre og dreier nesa raskere.
+      const drag = 1 - (wall ? 0.5 : 1.5) * dt;
+      this.vx *= drag;
+      this.vz *= drag;
+      if (inside && !stunned && vf > -1) this.theta += angleDiff(M.atan2(n.tz, n.tx), this.theta) * (wall ? 5 : 2.2) * dt;
       this.lat = side * target;
       this.hitWall = true;
     }
 
     // Høyde: terreng og ramper, og fritt fall etter et hopp (eller når bakken faller bort under en kolle).
-    const lift = heightAt(track, this.s, this.lat);
-    const h = groundHeight(this.x, this.z) + lift;
+    const lift = rampAt(track, this.s, this.lat);
+    const h = groundHeight(this.x, this.z) + liftAt(track, this.s, this.lat, this.x, this.z);
     const climbMax = MAX_CLIMB * this.speed;
     const carried = this.climb; // loddrett fart fra forrige steg (negativ i utforbakke)
     this.climb = clamp((h - this.floor) / dt, -climbMax, climbMax);
@@ -628,6 +638,8 @@ export class Truck {
         this.land(throttle);
       }
     }
+    const room = roomAt(track, this.s);
+    if (this.air && this.y > h + room && Math.abs(this.lat) < hw + 2) { this.y = h + room; this.vy = Math.min(0, this.vy); } // taket i tunnelen, eller broen over
     this.lift = lift;
     this.floor = h;
 
@@ -635,13 +647,13 @@ export class Truck {
     // havner i fjorden eller skjærer over til en annen del av banen.
     const lat = Math.abs(this.lat);
     const deck = deckAt(track, this.s);
-    if (!this.air && lat <= hw && !this.rescue && lift === deck) { // på asfalten eller brodekket, ikke på en rampe
+    if (!this.air && lat <= hw && !this.rescue && !lift) { // på asfalten eller brodekket, ikke på en rampe
       this.safeS = this.s;
       this.safeLat = this.lat;
       this.safeDist = this.dist;
     }
     const dirt = this.surface === DIRT; // snarveier i jord er en del av banen, også utenfor asfalten
-    const beside = lat > hw && deck > 0.6 && lift === 0; // utfor broen: rekkverket stenger veien tilbake
+    const beside = lat > hw + 1 && deck > 0.6; // utfor broen: rekkverket stenger veien tilbake
     this.offTime = (lat > hw + WALL_MARGIN || beside) && !dirt && !this.rescue ? this.offTime + dt : 0;
     if (!locked) {
       if (this.y < terrainLevels().water + 0.3) this.startRescue('water');

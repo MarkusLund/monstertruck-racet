@@ -19,7 +19,7 @@ import { fmtTime } from './stats.js';
 import { clamp, esc } from './util.js';
 
 export const BIOME_NAMES = { fjord: 'Fjorden', orken: 'Ørkenen', sno: 'Vinterfjellet', strand: 'Stranda', vulkan: 'Vulkanen', host: 'Høstskogen', mane: 'Månen', by: 'Byen' };
-const STYLE_NAMES = { fart: 'Fartsbane', teknisk: 'Teknisk', atter: 'Åttetall', motocross: 'Motocross', fjellpass: 'Fjellpass', rundbane: 'Rundbane' };
+const STYLE_NAMES = { fart: 'Fartsbane', teknisk: 'Teknisk', atter: 'Åttetall', motocross: 'Motocross', fjellpass: 'Fjellpass', rundbane: 'Rundbane', knute: 'Knute', sloyfe: 'Sløyfer' };
 // Det markøren kan stå på, side for side, i rekkefølgen opp og ned blar. FIRST er der den står når siden åpnes.
 const PAGES = { hub: ['truck', 'track', 'rules', 'start'], track: ['biome', 'track'], rules: ['laps', 'ai', 'lvl'] };
 const FIRST = { hub: 'start', track: 'biome', rules: 'laps' };
