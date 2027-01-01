@@ -14,6 +14,7 @@ export function createTvHome(ctx, host) {
   function race(together) {
     home.together = together;
     home.toggle(false);
+    ctx.menu.begin(input.menuEach().find((e) => e.confirm)?.pad ?? -1);
   }
   const act = {
     race: () => race(false),
@@ -31,7 +32,6 @@ export function createTvHome(ctx, host) {
     get open() { return on && game.state === 'menu' && !ctx.campaign.open; },
     toggle(next) {
       on = next;
-      ctx.menu.show('hub'); // i løpet står markøren på START
       if (on) at = 'race';
       home.render();
     },

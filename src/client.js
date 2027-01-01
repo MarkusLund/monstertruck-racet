@@ -8,7 +8,7 @@ import { newSetup, mergeSetup, previewSeed, isTruck } from './sim/setup.js';
 import { SIM_VERSION } from './sim/version.js';
 import { lerpSnapshot } from './net.js';
 import { saved, save, savedInt } from './prefs.js';
-import { menuKeys, moveMenu, turnKeys, keysText, startText, padMenus, openPanel, racing } from './lobby.js';
+import { CROSS_AFTER, menuKeys, moveMenu, turnKeys, keysText, startText, padMenus, openPanel, racing } from './lobby.js';
 import { clamp, IDLE } from './util.js';
 
 const IN_GAP = 1000 / 30 - 2; // ms mellom `in` fra appen (slingringsmonn for to bilder på 60 Hz)
@@ -162,9 +162,10 @@ export function createClient(ctx) {
     if (panel) { if (client.status !== 'playing' || !racing(game)) panel.nav(input.menuNav(), input.confirmPressed(), input.menuBack()); }
     else if (ctx.net && inLobby()) clientMenu();
     else if (ctx.net && !watch && client.status === 'playing' && game.state === 'finished') {
-      if (input.confirmPressed(false)) ctx.net.send({ t: 'start' });
+      if (input.confirmPressed(false, game.stateTime > CROSS_AFTER)) ctx.net.send({ t: 'start' });
       else if (input.menuBack(false)) ctx.net.send({ t: 'menu' }); // tilbake til oppsettet, for alle i rommet
     }
+    else if (ctx.net && !watch && client.status === 'playing' && game.waiting && game.trucks[client.slot]?.finished && input.pressed.has('Enter')) ctx.net.send({ t: 'start' }); // verten avslutter løpet for dem som er igjen
     const inp = clientInput();
     lastInputs = [{ throttle: inp.th, steer: inp.st }];
     if (inp.jp && !client.jp) client.jn++;

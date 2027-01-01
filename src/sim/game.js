@@ -53,12 +53,16 @@ export const TRUCK_FIELDS =['x', 'y', 'z', 'theta', 'vx', 'vz', 'vy', 'roll', 'w
   'wrongWay', 'offTime', 'rescue', 'rescueWhy', 'drift', 'turbo', 'shield', 'noWheels', 'plane', 'stun', 'slick', 'draft', 'catchup',
   'steerIn', 'hop', 'airTime', 'trick', 'trickKind', 'tricks', 'surface', 'msg', 'msgTimer', 'score', 'lapsDone', 'finished'];
 
+// Rekkefølgen i løpet: de som er i mål (finished er plassen de fikk), og så etter hvor langt de er kommet. Ved uavgjort teller lavest id.
+const ahead = (a, b) => (Number(a.finished) || Infinity) - (Number(b.finished) || Infinity) || b.dist - a.dist || a.id - b.id;
+
 // Spilltilstander: 'menu' -> 'countdown' -> 'racing' -> 'finished'
 export class Game {
   constructor(rand = Math.random, players = 2) {
     this.rand = rand;
     this.trucks = [];
     this.laps = LAPS;
+    this.waitFor = []; // truckene løpet skal vare til er i mål (plassnumre). Tom: det er slutt når den første er framme
     this.setPlayers(players);
     this.state = 'menu';
     this.events = [];
@@ -139,12 +143,12 @@ export class Game {
 
   // 1 for lederen, ... N for den bakerste. Ved uavgjort teller lavest id først.
   order() {
-    return [...this.trucks].sort((a, b) => b.dist - a.dist || a.id - b.id);
+    return [...this.trucks].sort(ahead);
   }
 
   place(t) {
     let p = 1;
-    for (const o of this.trucks) if (o !== t && (o.dist > t.dist || (o.dist === t.dist && o.id < t.id))) p++;
+    for (const o of this.trucks) if (o !== t && ahead(o, t) < 0) p++;
     return p;
   }
 
@@ -189,15 +193,28 @@ export class Game {
     for (const b of this.boxes) b.cooldown = Math.max(0, b.cooldown - DT);
   }
 
-  // Først over streken vinner. Går flere i mål i samme steg, vinner den som er kommet lengst.
+  // Først over streken vinner. Går flere i mål i samme steg, kommer den som er lengst fram først. Løpet er slutt når alle i waitFor er i mål.
   checkFinish() {
-    if (this.state !== 'racing' || !this.trucks.some((t) => t.finished)) return;
-    const [first] = this.order();
-    this.winner = first.id;
-    this.finishTime = this.time;
+    if (this.state !== 'racing') return;
+    const fresh = this.trucks.filter((t) => t.finished === true).sort((a, b) => b.dist - a.dist || a.id - b.id);
+    let place = this.trucks.filter((t) => t.finished).length - fresh.length;
+    for (const t of fresh) t.finished = ++place;
+    if (!place) return;
+    const wait = this.waitFor.some((i) => this.trucks[i] && !this.trucks[i].finished);
+    for (const t of fresh) {
+      if (this.winner === null) { this.winner = t.id; this.finishTime = this.time; } else if (!this.waitFor.includes(t.id)) continue;
+      this.emit({ type: 'finish', truck: t.id, ...((wait || t.finished > 1) && { place: t.finished }), ...(wait && { wait }) });
+    }
+    if (!wait) this.conclude();
+  }
+
+  // Er vinneren i mål mens andre kjører videre?
+  get waiting() { return this.state === 'racing' && this.winner !== null; }
+
+  // Løpet er slutt. De som ikke er i mål, får plassen de har nå.
+  conclude() {
     this.state = 'finished';
     this.stateTime = 0;
-    this.emit({ type: 'finish', truck: first.id });
   }
 
   startBoost(t, perfect) {
@@ -232,6 +249,7 @@ export class Game {
         const dx = b.x - a.x, dz = b.z - a.z;
         const d = M.hypot(dx, dz) || 0.001;
         if (d >= min || Math.abs(clearance(a) - clearance(b)) > 1.8 || a.rescue > 0 || b.rescue > 0 || a.plane > 0 || b.plane > 0) continue;
+        if (this.state === 'racing' && (a.finished || b.finished)) continue; // den som er i mål, står ikke i veien
         const nx = dx / d, nz = dz / d;
         const push = (min - d) / 2;
         a.x -= nx * push; a.z -= nz * push;
@@ -424,6 +442,7 @@ export class Game {
   }
 
   afterStep(t) {
+    if (t.finished && this.state === 'racing') return; // den som er i mål, kan kjøre videre, men tar ikke noe fra de andre
     // Mynter
     for (const c of this.coins) {
       if (c.taken || Math.abs(c.x - t.x) > COIN_RADIUS || Math.abs(c.z - t.z) > COIN_RADIUS) continue;

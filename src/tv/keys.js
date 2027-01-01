@@ -26,10 +26,10 @@ export const isSingle = (kind) => /joy-?con \((l|r)\)$/i.test(kind);
 
 // Det som vises rundt om på skjermen. device: { pad }, 'keyboard' eller 'remote'.
 export function keysFor(device) {
-  if (device === 'keyboard') return { ok: 'Enter', back: 'Esc', truck: 'E', campaign: 'C', help: 'H', deal: 'R', again: 'R' };
-  if (device === 'remote') return { ok: 'Klikk', back: 'Tilbake', truck: 'playpause', remote: true };
+  if (device === 'keyboard') return { ok: 'Enter', back: 'Esc', truck: 'E', campaign: 'C', help: 'H', deal: 'R', again: 'R', end: 'Enter' };
+  if (device === 'remote') return { ok: 'Klikk', back: 'Tilbake', truck: 'playpause', end: 'Tilbake', remote: true };
   const { signs, kind } = device.pad;
-  return { ok: signs[0], back: signs[1], truck: signs[2], deal: signs[3], leave: signs[6], again: signs[9], ...(isSingle(kind) && { single: true }) };
+  return { ok: signs[0], back: signs[1], truck: signs[2], deal: signs[3], leave: signs[6], again: signs[9], end: signs[9], ...(isSingle(kind) && { single: true }) };
 }
 
 // Hva fjernkontrollene her kan: berøring med ring (2. generasjon og nyere), bare berøring (1. generasjon), eller bare piler.
@@ -48,7 +48,7 @@ const REMOTE = {
 export function helpRows(device, kinds) {
   const r = REMOTE[remoteType(kinds)], pad = device.pad, k = keysFor(device === 'remote' ? { pad: { signs: USUAL, kind: '', name: '' } } : device);
   const s = pad?.signs ?? USUAL, single = pad && isSingle(pad.kind), keyboard = device === 'keyboard';
-  const [gas, brake, steer, jump] = keyboard ? [['↑'], ['↓'], '← →', ['Mellomrom']] : single ? [[s[2]], [s[0]], 'Stikka', [s[3], s[1]]] : [[s[7]], [s[6]], 'Venstre stikke', [s[2]]];
+  const [gas, brake, steer, jump] = keyboard ? [['↑'], ['↓'], '← →', ['Mellomrom']] : single ? [[s[2]], [s[0]], 'Stikka', [s[3], s[1]]] : [[s[7]], [s[6]], 'Venstre stikke', [s[0], s[2]]];
   const row = (name, caps, text, remote, note) => ({ name, caps, text, remote, note });
   return {
     title: keyboard ? 'Tastatur' : pad?.name ?? 'Kontroller',

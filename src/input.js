@@ -227,7 +227,7 @@ export class Input {
     if (pad) {
       const l2 = this.padButton(pad, BTN_L2);
       brake = Math.max(brake, l2 > 0.04 ? l2 : 0);
-      jump = jump || this.padButton(pad, BTN_SQUARE) > 0.5;
+      jump = jump || this.padButton(pad, BTN_SQUARE) > 0.5 || this.padButton(pad, BTN_CROSS) > 0.5;
       const r2 = this.padButton(pad, BTN_R2);
       throttle = Math.max(throttle, r2 > 0.04 ? r2 : 0);
       const x = pad.axes[0] || 0;
@@ -246,11 +246,12 @@ export class Input {
     return { throttle, steer, brake, jump };
   }
 
-  // "Start / confirm" from keyboard or any controller. Etter målgang teller ikke mellomrom, for det er hoppknappen.
-  confirmPressed(space = true) {
+  // "Start / confirm" from keyboard or any controller. Etter målgang teller ikke mellomrom, for det er hoppknappen. Det er ✕ også, men
+  // den er OK på kontrolleren, så den teller igjen litt senere (cross).
+  confirmPressed(space = true, cross = true) {
     for (const c of this.pressed) if (CONFIRM_KEYS.has(c) && (space || c !== 'Space')) return true;
     for (const edges of this.padEdges.values()) {
-      if (edges.has(BTN_CROSS) || edges.has(BTN_OPTIONS)) return true;
+      if ((cross && edges.has(BTN_CROSS)) || edges.has(BTN_OPTIONS)) return true;
     }
     return false;
   }
@@ -260,15 +261,32 @@ export class Input {
   menuNav() {
     const key = (c) => (this.pressed.has(c) ? 1 : 0);
     let dx = key('ArrowRight') - key('ArrowLeft'), dy = key('ArrowDown') - key('ArrowUp'), pad = -1;
-    for (const [idx, edges] of this.padEdges) {
-      const stick = this.sticks.get(idx);
-      const x = (edges.has(BTN_DPAD_RIGHT) ? 1 : 0) - (edges.has(BTN_DPAD_LEFT) ? 1 : 0) + (stick?.dx || 0);
-      const y = (edges.has(BTN_DPAD_DOWN) ? 1 : 0) - (edges.has(BTN_DPAD_UP) ? 1 : 0) + (stick?.dy || 0);
+    for (const idx of this.padEdges.keys()) {
+      const { x, y } = this.padMove(idx);
       if (x || y) pad = this.padSlots.indexOf(idx);
       dx += x;
       dy += y;
     }
     return { dx: Math.sign(dx), dy: Math.sign(dy), pad };
+  }
+
+  // Nye utslag på d-pad og stikke i denne poll.
+  padMove(idx) {
+    const edges = this.padEdges.get(idx), stick = this.sticks.get(idx), has = (b) => (edges.has(b) ? 1 : 0);
+    return { x: has(BTN_DPAD_RIGHT) - has(BTN_DPAD_LEFT) + (stick?.dx || 0), y: has(BTN_DPAD_DOWN) - has(BTN_DPAD_UP) + (stick?.dy || 0) };
+  }
+
+  // menuNav, confirmPressed og menuBack for hver for seg, når flere velger samtidig: tastaturet (pad -1) og kontrollerne som gjorde noe.
+  menuEach() {
+    const key = (c) => (this.pressed.has(c) ? 1 : 0), list = [{
+      pad: -1, dx: key('ArrowRight') - key('ArrowLeft'), dy: key('ArrowDown') - key('ArrowUp'), confirm: [...this.pressed].some((c) => CONFIRM_KEYS.has(c)), back: this.backPressed(),
+    }];
+    this.pads.forEach((p, k) => {
+      if (!p) return;
+      const edges = this.padEdges.get(p.index), { x, y } = this.padMove(p.index), { back, brakeBack } = this.menuPad(k);
+      list.push({ pad: k, dx: Math.sign(x), dy: Math.sign(y), confirm: edges.has(BTN_CROSS) || edges.has(BTN_OPTIONS), back: back || brakeBack });
+    });
+    return list.filter((e) => e.dx || e.dy || e.confirm || e.back);
   }
 
   // Knappene spiller k trykket på kontrolleren sin i menyen. Kontrollere uten standard mapping har andre
@@ -279,7 +297,7 @@ export class Input {
     const has = (b) => !isRawPad(pad) && edges.has(b), brake = has(BTN_L2), bridged = brakeIsBack(pad);
     return {
       truck: (edges.has(BTN_SQUARE) || has(BTN_R1) ? 1 : 0) - (has(BTN_L1) ? 1 : 0),
-      back: has(BTN_CIRCLE), brakeBack: bridged && brake, leave: !bridged && brake, deal: has(BTN_TRIANGLE), help: has(BTN_SHARE),
+      back: has(BTN_CIRCLE), brakeBack: bridged && brake, leave: !bridged && brake, deal: has(BTN_TRIANGLE), help: has(BTN_SHARE), options: has(BTN_OPTIONS),
     };
   }
 

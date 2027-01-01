@@ -102,7 +102,7 @@ export function createTvScreen(ctx, side) {
   function gap(t, leader) {
     if (t.finished) return 'I mål';
     if (t === leader) return 'Leder';
-    const behind = Math.max(0, leader.dist - t.dist), n = Math.floor(behind / game.track.length);
+    const behind = Math.max(0, Math.min(leader.dist, game.track.length * game.laps) - t.dist), n = Math.floor(behind / game.track.length);
     return n ? `−${n} ${n === 1 ? 'runde' : 'runder'}` : `−${Math.round(behind)} m`;
   }
 
@@ -136,7 +136,7 @@ export function createTvScreen(ctx, side) {
       ctx.platform.stage?.(live);
       liveAt = hudAt = centerAt = menuAt = -Infinity;
     }
-    ctx.platform.update({ live, going: state === 'racing', top: state === 'menu' && !!ctx.home && openPanel(ctx) === ctx.home, who, color, quit: side.toMenu });
+    ctx.platform.update({ live, going: state === 'racing', top: state === 'menu' && !!ctx.home && openPanel(ctx) === ctx.home, who, color, quit: side.toMenu, conclude: side.conclude });
     if (!live && cold.length && !force) ctx.sound.music?.kit.sample(cold.pop());
     if (live) {
       const key = `${game.seed}|${views.map((i) => `${i} ${colorAt(i)}`).join()}|${game.trucks.length}|${truckName(game.trucks.length - 1)}|${mission?.type}`;
@@ -165,11 +165,16 @@ export function createTvScreen(ctx, side) {
       join = view.bar ?? '';
       ctx.menu.render({ ...view, keys }, !!ctx.home?.open);
       if (ctx.platform.overlay.open) ctx.platform.overlay.render(ctx.menu.players.map((s, i) => ctx.menu.slot(s, i)));
-      game.setModels(view.slots.map((v) => v.truck)); // truckene på startstreken bak menyen er de som er valgt
-      game.setLooks(view.slots.map((v) => v.look));
     } else { ctx.menu.hide(); if (ctx.help.open) ctx.help.toggle(false); }
     ctx.campaign?.render();
-    renderer.setShowroom(ctx.home?.open ? ctx.home.hero : view ? ctx.menu.hero : null); // 3D-trucken bak menyene
+    const hero = ctx.home?.open ? ctx.home.hero : view ? ctx.menu.hero : null; // 3D-trucken bak menyene
+    renderer.setShowroom(hero);
+    // Å bygge en truck tar et kvart sekund, så bare den som vises byttes her. De andre bygges når løpet starter.
+    if (hero && view?.slots.length) {
+      const [first] = view.slots;
+      game.setModels(game.trucks.map((t, i) => (i ? t.model : first.truck)));
+      game.setLooks(game.trucks.map((t, i) => (i ? t.look : first.look)));
+    }
     if (!live) for (const part of ['hud', 'live', 'center']) show(part, null);
     const boss = side.campaign?.boss;
     show('intro', state !== 'countdown' ? null : {

@@ -27,7 +27,7 @@ Du kan også bygge en statisk versjon med `npm run build` (legges i `dist/`) og 
 | Gass   | R2                             | ↑ (eller W)         | W                           | ↑                           |
 | Sving  | Venstre stikke (eller d-pad)   | ← / → (eller A / D) | A / D                       | ← / →                       |
 | Rygg   | L2                             | ↓ (eller S)         | S                           | ↓                           |
-| Hopp   | □                              | Mellomrom           | Mellomrom                   | høyre ⇧                     |
+| Hopp   | ✕ eller □                      | Mellomrom           | Mellomrom                   | høyre ⇧                     |
 | Start  | ✕ / Options                    | Enter / Mellomrom   | Enter / Mellomrom           | Enter / Mellomrom           |
 | Bytt truck (i menyen) | □ eller L1 / R1 | Q / E               | Q / E                       | , / .                       |
 | Tilbake (i menyen)    | ○               | Esc                 | Esc                         | Esc                         |
@@ -46,7 +46,7 @@ Macen ser ikke Switch 2-kontrollere som spillkontrollere av seg selv. Du trenger
 4. Gjenta for hver kontroller (opptil 4). Etter første paring holder det å trykke en knapp for å koble til igjen.
 5. Åpne spillet og **trykk en knapp** på hver kontroller. Nettlesere viser ikke kontrollere før de er rørt. Oppsettskjermen viser «Switch 2» på spilleren. Den første kontrolleren blir spiller 1, den neste spiller 2, og så videre.
 
-Styring på Switch 2: **ZR** gass, **ZL** rygg/brems, **Y** hopp (knappen til venstre), **venstre stikke** eller d-pad for sving, **A** eller **+** for å starte, og d-pad eller stikken for å velge i menyen.
+Styring på Switch 2: **ZR** gass, **ZL** rygg/brems, **Y** eller **B** hopp, **venstre stikke** eller d-pad for sving, **A** eller **+** for å starte, og d-pad eller stikken for å velge i menyen.
 
 **Én Joy-Con 2 per spiller (UDP-bro).** switch2mac trenger Apples HID-entitlement for å lage virtuelle gamepader, og uten det ser ikke nettleseren kontrollerne. Da leser dev-serveren (`npm start`, kun localhost) switch2macs UDP-strøm på 127.0.0.1:24800–24803 og sender den videre til spillet (`server/joycon.js`, `src/web/joycon.js`). Hver Joy-Con holdes sidelengs og blir én spiller, som i Mario Kart: stikken styrer, knappen til høyre gasser, SL eller knappen nedenfor bremser/rygger, SR eller knappene oppe og til venstre hopper, +/− bekrefter. `?jcflip=1` snur oppsettet. Vibrasjon (treff, støt, landing, power-ups, mål) sendes tilbake til kontrolleren, og virker også på DualSense. Broen finnes ikke i Cloudflare-utgaven.
 

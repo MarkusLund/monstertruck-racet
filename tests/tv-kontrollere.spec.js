@@ -209,10 +209,10 @@ test.describe('fjernkontrollen i løpet', () => {
 test.describe('kontrollere', () => {
   test('knappene vises som på kontrolleren, og OK er den GameController kaller A', () => {
     const want = {
-      DualSense: { ok: '✕', back: '○', truck: '□', deal: '△', again: '☰', leave: 'L2' },
-      Xbox: { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '☰', leave: 'LT' },
-      'Pro Controller': { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '+', leave: 'ZL' },
-      Kontroller: { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '☰', leave: 'LT' },
+      DualSense: { ok: '✕', back: '○', truck: '□', deal: '△', again: '☰', end: '☰', leave: 'L2' },
+      Xbox: { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '☰', end: '☰', leave: 'LT' },
+      'Pro Controller': { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '+', end: '+', leave: 'ZL' },
+      Kontroller: { ok: 'A', back: 'B', truck: 'X', deal: 'Y', again: '☰', end: '☰', leave: 'LT' },
     };
     for (const [type, signs] of Object.entries(want)) {
       names([0, type]);
@@ -307,10 +307,9 @@ test.describe('kontrollere', () => {
   test('fjernkontrollen kan tas med som en egen spiller ved siden av en kontroller', () => {
     names([0, 'DualSense']);
     send(pad(0, 'DualSense'));
-    const seat = () => platform.remoteSeat({ slots: [{ key: 'l0', kind: 'local' }], act: {} });
     expect(input.pads.filter(Boolean)).toHaveLength(1); // aldri av seg selv
-    expect(seat().text).toBe('Kjør med fjernkontrollen også');
-    seat().run();
+    expect([platform.canJoin, platform.remoteKey]).toEqual([true, null]);
+    platform.joinRemote(true);
     menu();
     expect(input.pads.map((p) => p?.name)).toEqual(['DualSense', 'Fjernkontroll', undefined, undefined]);
     rc({ ok: true }); rc();
@@ -324,8 +323,8 @@ test.describe('kontrollere', () => {
     expect(input.player(1).steer).toBeCloseTo((0.3 - 0.08) / (0.75 - 0.08), 5);
     expect(posts.some((m) => m.c === 'light' && m.slot > 3)).toBe(false);
     menu();
-    expect(seat().text).toBe('Kjør uten fjernkontrollen');
-    seat().run();
+    expect([platform.canJoin, platform.remoteKey, platform.isExtra('l1'), platform.isExtra('l0')]).toEqual([false, 'l1', true, false]);
+    platform.joinRemote(false);
     menu();
     expect(input.pads.filter(Boolean)).toHaveLength(1);
   });
@@ -348,7 +347,7 @@ test.describe('hjelpen og menyen', () => {
     expect(title).toBe('Pro Controller');
     expect(all.Gass.caps).toEqual(['ZR']);
     expect(all['Brems og rygg'].caps).toEqual(['ZL']);
-    expect(all.Hopp.caps).toEqual(['X']);
+    expect(all.Hopp.caps).toEqual(['A', 'X']);
     expect(all.Sving.note).toContain('ringen');
     rc({ ok: true }); // fjernkontrollen er brukt sist, og kontrolleren står fortsatt i sin kolonne
     expect(platform.keys.ok).toBe('Klikk');

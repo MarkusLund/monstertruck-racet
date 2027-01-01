@@ -159,7 +159,8 @@ export function start(platform, params) {
     const views = side.views();
     const { menuFps, raceFps, raceFpsMany } = renderer.gfx;
     cap = game.state === 'menu' ? menuFps : views.length > 2 ? raceFpsMany : raceFps;
-    if (!manual) renderer.adaptQuality(now, platform.frameTime?.(cap) ?? (cap ? 1000 / cap : 0));
+    // steadyMenu: på Apple TV blinker skjermen når oppløsningen endres, og et truckbytte i menyen ville sett ut som et spill som henger.
+    if (!manual && !(renderer.gfx.steadyMenu && game.state === 'menu')) renderer.adaptQuality(now, platform.frameTime?.(cap) ?? (cap ? 1000 / cap : 0));
     const smooth = !manual && role === 'host' && game.state !== 'menu';
     if (smooth) interp.apply(game, acc / DT);
     try { renderer.draw(game, dt, clock, views); } finally { if (smooth) interp.restore(); }

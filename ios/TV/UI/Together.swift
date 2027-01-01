@@ -12,7 +12,7 @@ struct TogetherView: View {
                     PageHead(title: "Spill sammen", hints: state.hints)
                     HStack(spacing: 32) { phones(state); pads(state) }.frame(height: 470)
                     HStack(spacing: 20) { ForEach(0..<5, id: \.self) { Seat(store: store, player: state.players[$0]) } }.frame(height: 190)
-                    HStack { Spacer(); MainButton(title: "Velg bane", ready: true, on: true, height: 116).frame(width: 600) }
+                    HStack { Spacer(); MainButton(title: "Velg truck", ready: true, on: true, height: 116).frame(width: 600) }
                 }
                 .padding(.horizontal, 80).padding(.vertical, 60)
             }
@@ -65,7 +65,7 @@ struct TogetherView: View {
         let store: Store, player: JSON
         var body: some View {
             if player.exists {
-                PlayerCard(store: store, player: player, arrows: false)
+                PlayerCard(store: store, player: player)
             } else {
                 Text("Ledig plass").font(.camp(28, .heavy)).opacity(0.5).frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.22), style: StrokeStyle(lineWidth: 3, dash: [12, 10])) }

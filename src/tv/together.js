@@ -23,6 +23,6 @@ export class TvTogether {
   render(players = this.players) {
     this.players = players;
     const { keys } = this.platform;
-    show('together', this.open ? { ...this.invite(), players: Array.from({ length: SLOTS }, (_, i) => players[i] ?? null), hints: [[keys.ok, 'Velg bane og start'], [keys.back, 'Hovedmeny']] } : null);
+    show('together', this.open ? { ...this.invite(), players: Array.from({ length: SLOTS }, (_, i) => players[i] ?? null), hints: [[keys.ok, 'Velg truck'], [keys.back, 'Hovedmeny']] } : null);
   }
 }

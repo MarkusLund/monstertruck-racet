@@ -16,7 +16,7 @@ const across = (way) => way === 'ArrowLeft' || way === 'ArrowRight';
 
 export class Remote {
   constructor() {
-    Object.assign(this, { live: false, going: false, x: 0, y: 0, ringX: 0, ringY: 0, a: false, play: false, menu: false, kinds: [], way: null, timer: null, typing: false, used: false, driven: false, free: () => true, onUse() {}, onBack: () => true });
+    Object.assign(this, { live: false, going: false, x: 0, y: 0, ringX: 0, ringY: 0, a: false, play: false, menu: false, kinds: [], way: null, timer: null, typing: false, used: false, driven: false, free: () => true, onUse() {}, onBack: () => true, onPlay: () => false });
     Object.assign(this, { ready: false, hop: false, spent: false });
     app.on('remote', (x, y, ringX, ringY, a, play, menu) => this.move({ x, y, ringX, ringY, a, play, menu }));
     app.on('remotes', (kinds) => { this.kinds = kinds; });
@@ -50,7 +50,7 @@ export class Remote {
     if (now.menu && !was.menu && (!this.live || this.onBack())) tap('Escape');
     if (this.live) return;
     if (now.a && !was.a) tap('Enter');
-    if (now.play && !was.play) tap('KeyE');
+    if (now.play && !was.play && !this.onPlay()) tap('KeyE');
     this.steer();
   }
 

@@ -35,6 +35,7 @@ const STANDARD = {
   skyShare: 1, // bredde og høyde på de malte himlene (vulkan, høst, måne, by) i forhold til full størrelse
   particles: 1400, pointShare: 0, // største partikkel som andel av rutehøyden (0 = 900 px)
   raceFps: 0, raceFpsMany: 0, menuFps: 0, // bildetak (0 = ingen); brukes av main.js
+  steadyMenu: false, // oppløsningen endres ikke i menyene; brukes av main.js
 };
 // Det som kan endres midt i et løp (varme og strømsparing). Resten gjelder til siden lastes på nytt.
 const LIVE = ['maxDpr', 'maxMp', 'range', 'rangeMany', 'particles', 'pointShare', 'raceFps', 'raceFpsMany'];

@@ -3,7 +3,7 @@
 import { app, NativePads } from '../app/native.js';
 import { isSingle, padName, sign } from './keys.js';
 
-const REMOTE = 110; // plassen til fjernkontrollen når den er med sammen med kontrollere (de har 100–103)
+export const REMOTE = 110; // plassen til fjernkontrollen når den er med sammen med kontrollere (de har 100–103)
 const TAP = 500; // ms: holdes ☰ lenger, er det «start på nytt» i kampanjen
 const MENU = 9;
 const press = (value) => ({ pressed: value > 0.5, touched: value > 0, value });
@@ -43,7 +43,7 @@ export class TvPads extends NativePads {
   }
 
   // Kontrollerne, og fjernkontrollen når den er med som en egen spiller.
-  pads() { return this.extra ? [...this.list, { id: 'Fjernkontroll', name: 'Fjernkontroll', index: REMOTE, connected: true, mapping: 'standard', ...this.extra() }] : this.list; }
+  pads() { return this.extra ? [...this.list, { id: 'Fjernkontroll', name: 'Fjernkontroll', index: REMOTE, connected: true, mapping: 'standard', joined: true, ...this.extra() }] : this.list; }
   // Den som ble brukt sist: den bestemmer hvilke tegn skjermen viser.
   get latest() { return this.list.find((p) => p.index === this.used) ?? this.list[0] ?? null; }
 

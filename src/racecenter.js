@@ -105,9 +105,9 @@ export class RaceCenter {
 
   updateList(game, order, name) {
     // Stillingen: plass, navn, runde og avstand til lederen.
-    const { length } = game.track, leader = order[0];
+    const { length } = game.track, front = Math.min(order[0].dist, length * game.laps); // den som er i mål, kjører videre
     const rows = order.map((t, i) => {
-      const behind = Math.max(0, leader.dist - t.dist);
+      const behind = Math.max(0, front - t.dist);
       const laps = Math.floor(behind / length);
       let gap = i === 0 ? 'Leder' : laps ? `−${laps} ${laps === 1 ? 'runde' : 'runder'}` : `−${Math.round(behind)} m`;
       if (t.finished) gap = 'I mål';

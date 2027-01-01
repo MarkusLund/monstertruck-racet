@@ -16,8 +16,20 @@ export function menuKeys(ctx, pads) {
   return true;
 }
 
+// Etter målgang er ✕ hoppknappen litt til: så mange sekunder går det før den trykker på «Kjør igjen».
+export const CROSS_AFTER = 2.5;
+
 // Markøren, etter at de andre tastene i samme steg har virket: Enter kan starte løpet. En kontroller blar for sin egen spiller.
-export function moveMenu({ input, menu }) {
+// each: alle velger truck samtidig, så menyen får det hver av dem trykker (Apple TV).
+export function moveMenu(ctx) {
+  const { input, menu, game } = ctx;
+  if (menu.each) {
+    for (const { pad, confirm, back, ...dir } of input.menuEach()) {
+      if (game.state !== 'menu' || openPanel(ctx)) return; // en av de andre startet løpet eller gikk til hovedmenyen
+      menu.nav({ ...dir, key: pad < 0 ? null : `l${pad}` }, confirm, back);
+    }
+    return;
+  }
   const { pad, ...dir } = input.menuNav();
   menu.nav({ ...dir, key: pad < 0 ? null : `l${pad}` }, input.confirmPressed(), input.menuBack());
 }

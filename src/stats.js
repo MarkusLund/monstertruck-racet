@@ -76,7 +76,7 @@ export class RaceStats {
   // Returnerer { truck, kind: 'pop' | 'banner', text, sub, tone } eller null.
   event(e, time) {
     const s = this.trucks[e.truck];
-    if (!s || this.done) return null;
+    if (!s || this.done || s.done) return null;
     const pop = (text, points, tone, extra = '') => ({ truck: e.truck, kind: 'pop', text, sub: [points ? `+${points}` : '', extra].filter(Boolean).join(' · '), tone });
     switch (e.type) {
       case 'trick':
@@ -119,8 +119,9 @@ export class RaceStats {
       }
       case 'finish':
         this.finishLap(s, time);
-        this.done = true; // truckene ruller videre etter mål, men det teller ikke
-        return null;
+        s.done = true; // truckene ruller videre etter mål, men det teller ikke
+        this.done = !e.wait;
+        return e.place ? { truck: e.truck, kind: 'banner', text: 'I MÅL!', sub: `${e.place}. plass`, tone: 'last' } : null;
       default: return null;
     }
   }

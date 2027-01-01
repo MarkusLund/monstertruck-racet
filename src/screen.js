@@ -157,12 +157,12 @@ export function createScreen(ctx, side, client) {
   }
 
   let toastTimer = 0;
-  function toast(text) {
+  function toast(text, ms = 1400) {
     const el = $('toast');
     setText(el, text);
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 1400);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
   }
 
   return { update, truckName, toast, refresh: () => { menuAt = -Infinity; }, note: (note) => huds.find((h) => h.ti === note.truck)?.show(note) };

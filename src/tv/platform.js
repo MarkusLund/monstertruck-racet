@@ -6,7 +6,7 @@ import { TvHelp } from './help.js';
 import { createTvHome } from './home.js';
 import { helpRows, keysFor } from './keys.js';
 import { TvMenu } from './menu.js';
-import { asPad, TvPads } from './pads.js';
+import { asPad, REMOTE, TvPads } from './pads.js';
 import { Remote } from './remote.js';
 import { createTvScreen } from './screen.js';
 import { TvSoundPanel } from './soundpanel.js';
@@ -16,7 +16,7 @@ import { show } from './ui.js';
 const EVERY_OTHER = 30; // bilder i sekundet med tre eller flere ruter: JavaScript uten JIT rekker ikke 60
 
 // 1080p også på en 4K-TV: skjermkortet rekker ikke mer.
-const gfx = (device, building) => ({ ...gfxFor(device), maxMp: 2.1, menuFps: 30, raceFpsMany: EVERY_OTHER, skyShare: 0.5, building });
+const gfx = (device, building) => ({ ...gfxFor(device), steadyMenu: true, maxMp: 2.1, menuFps: 30, raceFpsMany: EVERY_OTHER, skyShare: 0.5, building });
 
 const LONG = 4000, AGAIN = 2500; // ms: så lenge vises en beskjed det haster å lese, og så lenge venter vi på trykk nummer to
 const RETRY = 15000; // ms til vi prøver å bli synlig for telefonene igjen
@@ -24,7 +24,7 @@ const PROBLEMS = { denied: 'Telefoner kan ikke bli med. Slå på «Lokalt nettve
 const IDLE = { throttle: 0, steer: 0, brake: 0, jump: false };
 
 export function createPlatform() {
-  let net = null, code = null, problem = null, input = null, now = {}, asked = -Infinity, latest = 'remote', greeted = false;
+  let net = null, code = null, problem = null, input = null, now = {}, asked = -Infinity, latest = 'remote', greeted = false, menu = null;
   const bridge = new TvPads(), remote = new Remote();
   const device = () => (latest === 'pad' && bridge.latest ? { pad: bridge.latest } : latest === 'keyboard' ? 'keyboard' : 'remote');
 
@@ -41,7 +41,8 @@ export function createPlatform() {
   bridge.onUse = () => { latest = 'pad'; };
   remote.onUse = (what) => { latest = what; };
   remote.free = () => !bridge.extra && !input?.pads[0];
-  remote.onBack = () => quits('tilbake');
+  remote.onBack = () => !now.conclude?.() && quits('tilbake'); // er man i mål, avslutter den løpet for dem som er igjen
+  remote.onPlay = () => !!menu?.play();
   bridge.onMenu = (p) => { if (quits(p.signs[9])) now.quit?.(); };
   bridge.onLost = (p) => {
     const { live, who } = now, truck = who?.(input?.pads.findIndex((q) => q?.index === p.index)); // Input har den ennå
@@ -68,13 +69,19 @@ export function createPlatform() {
     get help() { return helpRows(latest === 'remote' && bridge.latest ? { pad: bridge.latest } : device(), remote.kinds); },
     overlay: null, // «Spill sammen»
     get racing() { return !!now.live; },
-    // Knappen i oppsettet som tar fjernkontrollen med eller ut når andre også er med, eller null.
-    remoteSeat({ slots, act }) {
-      const own = slots.find((s) => s.key === 'l0'), others = slots.some((s) => s.kind !== 'bot' && s.key !== 'l0');
-      if (bridge.extra) return { text: 'Kjør uten fjernkontrollen', run: () => join(false) };
-      if (bridge.list.length) return bridge.list.length < 4 ? { text: 'Kjør med fjernkontrollen også', run: () => join(true) } : null;
-      return own && others ? { text: 'Kjør uten fjernkontrollen', run: () => act.seat('l0') } : null;
+    // Plassen fjernkontrollen (eller tastaturet) har, eller null når kontrollerne har dem alle.
+    get remoteKey() {
+      if (remote.typing) return 'l0';
+      const k = bridge.extra ? input.pads.findIndex((p) => p?.index === REMOTE) : input?.pads[0] ? -1 : 0;
+      return k < 0 ? null : `l${k}`;
     },
+    // Kan fjernkontrollen få en egen plass ved siden av kontrollerne? joinRemote tar den med eller ut.
+    get canJoin() { return !bridge.extra && bridge.list.length > 0 && bridge.list.length < 4; },
+    joinRemote: join,
+    // Er dette den ekstra plassen til fjernkontrollen? Da forsvinner den når den går ut.
+    isExtra: (key) => !!bridge.extra && key === platform.remoteKey,
+    // OK-knappen til den som har plassen, slik det står på kontrolleren.
+    okFor(key) { return input?.pads[key.slice(1)]?.signs?.[0] ?? (key[0] === 'p' ? 'OK' : remote.typing ? 'Enter' : 'Klikk'); },
     connect(role, handlers, pid) {
       net = new NativeNet('host', teamName(pid), {
         ...handlers,
@@ -105,7 +112,7 @@ export function createPlatform() {
     },
     stage(live) { app.post('awake', { on: live, race: live }); },
     ui: {
-      menu: (act) => new TvMenu(act, platform),
+      menu: (act) => (menu = new TvMenu(act, platform)),
       campaign: (act, settle) => new TvCampaignScreen(act, settle),
       screen: createTvScreen,
       soundPanel: (sound) => new TvSoundPanel(sound, platform),

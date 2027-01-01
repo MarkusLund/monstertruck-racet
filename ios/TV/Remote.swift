@@ -36,7 +36,9 @@ final class Remote {
 
     @objc func refresh() {
         for controller in Self.remotes {
-            controller.microGamepad?.allowsRotation = true // på tvers i løpet, som et ratt (bare 1. generasjon)
+            // Med rotasjon dreier systemet flaten 90 grader når det tror at fjernkontrollen holdes på tvers. Da svinger et sveip oppover til
+            // venstre, også når den holdes rett (1. generasjon).
+            controller.microGamepad?.allowsRotation = false
             controller.microGamepad?.reportsAbsoluteDpadValues = false
             controller.microGamepad?.buttonMenu.preferredSystemGestureState = .disabled
             controller.physicalInputProfile.valueDidChangeHandler = { [weak self] _, _ in

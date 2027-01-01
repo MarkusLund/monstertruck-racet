@@ -174,11 +174,11 @@ export class PlayerHud {
     this.score.set(String(t.score));
     this.mission?.update(mission);
     this.lap.set(`Runde ${game.lap(t)}/${game.laps}`);
-    const lapTime = racing ? stats.lapTime(this.ti, game.time) : null;
+    const lapTime = racing && !t.finished ? stats.lapTime(this.ti, game.time) : null;
     this.lapTime.set(lapTime === null ? '' : fmtTime(lapTime));
     const best = stats.trucks[this.ti]?.best ?? null;
     this.lapBest.set(best === null ? '' : `Beste ${fmtTime(best)}`);
-    this.wrong.set(racing && t.wrongWay > 1 ? 'wrong show' : 'wrong');
+    this.wrong.set(racing && !t.finished && t.wrongWay > 1 ? 'wrong show' : 'wrong');
     const warn = racing && t.stun <= 0 ? this.rocketWarning(t, game.projectiles) : '';
     this.warn.set(warn);
     this.warnCls.set(warn ? 'rocket-warn show' : 'rocket-warn');
@@ -186,7 +186,8 @@ export class PlayerHud {
     const tier = driftTier(t.drift);
     let text = '', cls = '';
     if (racing) {
-      if (t.msgTimer > 0 && !IN_POP.has(t.msg)) { text = t.msg; cls = t.stun > 0 ? 'stun' : t.slick > 0 ? 'slick' : t.turbo > 0 ? 'turbo' : t.shield > 0 ? 'shield' : ''; }
+      if (t.finished) { text = 'I mål!'; cls = 'shield'; }
+      else if (t.msgTimer > 0 && !IN_POP.has(t.msg)) { text = t.msg; cls = t.stun > 0 ? 'stun' : t.slick > 0 ? 'slick' : t.turbo > 0 ? 'turbo' : t.shield > 0 ? 'shield' : ''; }
       else if (t.stun > 0) { text = 'Truffet!'; cls = 'stun'; }
       else if (t.slick > 0) { text = 'Sladd!'; cls = 'slick'; }
       else if (tier > 0) { text = 'DRIFT'; cls = `drift${tier}`; }

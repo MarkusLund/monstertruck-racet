@@ -1,17 +1,18 @@
 import SwiftUI
 
-/// Løpet, på tre sider: trucken eller spillerne med banen, reglene og START, og sidene der banen og reglene velges.
+/// Løpet: først velger alle truck, så kommer banen, reglene og START, og sidene der banen og reglene velges.
 struct MenuView: View {
     let store: Store
     var body: some View {
         let menu = store["menu"], page = menu.page.text
         ZStack {
             if menu.exists {
-                shade(page)
+                shade(page, alone: page == "trucks" ? menu.trucks.alone.bool : menu.hub.players.list.count == 1)
                 VStack(spacing: 0) {
                     PageHead(title: menu.title.text, hints: menu.hints)
                     Group {
                         switch page {
+                        case "trucks": TrucksPage(store: store, state: menu.trucks)
                         case "track": TrackPage(store: store, at: menu.at.text, state: menu.track)
                         case "rules": RulesPage(store: store, at: menu.at.text, state: menu.rules)
                         default: Hub(store: store, at: menu.at.text, state: menu.hub)
@@ -27,12 +28,129 @@ struct MenuView: View {
         .animation(.easeOut(duration: 0.22), value: page)
     }
 
-    // I løpet er trucken fri, og på undersidene er den bare en bakgrunn.
-    @ViewBuilder private func shade(_ page: String) -> some View {
-        if page == "hub" {
+    // Alene er trucken fri. Ellers er 3D-bildet bare en bakgrunn, for der står ikke truckene spillerne har valgt.
+    @ViewBuilder private func shade(_ page: String, alone: Bool) -> some View {
+        if page == "trucks", alone {
+            LinearGradient(stops: [.init(color: Camp.night.opacity(0.8), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.6), .init(color: Camp.night.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
+        } else if page == "hub", alone {
             LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: Camp.night.opacity(0.9), location: 0.85)], startPoint: .leading, endPoint: .trailing)
             LinearGradient(stops: [.init(color: Camp.night.opacity(0.8), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.62), .init(color: Camp.night.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
         } else { Camp.night.opacity(0.86) }
+    }
+}
+
+// MARK: Velg truck
+
+/// Hver spiller har sitt eget kort og styrer det med sin egen kontroller, så det er ingen markør her.
+private struct TrucksPage: View {
+    let store: Store, state: JSON
+    var body: some View {
+        VStack(spacing: 26) {
+            if state.alone.bool { Spacer(minLength: 0); solo(state.cards[0]) } else { grid }
+            HStack(spacing: 40) {
+                Text(state.status.text).font(.camp(40, .name)).foregroundStyle(Camp.sun)
+                Spacer(minLength: 0)
+                if state.remote.exists { HStack(spacing: 14) { Text("Kjør med fjernkontrollen:").font(.camp(26)).opacity(0.85); Cap(state.remote.text) } }
+            }
+            .frame(height: 50)
+        }
+        .padding(.top, 24)
+    }
+
+    private func solo(_ player: JSON) -> some View {
+        VStack(spacing: 26) {
+            HStack(spacing: 34) {
+                TruckArrow("chevron.left", width: 70, height: 84)
+                SoloName(player: player, blurb: state.blurb.text)
+                TruckArrow("chevron.right", width: 70, height: 84)
+            }
+            .padding(.horizontal, 24).frame(width: 1060, height: 140).background(Camp.plate, in: .rect(cornerRadius: 24))
+            MainButton(title: "Velg denne", ready: true, on: true, height: 116).frame(width: 620)
+        }
+    }
+
+    private var grid: some View {
+        let cards = state.cards.list, open = state.open.list, n = cards.count + open.count, columns = n > 4 ? 3 : min(2, max(1, n))
+        let seats = cards.map { Seat(card: $0, open: nil) } + open.map { Seat(card: nil, open: $0) }
+        return VStack(spacing: 26) {
+            if seats.isEmpty { Text("Trykk på en kontroller for å bli med").font(.camp(44, .name)).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            ForEach(Array(stride(from: 0, to: seats.count, by: columns)), id: \.self) { from in
+                HStack(spacing: 26) {
+                    ForEach(seats[from..<min(from + columns, seats.count)]) { seat in
+                        if let card = seat.card { TruckCard(store: store, player: card) } else if let open = seat.open { OpenCard(seat: open) }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: n == 1 ? 1000 : .infinity, maxHeight: .infinity)
+    }
+
+    private struct Seat: Identifiable {
+        let card: JSON?, open: JSON?
+        var id: String { (card ?? open)?.id.text ?? "" }
+    }
+}
+
+/// En som er med: trucken med piler til den er godtatt, og så «Klar».
+private struct TruckCard: View {
+    let store: Store, player: JSON
+    var body: some View {
+        let color = player["color"].color, ready = player.ready.bool
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Text(player.name.text).font(.camp(34, .name)).foregroundStyle(color)
+                Spacer(minLength: 0)
+                Text(player.device.text).font(.camp(24)).opacity(0.75)
+            }
+            .padding(.horizontal, 26).frame(height: 64).background(Camp.card)
+            Drawn(store: store, key: player.rig.text).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity).shadow(color: .black.opacity(0.4), radius: 5, y: 5)
+                .background { LinearGradient(colors: [color.opacity(0.9), color.opacity(0.55)], startPoint: .top, endPoint: .bottom).background(Camp.ink) }
+                .overlay { if !ready { HStack { TruckArrow("chevron.left", width: 64, height: 84); Spacer(); TruckArrow("chevron.right", width: 64, height: 84) }.padding(.horizontal, 20) } }
+            HStack(spacing: 14) {
+                Text(player.truck.text).font(.camp(38, .name))
+                if player.owner.exists { Text(player.owner.text).font(.camp(24)).opacity(0.8) }
+                Spacer(minLength: 0)
+                if ready { CampIcon("checkmark.circle.fill", size: 38); Text("KLAR").font(.camp(38, .name)) } else { Cap(player.ok.text, size: 28); Text("Velg denne").font(.camp(28, .heavy)) }
+            }
+            .foregroundStyle(ready ? Camp.ink : .white).padding(.horizontal, 26).frame(height: 84).background(ready ? Camp.green : Camp.card)
+        }
+        .lineLimit(1).minimumScaleFactor(0.6)
+        .clipShape(.rect(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(ready ? Camp.green : color, lineWidth: 6) }
+    }
+}
+
+/// En kontroller eller telefon som ikke er med ennå.
+private struct OpenCard: View {
+    let seat: JSON
+    var body: some View {
+        VStack(spacing: 18) {
+            HStack(spacing: 20) { Text("Trykk"); Cap(seat.ok.text, size: 44); Text("for å bli med") }.font(.camp(42, .name))
+            Text(seat.device.text).font(.camp(26)).opacity(0.7)
+        }
+        .minimumScaleFactor(0.6).frame(maxWidth: .infinity, maxHeight: .infinity).background(Camp.ink.opacity(0.5), in: .rect(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 4, dash: [16, 14])) }
+    }
+}
+
+private struct TruckArrow: View {
+    let name: String, width: CGFloat, height: CGFloat
+    init(_ name: String, width: CGFloat, height: CGFloat) { self.name = name; self.width = width; self.height = height }
+    var body: some View { CampIcon(name, size: 38).foregroundStyle(Camp.ink).frame(width: width, height: height).background(Camp.sun, in: .rect(cornerRadius: 16)) }
+}
+
+/// Navnet på trucken når man er alene, under den ekte trucken på startstreken.
+private struct SoloName: View {
+    let player: JSON, blurb: String
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Text(player.truck.text).font(.camp(66, .name))
+                if player.owner.exists { Text(player.owner.text).font(.camp(28)).opacity(0.8) }
+            }
+            Text(blurb).font(.camp(28)).opacity(0.9)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -45,8 +163,9 @@ private struct Hub: View {
         HStack(alignment: .bottom, spacing: 60) {
             VStack(spacing: 26) {
                 Spacer(minLength: 0)
-                if players.count == 1 { solo(players[0]) } else { many(players) }
-                tools
+                if players.count == 1 {
+                    SoloName(player: players[0], blurb: state.blurb.text).padding(.horizontal, 24).frame(width: 860, height: 140).background(Camp.plate, in: .rect(cornerRadius: 24))
+                } else { many(players) }
             }
             .frame(maxWidth: .infinity)
             VStack(spacing: 26) {
@@ -60,43 +179,10 @@ private struct Hub: View {
         .padding(.top, 24)
     }
 
-    /// Alene: navnet på trucken under den ekte trucken på startstreken.
-    private func solo(_ player: JSON) -> some View {
-        let on = at == "truck"
-        return HStack(spacing: 34) {
-            arrow("chevron.left", on)
-            VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    Text(player.truck.text).font(.camp(66, .name))
-                    if player.owner.exists { Text(player.owner.text).font(.camp(28)).opacity(0.8) }
-                }
-                Text(state.blurb.text).font(.camp(28)).opacity(0.9)
-            }
-            .frame(maxWidth: .infinity)
-            arrow("chevron.right", on)
-        }
-        .padding(.horizontal, 24).frame(width: 860, height: 140)
-        .background(Camp.plate, in: .rect(cornerRadius: 24)).lifted(on, radius: 24)
-    }
-    private func arrow(_ name: String, _ on: Bool) -> some View {
-        CampIcon(name, size: 40).foregroundStyle(on ? Camp.ink : .white).frame(width: 70, height: 84).background(on ? Camp.sun : .white.opacity(0.12), in: .rect(cornerRadius: 16))
-    }
-
-    /// Flere: et kort til hver. De bytter truck hver for seg, og derfor er markøren på alle kortene.
+    /// Flere: et kort til hver. Truckene er valgt, så her er det ingen piler.
     private func many(_ players: [JSON]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 26), count: 2), spacing: 26) {
-            ForEach(players, id: \.id.text) { PlayerCard(store: store, player: $0, arrows: at == "truck").frame(height: 225).lifted(at == "truck", radius: 18, grow: 1.02) }
-        }
-    }
-
-    @ViewBuilder private var tools: some View {
-        if !state.tools.list.isEmpty {
-            HStack(spacing: 20) {
-                ForEach(state.tools.list, id: \.id.text) { tool in
-                    HStack(spacing: 12) { Text(tool["text"].text).font(.camp(26, .heavy)); Cap(tool.key.text) }
-                        .padding(.horizontal, 28).frame(height: 64).background(Camp.plate, in: .capsule).lifted(at == "tools" && state.tool.text == tool.id.text, radius: 32)
-                }
-            }
+            ForEach(players, id: \.id.text) { PlayerCard(store: store, player: $0).frame(height: 225) }
         }
     }
 
@@ -139,26 +225,23 @@ private struct Hub: View {
     }
 }
 
-/// En spiller: trucken, navnet på den, og hva spilleren styrer med.
+/// En spiller: trucken og navnet på den.
 struct PlayerCard: View {
-    let store: Store, player: JSON, arrows: Bool
+    let store: Store, player: JSON
     var body: some View {
         let color = player["color"].color
         VStack(spacing: 0) {
             Drawn(store: store, key: player.rig.text).padding(6).frame(maxWidth: .infinity, maxHeight: .infinity).shadow(color: .black.opacity(0.4), radius: 5, y: 5)
                 .background { LinearGradient(colors: [color.opacity(0.9), color.opacity(0.55)], startPoint: .top, endPoint: .bottom).background(Camp.ink) }
-                .overlay { if arrows { HStack { arrow("chevron.left"); Spacer(); arrow("chevron.right") }.padding(.horizontal, 12) } }
             HStack(spacing: 10) {
                 Text(player.name.text).font(.camp(26, .heavy)).foregroundStyle(color).layoutPriority(1)
                 Text(player.truck.text).font(.camp(28, .name)).layoutPriority(1)
                 Spacer(minLength: 0)
-                if arrows { Text(player.device.text).font(.camp(24)).opacity(0.75).minimumScaleFactor(0.7) }
             }
             .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 18).frame(height: 58).background(Camp.card)
         }
         .clipShape(.rect(cornerRadius: 18))
     }
-    private func arrow(_ name: String) -> some View { CampIcon(name, size: 32).foregroundStyle(Camp.ink).frame(width: 50, height: 66).background(Camp.sun, in: .rect(cornerRadius: 12)) }
 }
 
 // MARK: Velg bane
@@ -220,7 +303,7 @@ private struct RulesPage: View {
             choice("Motstandere", "ai")
             choice("Vanskelighet", "lvl")
             HStack(spacing: 24) {
-                ForEach(state.bots.list, id: \.id.text) { PlayerCard(store: store, player: $0, arrows: false).frame(width: 330) }
+                ForEach(state.bots.list, id: \.id.text) { PlayerCard(store: store, player: $0).frame(width: 330) }
                 if state.bots.list.isEmpty { Text("Ingen motstandere. Da er det bare dere og klokka.").font(.camp(30)).opacity(0.75) }
             }
             .frame(height: 190).padding(.top, 14)

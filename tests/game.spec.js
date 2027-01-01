@@ -490,10 +490,10 @@ test.describe('Hele løpet', () => {
 
     for (const i of [0, 1]) { await padSet(page, i, BTN.R2, 0); await padAxis(page, i, 0, 0); }
     await advance(page, 1.5);
-    await padSet(page, 0, BTN.CROSS, 1);
-    await advance(page, 0.05);
-    await padSet(page, 0, BTN.CROSS, 0);
-    const s = await state(page);
+    const cross = async () => { await padSet(page, 0, BTN.CROSS, 1); await advance(page, 0.05); await padSet(page, 0, BTN.CROSS, 0); await advance(page, 0.05); return state(page); };
+    expect((await cross()).state).toBe('finished'); // ✕ er hoppknappen, og noen hopper fortsatt
+    await advance(page, 1.2);
+    const s = await cross();
     expect(s.state).toBe('countdown');
     expect(s.trucks[0].score).toBe(0);
     expect(s.trucks[0].dist).toBeLessThan(0);
