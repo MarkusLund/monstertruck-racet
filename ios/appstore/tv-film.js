@@ -78,6 +78,20 @@ if (S.lagre) { localStorage.setItem('monstertruck.kampanje.v1', JSON.stringify(S
   Object.assign(host.setup, { seed: S.seed, laps: 3 });
   g.setAi(S.boter, 2);
   g.advance(DT);
-  trykk('Enter');
-  løp();
+  // Først velger hver spiller truck: to trykk på egen kontroller er «bli med» og «klar». Siden går videre av seg selv litt etter at alle
+  // er klare, og så starter Enter løpet. Uten kontrollere gjør Enter alt sammen.
+  const pads = (ned) => window.__native('pads', Array.from({ length: S.kontrollere }, (_, slot) => ({ slot, id: 'Kontroller', a: [0, 0, 0, 0], b: Array.from({ length: 17 }, (_, i) => (ned && i === 0 ? 1 : 0)) })));
+  let runde = 0;
+  const videre = () => {
+    if (game.state === 'countdown') { løp(); return; }
+    runde++;
+    if (S.kontrollere && runde <= 2) for (const ned of [true, false]) { pads(ned); g.advance(DT); }
+    else if (S.kontrollere && runde <= 6) g.advance(DT);
+    else {
+      trykk('Enter');
+      if (game.state === 'menu') g.advance(DT);
+    }
+    setTimeout(videre, 900);
+  };
+  videre();
 }, 1500);
