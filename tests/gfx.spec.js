@@ -467,6 +467,18 @@ test('himmellyset som regnes ut, gir nesten samme bilde som miljøkartet i alle 
   }
 });
 
+// Dybden i kartet tømmes ikke, og på en ekte Apple TV forsvinner da alt med dybdetest. Chrome tegner det, så her sjekkes innstillingen også.
+test('miljøkartet tegnes uten dybdetest og har himmelen i seg', async ({ page }) => {
+  await openLevel(page, 'middels');
+  const { test, sky } = await page.evaluate(() => {
+    const { sky: S, renderer } = window.__game.renderer, t = S.target, px = new Uint16Array(4);
+    renderer.readRenderTargetPixels(t, t.width / 2, t.height * 0.375, 1, 1, px);
+    return { test: S.envScene.children.some((o) => o.material.depthTest), sky: [...px.slice(0, 3)] };
+  });
+  expect(test).toBe(false);
+  for (const v of sky) expect(v, 'halvt flyttall: over 0,1').toBeGreaterThan(0x2e66);
+});
+
 test('mister siden WebGL-konteksten, kommer bildet tilbake', async ({ page }) => {
   test.setTimeout(240000);
   const errors = [];

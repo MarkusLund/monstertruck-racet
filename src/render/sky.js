@@ -143,6 +143,7 @@ export class Sky {
     this.envScene.add(new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: this.envUniforms, vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position * 100.0, 1.0); }',
       fragmentShader: ENV_FRAG, side: THREE.BackSide, depthWrite: false, toneMapped: false,
+      depthTest: false, // three.js tømmer ikke dybden i kartet først, og på Apple TV starter den ikke tom som i WebGL (kartet ble svart)
     })));
     this.envScene.children[0].frustumCulled = false;
     this.light = new SkyLight();
