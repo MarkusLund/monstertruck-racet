@@ -88,18 +88,18 @@ function field(seed, level, style) {
   return [game.time, ...game.trucks.map((t) => t.dist)].map((v) => Math.round(v * 100) / 100);
 }
 
-// Tallene er fra før AI-en fikk desimalnivåer. Endres kjøringen, fysikken eller banene med vilje, må de skrives på nytt.
-test('hele nivåer gir nøyaktig samme løp som før desimalnivåene kom', () => {
+// Tallene er skrevet ned fra simuleringen. Endres kjøringen, fysikken eller banene med vilje, må de skrives på nytt.
+test('hele nivåer gir nøyaktig de samme løpene hver gang', () => {
   expect([0, 1, 2].map((level) => field(7, level))).toEqual([
-    [77.53, 2112.68, 2100.42, 2132.21], [54.25, 2101.7, 2132.07, 2104.25], [47.02, 2016.53, 2132.56, 2124.2],
+    [76.18, 2122.43, 2110.34, 2132.33], [55.25, 2075.83, 2132.08, 2104.71], [46.7, 2040.92, 1998.32, 2132.12],
   ]);
-  expect([0, 1, 2].map((level) => field(263, level))).toEqual([
-    [61.55, 1748.19, 1699.08, 1731.42], [46.55, 1678.68, 1693.33, 1748.3], [37.37, 1723.94, 1715.71, 1748.35],
+  expect([0, 1, 2].map((level) => field(1903, level))).toEqual([
+    [58.98, 1647, 1698.08, 1693.2], [44.03, 1685.79, 1667.4, 1698.02], [41.63, 1694.28, 1698.49, 1594.58],
   ]);
 });
 
 test('desimalnivåene ligger mellom de hele, og -1 er roligst', () => {
-  const time = (level) => [7, 407, 183, 263].reduce((sum, seed) => sum + field(seed, level)[0], 0);
+  const time = (level) => [7, 71, 183, 1903].reduce((sum, seed) => sum + field(seed, level)[0], 0);
   const times = [-1, -0.5, 0, 0.5, 1, 1.5, 2].map(time);
   expect([...times].sort((a, b) => b - a)).toEqual(times);
   expect(field(7, -9)).toEqual(field(7, -1));
@@ -107,10 +107,10 @@ test('desimalnivåene ligger mellom de hele, og -1 er roligst', () => {
 });
 
 test('en egen kjørestil endrer løpet, og en tom stil gjør det ikke', () => {
-  const plain = field(263, 1);
-  expect(field(263, 1, {})).toEqual(plain);
-  expect(field(263, 1, { tempo: 0.5 })[0]).toBeGreaterThan(plain[0]);
-  expect(field(263, 1, { me: { hop: 3 } })).not.toEqual(plain);
+  const plain = field(1903, 1);
+  expect(field(1903, 1, {})).toEqual(plain);
+  expect(field(1903, 1, { tempo: 0.5 })[0]).toBeGreaterThan(plain[0]);
+  expect(field(1903, 1, { me: { hop: 3 } })).not.toEqual(plain);
 });
 
 // Tallene for et løp på én runde alene, med det som skjer på veien.
@@ -127,7 +127,7 @@ function solo(seed, level, style) {
 
 test('Elgar hopper og gjør triks hele veien, og lander dem', () => {
   for (const level of [-1, -0.7, 0.15, 1.3]) {
-    const elgar = solo(204, level, BOSSES.elgar.style);
+    const elgar = solo(476, level, BOSSES.elgar.style);
     expect(elgar.finished, `${level}`).toBe(true);
     expect(elgar.tricks, `${level}`).toBeGreaterThanOrEqual(4);
     expect(elgar.fails, `${level}`).toBeLessThanOrEqual(1);
@@ -137,19 +137,19 @@ test('Elgar hopper og gjør triks hele veien, og lander dem', () => {
 
 test('Krabbe-Klara sladder gjennom svingene og får turbo, også når hun kjører rolig', () => {
   for (const level of [-1, -0.6, 0.3, 1.4]) {
-    const klara = solo(210, level, BOSSES.klara.style);
+    const klara = solo(1306, level, BOSSES.klara.style);
     expect(klara.finished, `${level}`).toBe(true);
     expect(klara.boosts, `${level}`).toBeGreaterThanOrEqual(3);
     expect(klara.rescues, `${level}`).toBeLessThanOrEqual(1);
   }
-  expect(solo(210, -0.6).boosts).toBe(0);
+  expect(solo(1306, -0.6).boosts).toBe(0);
 });
 
 test('en boss venter på den som er langt bak, og kjører bedre når den selv er det', () => {
   // Den andre står enten stille ved start eller er langt foran, og vi måler hvor langt bossen kommer på 20 sekunder.
   const reach = (style, other) => {
     const game = new Game(mulberry(1), 2), ai = createAI(5, 1, -0.5, style);
-    game.start(2, 210);
+    game.start(2, 1306);
     game.boxes = [];
     while (game.time < 20) {
       game.step([{ throttle: 0, steer: 0 }, ai.input(game, 1)]);

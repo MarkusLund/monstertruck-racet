@@ -56,8 +56,10 @@ Bane, terreng, gjerder og mynter genereres fra `game.seed` med `mulberry(seed)`.
 
 ### Baner og biomer
 - `biomeForSeed(seed)` = `BIOMES[(seed + 1) % 8]`: fjord (7), ørken (8), snø (9), strand (10), vulkan (11), høst (12), måne (13, `gravity` 0,55), by (14). Tallene er frø som gir biomet.
-- `STYLES` i `track.js` har seks karakterer (`fart`, `teknisk`, `atter`, `motocross`, `fjellpass`, `rundbane`). Veibredden varierer: bruk `track.pts[i].hw` eller `halfWidthAt(track, s)`, ikke `track.halfWidth` (bare nominell).
-- Ramper kan dekke bare en del av bredden (`lat0`/`lat1`). `heightAt` = rampe + brodekke, `deckAt` = bare brodekket. Høyde over underlaget er `t.y - t.floor`; `clearance(t)` måler fra bakken og er feil på broer.
+- `STYLES` i `track.js` har åtte karakterer (`fart`, `teknisk`, `atter`, `motocross`, `fjellpass`, `rundbane`, `knute` med to eller tre kryssinger og `sloyfe` der veien går over seg selv i en løkke). Veibredden varierer: bruk `track.pts[i].hw` eller `halfWidthAt(track, s)`, ikke `track.halfWidth` (bare nominell).
+- **Over og under:** `track.crossings` er stedene veien krysser seg selv, `track.bridges` alle broene (`under` = punktet under broen, −1 over en kløft), `track.gorges` kløftene og `track.tunnels` tunnelene. Flere av hver er vanlig, så gå alltid gjennom lista. `rise` i `STYLES` velger høydeprofilen (`RISE` i `terrain.js`).
+- **Høyder:** `roadHeight(s)` er veien, og bakken under en bro ligger lavere. `deckOver(track, s, x, z)` er brodekket over bakken, `liftAt(track, s, lat, x, z)` er brodekke + rampe, `rampAt(track, s, lat)` er bare rampen, `roadY` er bakke + brodekke, og `deckAt(track, s)` er omtrent hvor høyt veien går over dalbunnen. Høyde over underlaget er `t.y - t.floor`; `clearance(t)` måler fra bakken og er feil på broer. Ramper kan dekke bare en del av bredden (`lat0`/`lat1`).
+- **Tunneler:** i simuleringen er de en dyp skjæring med vegger (`TUNNEL` i `fences.js`) og tak (`roomAt`), for bakken er et høydefelt. Åsen over, hvelvet og portalene tegnes bare (`render/tunnelmesh.js`), og `ChaseCam` holder seg under taket. I tunneler og på broer går gjerdet helt inntil asfalten, så ting som stenger veien må ikke stå der (`barricadeSpot`).
 - Feller og raketter har `deck` (brodekkets høyde), så de bare treffer på sin egen vei der banen krysser seg selv.
 
 ### Kjøreregler (truck.js)

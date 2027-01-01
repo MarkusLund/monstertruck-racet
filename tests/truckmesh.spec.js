@@ -167,11 +167,11 @@ test.describe('Fjæring og liv', () => {
 
   test('trucken følger rampen, og forhjulene dreies med styringen', async ({ page }) => {
     const r = await page.evaluate(async () => {
-      const { heightAt } = await import('/src/sim/track.js');
+      const { rampAt } = await import('/src/sim/track.js');
       const { game, renderer } = window.__game, m = renderer.trucks[0], t = game.trucks[0];
       game.track.jumps = [{ s0: 100, s1: 110, h: 2.8, curve: 0 }];
       window.__game.teleport(0, 104, 0);
-      t.y += heightAt(game.track, 104, 0);
+      t.y += rampAt(game.track, 104, 0);
       t.steerIn = 1;
       frame(0, 0, true);
       const e = m.wheelMesh.instanceMatrix.array;

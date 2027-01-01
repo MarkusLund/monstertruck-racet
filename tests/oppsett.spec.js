@@ -240,7 +240,7 @@ test.describe('Oppsettskjermen', () => {
     for (let i = 0; i < 12 && (await state(page)).state === 'racing'; i++) await advance(page, 0.5);
     await page.keyboard.up('w');
     expect((await state(page)).state).toBe('finished');
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('monstertruck.records.v1')));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('monstertruck.records.v2')));
     expect(saved.best).toBeNull();
     expect(saved.laps[1].best).toBeGreaterThan(0);
   });

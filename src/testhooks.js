@@ -1,7 +1,6 @@
 // Krokene testene styrer spillet med (window.__game). Utvid dem når en ny test trenger tilgang til intern tilstand.
 import { DT, barricadeHalfWidth } from './sim/game.js';
-import { groundHeight } from './sim/terrain.js';
-import { deckAt } from './sim/track.js';
+import { deckOver, groundHeight } from './sim/terrain.js';
 
 export function installHooks({ ctx, host, client, interp, screen, draw }) {
   const { game, input, renderer, role, sound, stats } = ctx;
@@ -30,7 +29,7 @@ export function installHooks({ ctx, host, client, interp, screen, draw }) {
           x: t.x, z: t.z, theta: t.theta, speed: t.speed, score: t.score,
           lat: t.lat, s: t.s, dist: t.dist, lap: game.lap(t), place: game.place(t),
           onRoad: t.onRoad, wrongWay: t.wrongWay, offTime: t.offTime, rescue: t.rescue,
-          y: t.y, ground: groundHeight(t.x, t.z), deck: deckAt(game.track, t.s), air: t.air, drift: t.drift, turbo: t.turbo, shield: t.shield, stun: t.stun, slick: t.slick, draft: t.draft, catchup: t.catchup, msg: t.msg,
+          y: t.y, ground: groundHeight(t.x, t.z), deck: deckOver(game.track, t.s, t.x, t.z), air: t.air, drift: t.drift, turbo: t.turbo, shield: t.shield, stun: t.stun, slick: t.slick, draft: t.draft, catchup: t.catchup, msg: t.msg,
           hop: t.hop, airTime: t.airTime, trick: t.trick, trickKind: t.trickKind, tricks: t.tricks, surface: t.surface, steerIn: t.steerIn,
         })),
         boxes: game.boxes.length,

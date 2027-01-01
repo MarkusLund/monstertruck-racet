@@ -245,7 +245,7 @@ export class Menu {
   renderTrack({ biome, seed }) {
     const t = seed === null ? null : trackInfo(seed), name = t ? t.name : 'Overraskelse', place = BIOME_NAMES[t ? t.biome : biome];
     this.part('field-track', this.el.querySelector('.field.map'), `<i class="view b-${(t ? null : biome) ?? 'alle'}" style="${t?.ground ?? ''}">${t ? '' : biome ? sceneSvg(biome) : '?'}</i>
-      <span class="what"><b>${esc(name)}</b><span>${t ? `${place}, ${t.km} km` : place ?? 'Ny bane hver gang'}</span></span><em>Bytt</em>`, (el) => { if (t) el.querySelector('i').append(trackMap(seed, BIG_MAP)); });
+      <span class="what"><b style="font-size:${Math.min(1.2, 20.5 / name.length).toFixed(2)}em">${esc(name)}</b><span>${t ? `${place}, ${t.km} km` : place ?? 'Ny bane hver gang'}</span></span><em>Bytt</em>`, (el) => { if (t) el.querySelector('i').append(trackMap(seed, BIG_MAP)); });
   }
 
   // Feltet «Regler»: valgene som tekst, og motstanderne som en stripe med portretter.

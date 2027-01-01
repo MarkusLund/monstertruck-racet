@@ -4,6 +4,8 @@ import { createAI } from '../src/sim/ai.js';
 import * as T from '../src/sim/track.js';
 import { groundHeight, groundSlope, roadHeight, roadDistance, deckOver, roomAt, tunnelRoof, terrainLevels, BRIDGE_MIN, TUNNEL_ROOF } from '../src/sim/terrain.js';
 import { fenceAt, fenceLat, TUNNEL, BRIDGE_RAIL } from '../src/sim/fences.js';
+import { PerspectiveCamera } from 'three';
+import { ChaseCam, tunnelCeiling } from '../src/render/chasecam.js';
 import { surfaceAt, ASPHALT, DIRT } from '../src/sim/surfaces.js';
 
 // Banene er ren logikk, så disse testene kjører rett i node over mange frø uten nettleser. Hver regel samler bruddene i en
@@ -326,4 +328,26 @@ test('vannet ligger under veien også når den går gjennom daler og kløfter', 
     const { water, hasWater } = terrainLevels();
     if (hasWater) for (let s = 0; s < t.length; s += 6) for (const lat of [-8, 0, 8]) must(at(t, s, lat) > water + 0.8, `vann på veien ved ${s}`);
   })).toEqual([]);
+});
+
+test('kameraet holder seg under taket gjennom hele tunnelen, også i sving og etter hopp', () => {
+  const bad = [];
+  let frames = 0;
+  for (const seed of [51, 2171, 1120, 2617, 216, 13]) {
+    const g = new Game(mulberry(1), 1), ai = createAI(seed, 0, 1), cam = new ChaseCam(new PerspectiveCamera()), [t] = g.trucks;
+    g.start(1, seed, { laps: 1 });
+    cam.update(t, g.track, DT, { snap: true });
+    while (g.state !== 'finished' && g.time < 100) {
+      g.step([{ ...ai.input(g, 0), jump: Math.floor(g.time * 2) % 3 === 0 }]);
+      g.events.length = 0;
+      cam.update(t, g.track, DT);
+      const tunnel = g.track.tunnels.find((o) => t.s > o.s0 - 20 && t.s < o.s1 + 20), { x, y, z } = cam.camera.position;
+      const roof = tunnel ? tunnelCeiling(g.track, tunnel, x, z) : Infinity;
+      if (roof === Infinity) continue;
+      frames++;
+      if (y > roof + 0.05) bad.push(`frø ${seed}: ${(y - roof).toFixed(2)} m for høyt ved ${t.s.toFixed(0)}`);
+    }
+  }
+  expect(bad.slice(0, 10)).toEqual([]);
+  expect(frames).toBeGreaterThan(500);
 });

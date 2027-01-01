@@ -1,8 +1,7 @@
 // Bilvrakene på banen: to instansierte mesher (hele og flatklemte biler) med farge etter vrakets `color`. Når game.wrecks[k].crushed
 // blir sann, flates vraket raskt ut og byttes til den klemte utgaven; blir den usann, dukker bilen opp igjen.
 import * as THREE from 'three';
-import { groundHeight, groundSlope } from '../sim/terrain.js';
-import { deckAt } from '../sim/track.js';
+import { groundSlope, roadY } from '../sim/terrain.js';
 import { mergeGeometries } from './scenery-util.js';
 
 const SHADOW_NEAR = 100, BEHIND = 10; // m: så nær et kamera kan skyggen synes, og så langt bak det kan noe av vraket synes
@@ -80,7 +79,7 @@ export class Wrecks {
       const sl = groundSlope(w.x, w.z, w.theta); // ligger i bakken, også når den heller
       q.setFromEuler(e.set(-Math.atan(sl.side), -w.theta, Math.atan(sl.forward), 'YXZ'));
       for (const im of this.meshes) im.setColorAt(k, this.color[k]);
-      return { p: new THREE.Vector3(w.x, groundHeight(w.x, w.z) + deckAt(track, w.s) + 0.03, w.z), q: q.clone() };
+      return { p: new THREE.Vector3(w.x, roadY(track, w.s, w.x, w.z) + 0.03, w.z), q: q.clone() };
     });
     this.spot = this.list.map(() => new THREE.Matrix4());
     this.s = new THREE.Vector3();

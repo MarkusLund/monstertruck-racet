@@ -589,7 +589,7 @@ export class Truck {
       const out = (this.vx * n.nx + this.vz * n.nz) * side * (inside ? 1 : -1);
       if (out > 0) { this.vx -= n.nx * out * side * (inside ? 1 : -1); this.vz -= n.nz * out * side * (inside ? 1 : -1); }
       // I tunnelen kommer man ikke forbi veggen, så der bremser den mindre og dreier nesa raskere.
-      const drag = 1 - (wall ? 0.5 : 1.5) * dt;
+      const drag = 1 - (wall ? (this.air ? 0 : 0.5) : 1.5) * dt;
       this.vx *= drag;
       this.vz *= drag;
       if (inside && !stunned && vf > -1) this.theta += angleDiff(M.atan2(n.tz, n.tx), this.theta) * (wall ? 5 : 2.2) * dt;

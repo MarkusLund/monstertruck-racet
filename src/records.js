@@ -3,7 +3,7 @@
 // blokkert (privat vindu, ingen tilgang).
 import { LAPS } from './sim/game.js';
 
-const KEY = 'monstertruck.records.v1';
+const KEY = 'monstertruck.records.v2'; // tidene i v1 er fra før banene fikk tunneler og kløfter, og de banene finnes ikke lenger
 const MAX_SEEDS = 50;
 
 const isObject = (v) => !!v && typeof v === 'object';

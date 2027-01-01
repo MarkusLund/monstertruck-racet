@@ -1,7 +1,7 @@
 import { test as base, expect } from '@playwright/test';
 import { Game, LAPS, mulberry } from '../src/sim/game.js';
 import { createAI } from '../src/sim/ai.js';
-import { useTerrain, groundHeight } from '../src/sim/terrain.js';
+import { useTerrain, groundHeight, deckOver, roadY } from '../src/sim/terrain.js';
 import { deckAt, nearest } from '../src/sim/track.js';
 import { lerpSnapshot } from '../src/net.js';
 import { EventLog, EventReader } from '../src/sim/evlog.js';
@@ -16,7 +16,7 @@ const BRIDGE_SEED = (() => {
   for (let q = 1; ; q++) {
     const seed = Math.floor(mulberry(q)() * 2 ** 31), g = new Game(mulberry(1), 2);
     g.newRace(seed);
-    if (g.track.bridge) return seed;
+    if (g.track.crossings.length) return seed;
   }
 })();
 function onBridge() {
@@ -24,8 +24,8 @@ function onBridge() {
   g.start(2, BRIDGE_SEED);
   g.state = 'racing';
   g.boxes = []; g.coins = []; g.wrecks = []; g.track.pads = []; g.track.surfaces = [];
-  const { bridge } = g.track;
-  return { g, mid: bridge.index * 2, under: bridge.under * 2 };
+  const bridge = g.track.bridges.find((b) => b.under >= 0);
+  return { g, mid: bridge.index * 2, under: bridge.under * 2, low: bridge.under };
 }
 function run(g, seconds, inputs) {
   const events = [];
@@ -80,7 +80,7 @@ test('en mine på broen treffer på broen, men ikke i undergangen', () => {
   a.g.trucks[1].place(a.g.track, a.mid - 20);
   expect(run(a.g, 2, [IDLE, GAS]).some((e) => e.cause === 'mine')).toBe(true);
   const b = setup();
-  b.g.trucks[1].place(b.g.track, b.under - 20, nearest(b.g.track, x, z, b.g.track.bridge.under).lat);
+  b.g.trucks[1].place(b.g.track, b.under - 20, nearest(b.g.track, x, z, b.low).lat);
   expect(run(b.g, 2, [IDLE, GAS]).some((e) => e.cause === 'mine')).toBe(false);
   expect(b.g.mines).toHaveLength(1);
 });
@@ -92,11 +92,11 @@ test('en truck som sprenges på broen, settes tilbake oppe på dekket', () => {
   g.hitByRocket(t);
   expect(t.rescueWhy).toBe('rocket');
   let below = 0; // aldri nede i dekket mens den settes tilbake
-  for (let k = 0; k < 240; k++) { run(g, 1 / 60, [IDLE, IDLE]); below = Math.max(below, groundHeight(t.x, t.z) + deckAt(g.track, t.s) - t.y); }
+  for (let k = 0; k < 240; k++) { run(g, 1 / 60, [IDLE, IDLE]); below = Math.max(below, roadY(g.track, t.s, t.x, t.z) - t.y); }
   expect(below).toBeLessThan(0.3);
   expect(t.rescue).toBe(0);
   expect(Math.abs(t.s - mid)).toBeLessThan(12);
-  expect(t.y - groundHeight(t.x, t.z)).toBeCloseTo(deckAt(g.track, t.s), 1);
+  expect(t.y - groundHeight(t.x, t.z)).toBeCloseTo(deckOver(g.track, t.s, t.x, t.z), 1);
   expect(deckAt(g.track, t.s)).toBeGreaterThan(5);
 });
 

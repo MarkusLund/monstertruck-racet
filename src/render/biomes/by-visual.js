@@ -2,6 +2,7 @@
 // pariserhjul, lyskastere og et lysende tårn i horisonten. Alt lys er emissive flater og additive glorier (ingen ekte lyskilder).
 // Samme form på default-eksporten som fjord-visual.js.
 import * as THREE from 'three';
+import { inTunnel } from '../../sim/track.js';
 import { groundHeight, roadDistance } from '../../sim/terrain.js';
 import { mix, clamp01, mulberry, tileNoise, canvasTex, dataTexture, instancedCells } from '../scenery-util.js';
 import {
@@ -462,7 +463,7 @@ function gates({ track }, reserved, out, glows) {
   const spots = [];
   for (let i = 60; i < count - 45; i += 5) {
     const p = pts[i];
-    if (track.zones.some((z) => p.s > z.s0 - 50 && p.s < z.s1 + 50) || spots.some((s) => Math.abs(s.i - i) < 95)) continue;
+    if (p.deck > 0.05 || inTunnel(track, p.s, 60) || track.zones.some((z) => p.s > z.s0 - 50 && p.s < z.s1 + 50) || spots.some((s) => Math.abs(s.i - i) < 95)) continue;
     let bend = 0;
     for (let o = -14; o <= 14; o++) bend = Math.max(bend, Math.abs(pts[(i + o + count) % count].tx * p.tz - pts[(i + o + count) % count].tz * p.tx));
     const ok = [-1, 1].every((sd) => {

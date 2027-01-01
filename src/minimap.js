@@ -36,6 +36,23 @@ export function drawTrack(track, size) {
   g.strokeStyle = '#c9ced8';
   g.lineWidth = size * 0.032;
   g.stroke();
+  const line = (i0, i1, color, width) => {
+    g.beginPath();
+    for (let i = i0; i <= i1; i++) { const p = track.pts[(i + track.count) % track.count]; g.lineTo(...map(p.x, p.z)); }
+    g.strokeStyle = color;
+    g.lineWidth = size * width;
+    g.stroke();
+  };
+  // Tunnelene er mørke, og der banen krysser seg selv ligger den øverste delen over den andre.
+  for (const t of track.tunnels || []) line(Math.round(t.s0 / 2), Math.round(t.s1 / 2), '#3b4150', 0.032);
+  g.lineCap = 'butt';
+  for (const b of track.bridges || []) {
+    if (b.under < 0) continue;
+    line(b.index - 9, b.index + 9, 'rgba(8, 10, 16, .85)', 0.06);
+    line(b.index - 10, b.index + 10, '#c9ced8', 0.032);
+  }
+  g.lineCap = 'round';
+  g.lineWidth = size * 0.032;
   // Felt med annet underlag (og snarveier ved siden av veien) i egen farge.
   for (const f of track.surfaces || []) {
     const lat = (f.lat0 + f.lat1) / 2;

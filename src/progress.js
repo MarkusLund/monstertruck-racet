@@ -2,7 +2,7 @@
 // kjøpte ting), så to lagringer slås sammen figur for figur med den største verdien. Poeng legges til: kall refresh() først, så
 // ingenting går tapt om spillet er åpent i to faner. All tilgang er pakket inn i try/catch, så kampanjen kan spilles også når
 // lagring er blokkert.
-import { FIGURES, cleanLevel, cleanRecord } from './sim/campaign.js';
+import { FIGURES, TRACKS, cleanLevel, cleanRecord } from './sim/campaign.js';
 
 const KEY = 'monstertruck.kampanje.v1';
 const BACKUP = `${KEY}.forrige`; // forrige utgave, i tilfelle den nye ikke kan leses
@@ -19,18 +19,18 @@ const newId = () => crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 
 // figure: null er en figur uten tegning. Den er fra før figurvalget kom, eller ny og ikke valgt ennå.
 const newProfile = () => ({
-  id: newId(), figure: null, lvl: 0, help: 0, earned: 0, events: {}, owned: [], seen: [],
+  id: newId(), figure: null, lvl: 0, help: 0, earned: 0, tracks: TRACKS, events: {}, owned: [], seen: [],
   look: { truck: null, color: null, skin: null, flame: null },
 });
 
 // En lagret figur med ødelagte og manglende felt rettet opp. Felt vi ikke kjenner, blir stående.
 function cleanProfile(p) {
-  const base = newProfile();
+  const base = newProfile(), same = p.tracks === TRACKS; // tider og avstander fra eldre baner kan ikke slås, og tas bort. Stjernene blir
   return {
     ...base, ...p,
     figure: isFigure(p.figure) ? p.figure : null,
-    lvl: cleanLevel(p.lvl), help: cleanLevel(p.help), earned: points(p.earned), // hjelpen går også fra 0 til 2
-    events: Object.fromEntries(Object.entries(isObject(p.events) ? p.events : {}).map(([id, r]) => [id, cleanRecord(r)])),
+    tracks: TRACKS, lvl: cleanLevel(p.lvl), help: cleanLevel(p.help), earned: points(p.earned), // hjelpen går også fra 0 til 2
+    events: Object.fromEntries(Object.entries(isObject(p.events) ? p.events : {}).map(([id, r]) => [id, cleanRecord(same ? r : { ...r, best: null, top: null })])),
     owned: texts(p.owned), seen: texts(p.seen), // seen: premiene som er vist (unseenPrizes i sim/campaign.js)
     look: { ...base.look, ...(isObject(p.look) && p.look) },
   };

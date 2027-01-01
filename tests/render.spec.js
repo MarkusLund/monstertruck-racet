@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import * as THREE from 'three';
 import { Game, DT } from '../src/sim/game.js';
 import { createAI } from '../src/sim/ai.js';
-import { deckAt, BRIDGE_H } from '../src/sim/track.js';
+import { deckAt } from '../src/sim/track.js';
 import { groundHeight } from '../src/sim/terrain.js';
 import { ChaseCam, bridgeCeiling } from '../src/render/chasecam.js';
 import { AdaptiveQuality, STEPS } from '../src/render/quality.js';
@@ -72,12 +72,12 @@ test.describe('vei, bro og ramper', () => {
     await tools(page);
     const res = await page.evaluate(async () => {
       const { posAt, deckAt, halfWidthAt } = await import('/src/sim/track.js');
-      const { groundHeight } = await import('/src/sim/terrain.js');
+      const { roadY } = await import('/src/sim/terrain.js');
       const G = window.__game.game, out = [];
       let bridges = 0;
       for (let seed = 1; seed < 60 && bridges < 8; seed++) {
         G.newRace(seed);
-        if (!G.track.bridge) continue;
+        if (!G.track.bridges.length) continue;
         bridges++;
         const track = window.__t.world(seed), { scenery } = window.__game.renderer;
         const vei = window.__t.heights([window.__t.find('vei')]), bro = window.__t.heights([window.__t.find('bro')]);
@@ -85,7 +85,7 @@ test.describe('vei, bro og ramper', () => {
         const r = { seed, off: 0, bro: Infinity, bakke: Infinity, onBridge: 0 };
         for (let s = 0; s < track.length; s += deckAt(track, s) > 0 ? 0.7 : 5.3) {
           for (const u of [-0.98, -0.8, -0.55, -0.3, -0.02, 0.2, 0.45, 0.7, 0.98]) {
-            const p = posAt(track, s, u * halfWidthAt(track, s)), y = groundHeight(p.x, p.z) + deckAt(track, s);
+            const p = posAt(track, s, u * halfWidthAt(track, s)), y = roadY(track, s, p.x, p.z);
             const top = vei(p.x, p.z, y + 1);
             r.off = Math.max(r.off, Math.abs(top - y));
             const deck = bro(p.x, p.z, y + 1);
@@ -110,7 +110,7 @@ test.describe('vei, bro og ramper', () => {
     await open(page);
     await tools(page);
     const res = await page.evaluate(async () => {
-      const { posAt, heightAt, halfWidthAt } = await import('/src/sim/track.js');
+      const { posAt, rampAt, halfWidthAt } = await import('/src/sim/track.js');
       const { groundHeight } = await import('/src/sim/terrain.js');
       const out = [];
       for (const seed of [1, 3, 8]) {
@@ -121,7 +121,7 @@ test.describe('vei, bro og ramper', () => {
           for (const u of [0.15, 0.5, 0.95]) {
             for (const v of [0.05, 0.5, 0.95]) {
               const s = j.s0 + u * (j.s1 - j.s0), lat = lat0 + (lat1 - lat0) * v, p = posAt(track, s, lat);
-              off = Math.max(off, Math.abs(ramp(p.x, p.z, Infinity) - groundHeight(p.x, p.z) - heightAt(track, s, lat)));
+              off = Math.max(off, Math.abs(ramp(p.x, p.z, Infinity) - groundHeight(p.x, p.z) - rampAt(track, s, lat)));
             }
             for (const lat of [lat0 - 1, lat1 + 1]) { const p = posAt(track, j.s0 + u * (j.s1 - j.s0), lat); outside = Math.max(outside, ramp(p.x, p.z, Infinity)); }
           }
@@ -371,7 +371,7 @@ test.describe('kameraet', () => {
         low = Math.min(low, y - groundHeight(x, z));
         const roof = bridgeCeiling(track, x, z);
         // Under broen (trucken er nede på veien, ikke på brodekket).
-        if (roof < Infinity && deckAt(track, t.s) < 1 && t.y - groundHeight(t.x, t.z) < BRIDGE_H / 3) bridge = Math.max(bridge, y - roof);
+        if (roof < Infinity && deckAt(track, t.s) < 1 && t.y - groundHeight(t.x, t.z) < 3) bridge = Math.max(bridge, y - roof);
       });
       expect(low, `frø ${seed}`).toBeGreaterThan(1);
       expect(bridge, `frø ${seed}`).toBeLessThan(0.01);

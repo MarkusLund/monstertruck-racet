@@ -1,8 +1,7 @@
 // Løse ting på banen: mynter, item-bokser, raketter, veisperrer, miner og oljeflekker. Alt av samme slag tegnes som én
 // InstancedMesh (én tegning per spillerskjerm uansett antall), og ingenting allokeres per bilde.
 import * as THREE from 'three';
-import { groundHeight } from '../sim/terrain.js';
-import { deckAt } from '../sim/track.js';
+import { groundHeight, roadY } from '../sim/terrain.js';
 import { canvasTex, mergeGeometries, splitDepth } from './scenery-util.js';
 
 const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
@@ -193,7 +192,7 @@ export class Props {
     const { coins, boxes, rockets, flames, barricades, mines, lamps } = this;
     if (this.coinsOf !== game.coins || this.coinY.length !== game.coins.length) { // ny bane eller nye mynter: høyden regnes én gang
       this.coinsOf = game.coins;
-      this.coinY = Float32Array.from(game.coins, (c) => groundHeight(c.x, c.z) + deckAt(game.track, c.s) + 1.7);
+      this.coinY = Float32Array.from(game.coins, (c) => roadY(game.track, c.s, c.x, c.z) + 1.7);
     }
     coins.begin();
     for (let k = 0; k < game.coins.length; k++) {
@@ -206,7 +205,7 @@ export class Props {
     for (let k = 0; k < game.boxes.length; k++) {
       const b = game.boxes[k];
       if (b.cooldown > 0 || !near(b)) continue;
-      this.m.compose(this.v.set(b.x, groundHeight(b.x, b.z) + 2.5 + Math.sin(time * 3 + k) * 0.3, b.z), this.q.setFromEuler(this.e.set(0.4, time * 1.8 + k, 0.3)), ONE);
+      this.m.compose(this.v.set(b.x, roadY(game.track, b.s, b.x, b.z) + 2.5 + Math.sin(time * 3 + k) * 0.3, b.z), this.q.setFromEuler(this.e.set(0.4, time * 1.8 + k, 0.3)), ONE);
       boxes.add(this.m);
     }
     boxes.end();

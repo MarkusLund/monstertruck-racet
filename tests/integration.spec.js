@@ -29,7 +29,7 @@ test('integrasjon: løp med terreng, pads, olje, miner og effekter kjører uten 
         const target = track.pts[(t.nearest.index + 9) % track.count];
         window.__pads.axis(i, 0, Math.max(-1, Math.min(1, wrap(Math.atan2(target.z - t.z, target.x - t.x) - t.theta) * 2.2)));
         window.__pads.set(i, 7, 1);
-        if (!t.air) minClearance = Math.min(minClearance, clearance(t) - deckAt(track, t.s));
+        if (!t.air) minClearance = Math.min(minClearance, t.y - t.floor);
       });
       g.advance(1 / 60); // tegner hver ramme: render, fx og HUD kjøres
       maxParticles = Math.max(maxParticles, g.renderer.fx.live);

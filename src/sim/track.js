@@ -687,6 +687,9 @@ export function* trackSteps(rand = null) {
 }
 
 // Høyden rampene har over veien i punktet s langs banen med sideforskyvning lat (0 der det ikke er noen rampe).
+// Er s i en tunnel, eller nærmere enn margin meter utenfor en?
+export const inTunnel = (track, s, margin = 0) => track.tunnels.some((t) => s > t.s0 - margin && s < t.s1 + margin);
+
 export function rampAt(track, s, lat) {
   if (!track.jumps.length || Math.abs(lat) > halfWidthAt(track, s)) return 0;
   const w = wrapS(track, s);

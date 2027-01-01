@@ -38,9 +38,11 @@ const BRIDGE_MAX = 15;
 const DECK_BLEND = 0.6; // er veien så mye høyere enn bakken, følger den broen og ikke bakken
 const GORGE = { strand: [6.5, 2], by: [6.5, 2] }, GORGE_DEEP = [10, 9]; // dybden på kløftene: [minst, tilfeldig tillegg]
 // Tunneler: åsen over veien, og hvor langt utenfor åpningene og veien den avtar (meter).
-const HILL = 12, HILL_END = 34, HILL_RISE = 9, HILL_OUT = 26, HILL_FADE = 24;
+const HILL = 12, HILL_END = 34, HILL_RISE = 7.5, HILL_OUT = 26, HILL_FADE = 24;
 export const TUNNEL_ROOF = 9.4; // høyeste punkt i taket over veien
 export const TUNNEL_WALL = 1.7; // veggen står så langt utenfor asfalten
+export const TUNNEL_FOOT = 5.4; // ... og skjæringen begynner så langt utenfor asfalten (litt bak veggen, så den ikke stikker inn når den tegnes grovt)
+export const TUNNEL_SIDE = TUNNEL_FOOT + HILL_RISE; // der har åsen full høyde
 export const FUNNEL = 24; // så langt utenfor åpningen begynner murene som leder inn i tunnelen
 const ROOM = 5; // så høyt over veien kan en truck komme i en tunnel
 const BANK_FROM = 1 / 160, BANK_FULL = 1 / 45; // doseringen starter ved denne krumningen og er full ved denne (rad per meter)
@@ -542,6 +544,16 @@ const withHill = (g, k, y) => (g.hill && g.hill[k] > 0 ? y + g.hill[k] * Math.ma
 // Høyden på åsen over veien ved s i tunnelen t (litt ujevn), uten nedtrappingen utenfor åpningene.
 const hillAt = (t, s) => HILL * (1 + 0.1 * M.sin(s * 0.09 + t.u * 40)) + 3 * t.u * smooth(0, 30, Math.min(s - t.s0, t.s1 - s));
 
+// Det av banepunktene i0..i1 som er nærmest (x, z): først hvert fjerde, og så naboene til det.
+export function closest(pts, i0, i1, x, z) {
+  let best = i0, d = Infinity;
+  const look = (a, b, step) => { for (let i = a; i <= b; i += step) { const dx = pts[i].x - x, dz = pts[i].z - z, e = dx * dx + dz * dz; if (e < d) { d = e; best = i; } } };
+  look(i0, i1, 4);
+  const near = best;
+  look(Math.max(i0, near - 3), Math.min(i1, near + 3), 1);
+  return best;
+}
+
 // Åsene over tunnelene. Selve veien går i bunnen av en skjæring med bratte sider, og taket legges over når det tegnes (tunnelRoof).
 function coverTunnels({ track, road, grid: g }) {
   if (!track.tunnels.length) return;
@@ -557,15 +569,13 @@ function coverTunnels({ track, road, grid: g }) {
       for (let ix = ix0; ix <= ix1; ix++) {
         const k = ix + iz * g.nx, x = g.x0 + ix * CELL, z = g.z0 + iz * CELL;
         if (g.dist[k] > out) continue;
-        let i = -1, d = Infinity;
-        for (let j = i0; j <= i1; j++) { const e = (pts[j].x - x) ** 2 + (pts[j].z - z) ** 2; if (e < d) { d = e; i = j; } }
-        d = Math.sqrt(d);
+        const i = closest(pts, i0, i1, x, z), d = M.hypot(pts[i].x - x, pts[i].z - z);
         if (d > out || d > g.dist[k] + 1) continue; // en annen del av banen er nærmere
         const s = pts[i].s + alongFrom(pts, i, x, z), beyond = Math.max(0, t.s0 - s, s - t.s1);
         const end = 1 - smooth(0, HILL_END, beyond);
         if (end <= 0) continue;
         // Skjæringen begynner rett utenfor tunnelveggen, og utenfor åpningen bak murene som leder inn.
-        const foot = pts[i].hw + TUNNEL_WALL + 1.2 + WALL_MARGIN * smooth(0, FUNNEL, beyond);
+        const foot = pts[i].hw + TUNNEL_FOOT + WALL_MARGIN * smooth(0, FUNNEL, beyond);
         g.hill[k] = end * (1 - smooth(HILL_OUT, out, d));
         g.hillTop[k] = road[i] + hillAt(t, Math.max(t.s0, Math.min(t.s1, s))) * smooth(foot, foot + HILL_RISE, d);
       }
@@ -579,11 +589,8 @@ export function tunnelRoof(x, z) {
   for (const t of track.tunnels) {
     const a = track.pts[Math.round(t.s0 / SPACING)], reach = t.s1 - t.s0 + 40;
     if (Math.abs(x - a.x) > reach || Math.abs(z - a.z) > reach) continue;
-    let i = -1, d = Infinity;
-    for (let j = Math.floor(t.s0 / SPACING) - 2; j <= t.s1 / SPACING + 2; j++) { const p = track.pts[j], e = (p.x - x) ** 2 + (p.z - z) ** 2; if (e < d) { d = e; i = j; } }
-    d = Math.sqrt(d);
-    const p = track.pts[i], s = p.s + alongFrom(track.pts, i, x, z);
-    if (d < p.hw + TUNNEL_WALL + 1.2 + HILL_RISE && s >= t.s0 && s <= t.s1) return road[i] + hillAt(t, s);
+    const i = closest(track.pts, Math.floor(t.s0 / SPACING) - 2, Math.ceil(t.s1 / SPACING) + 2, x, z), p = track.pts[i], d = M.hypot(p.x - x, p.z - z), s = p.s + alongFrom(track.pts, i, x, z);
+    if (d < p.hw + TUNNEL_SIDE && s >= t.s0 && s <= t.s1) return road[i] + hillAt(t, s);
   }
   return -Infinity;
 }
@@ -648,6 +655,9 @@ export function deckOver(track, s, x, z, ground = groundHeight(x, z)) {
   const deck = deckAt(track, s);
   return deck > 0 ? (roadHeight(s) - ground) * smooth(0, DECK_BLEND, deck) : 0;
 }
+
+// Høyden på veiflaten i (x, z) ved s: bakken, eller brodekket der veien går på bro. Uten ramper.
+export const roadY = (track, s, x, z, ground = groundHeight(x, z)) => ground + deckOver(track, s, x, z, ground);
 
 // Høyden over bakken til det en truck kjører på i (x, z): brodekket (det stikker en meter utenfor asfalten) og rampene.
 export function liftAt(track, s, lat, x, z, ground = groundHeight(x, z)) {

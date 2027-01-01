@@ -59,7 +59,7 @@ Merking: **[K]** lest i koden, **[S]** simulert i node med spillets egen simuler
 | «Kjørehjelp» for de minste: gassen går av seg selv, og spillet hjelper til med å styre | I simuleringen er dagens Lett for vanskelig for en helt fersk sjåfør |
 | To på sofaen kan spille sammen, og begge får premien | Kampanjen går på vertens skjerm, som alt kan dele bildet |
 | Kampanjen kjøres alltid på enheten selv, aldri på Cloudflare | Der er det serveren som kjører løpet. Kampanjen virker dermed også uten nett i appen |
-| `SIM_VERSION` økes ikke | Banene og øyeblikksbildet er uendret, så dagens app kan fortsatt spille på nett. (Økt til 2 senere, da banene ble like i alle nettlesere, se `sim/math.js`. Navn, karakter og lengde på de 32 banene er som før.) |
+| `SIM_VERSION` økes ikke | Banene og øyeblikksbildet er uendret, så dagens app kan fortsatt spille på nett. (Økt til 2 senere, da banene ble like i alle nettlesere, se `sim/math.js`. Navn, karakter og lengde på de 32 banene er som før. Økt til 3 da banene fikk tunneler, kløfter og flere kryssinger. Da fikk 21 av de 32 løpene nye frø, og de gamle tidene nullstilles med `TRACKS` i `sim/campaign.js`.) |
 
 Ingen kjøp, reklame, daglige belønninger, tilfeldige premier, nedtellinger eller varsler. Alle priser og krav vises på forhånd.
 
@@ -87,14 +87,14 @@ Frøene gir faste baner. Alle er kontrollert mot `biomeForSeed`, `pickStyle` og 
 
 | Kapittel | Løp 1 | Oppdrag | Løp 2 | Boss |
 |---|---|---|---|---|
-| 1 Fjorden | 407 Geitostrundkjøringa, rundbane, 1278 m × 2 | 55 Fjordsløyfa, **myntjakt**, 1476 m × 2 | 183 Fjordraketten, fart, 1500 m × 2 | 263 Laksbrua, åttetall, 1748 m × 2 |
-| 2 Høstskogen | 4 Gresskarrundkjøringa, rundbane, 1308 m × 2 | 188 Gummistøvelhoppeslottet, **vrakfest**, 1608 m × 2 | 452 Løvhauglynet, fart, 1842 m × 2 | 204 Elgtrampolina, motocross, 1776 m × 2 |
-| 3 Stranda | 354 Solkremringen, rundbane, 1240 m × 3 | 146 Krabbelynet, **mot klokka**, 1680 m × 2 | 58 Badeballbrua, åttetall, 1368 m × 3 | 210 Krabberingen, rundbane, 1670 m × 3 |
-| 4 Ørkenen | 232 Sandkasseringen, rundbane, 1436 m × 3 | 376 Solstikkgyngestolen, **stilshow**, 1620 m × 2 | 8 Kamelekspressen, fart, 1666 m × 3 | 216 Skorpionkrøllen, teknisk, 1354 m × 3 |
-| 5 Vinterfjellet | 33 Skiførebrua, åttetall, 1320 m × 3 | 161 Skiførelabyrinten, **myntjakt**, 1352 m × 2 | 65 Israketten, fart, 1888 m × 3 | 185 Isbjørnkneika, fjellpass, 1826 m × 3 |
-| 6 Byen | 470 Rushtidkarusellen, rundbane, 1264 m × 3 | 62 Rushtidhoppeslottet, **vrakfest**, 1504 m × 2 | 190 Lyskryssåttetallet, åttetall, 1372 m × 3 | 350 Asfaltknuten, teknisk, 1344 m × 3 |
-| 7 Vulkanen | 323 Dragekarusellen, rundbane, 1392 m × 3 | 51 Chililynet, **mot klokka**, 1538 m × 2 | 3 Grillmathoppeslottet, motocross, 1410 m × 3 | 155 Dragesløyfa, åttetall, 1576 m × 3 |
-| 8 Månen | 109 Romskipkarusellen, rundbane, 1422 m × 3 | 221 Marsboerhoppeslottet, **stilshow**, 1562 m × 2 | 101 Kraterflyet, fart, 2072 m × 3 | 125 Månetoppen, fjellpass, 1918 m × 3 |
+| 1 Fjorden | 71 Ferjekaisvingen, rundbane, 1238 m × 2 | 2079 Fjordbrua, **myntjakt**, 1424 m × 2 | 183 Fjordraketten, fart, 1500 m × 2 | 1903 Lakssløyfa, åttetall, 1698 m × 2 |
+| 2 Høstskogen | 1108 Løvhauglassoen, sløyfe, 1436 m × 2 | 2812 Gummistøveltrampolina, **vrakfest**, 1608 m × 2 | 1020 Kantarellstripa, fart, 1722 m × 2 | 476 Elgdumpa, motocross, 1704 m × 2 |
+| 3 Stranda | 3746 Måkeringen, rundbane, 1308 m × 3 | 146 Krabbelynet, **mot klokka**, 1680 m × 2 | 1042 Badeballsløyfa, åttetall, 1406 m × 3 | 1306 Krabbespiralen, sløyfe, 1712 m × 3 |
+| 4 Ørkenen | 232 Sandkassesnurren, sløyfe, 1496 m × 3 | 2912 Kamelhumpa, **stilshow**, 1570 m × 2 | 1120 Solstikktoppen, fjellpass, 1780 m × 3 | 216 Skorpionkrøllen, teknisk, 1354 m × 3 |
+| 5 Vinterfjellet | 401 Brunostkringla, åttetall, 1362 m × 3 | 1777 Skiførespagettien, **myntjakt**, 1438 m × 2 | 65 Israketten, fart, 1888 m × 3 | 2617 Isbjørntoppen, fjellpass, 2016 m × 3 |
+| 6 Byen | 470 Rushtidspiralen, sløyfe, 1468 m × 3 | 1126 Pølsebodhoppeslottet, **vrakfest**, 1524 m × 2 | 398 Neonkløveret, knute, 1998 m × 2 | 350 Asfaltknuten, teknisk, 1454 m × 3 |
+| 7 Vulkanen | 2171 Askekarusellen, rundbane, 1424 m × 3 | 51 Chililynet, **mot klokka**, 1538 m × 2 | 139 Glohumpa, motocross, 1452 m × 3 | 155 Dragesløyfa, åttetall, 1576 m × 3 |
+| 8 Månen | 109 Romskipspiralen, sløyfe, 1420 m × 3 | 381 Marsboerdumpa, **stilshow**, 1574 m × 2 | 101 Kraterflyet, fart, 2072 m × 3 | 1117 Månevirvaret, knute, 2076 m × 3 |
 
 I løp 2 kjører bossens truck med som en av botene, uten evnen sin. Da har man sett den før det gjelder. To runder krever ingen endring i `Game`: `laps` er et fritt tall der, og bare oppsettskjermen er låst til 1, 3 og 5 (`setup.js:8`) **[K]**.
 
@@ -284,7 +284,7 @@ Det blir råd til omtrent to ting i garasjen per kapittel. Barn som må prøve f
 ### 3.3 Kampanjen som data
 ```js
 { id: 'fjord', name: 'Fjorden', skin: 'bolger', events: [
-  { id: 'fjord-1', type: 'race', seed: 407, laps: 2 },
+  { id: 'fjord-1', type: 'race', seed: 71, laps: 2 },
   { id: 'fjord-2', type: 'coins', seed: 55, laps: 2 },
   { id: 'fjord-3', type: 'race', seed: 183, laps: 2 },
   { id: 'fjord-4', type: 'boss', seed: 263, laps: 2, boss: 'makrell' } ] }

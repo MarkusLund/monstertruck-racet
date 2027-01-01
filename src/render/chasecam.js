@@ -1,14 +1,16 @@
 // Kameraet bak hver truck. I fart senker det seg, trekker seg litt bak og får videre synsfelt; i sving henger det litt etter og ser
 // innover mot der veien går. Det følger en glattet bakkehøyde (humper gir ingen risting), holder seg rolig i hopp og triks,
-// og går aldri ned i terrenget eller opp i broen.
-import { posAt, deckAt, halfWidthAt, SPACING } from '../sim/track.js';
+// og går aldri ned i terrenget, opp i en bro eller ut gjennom veggen i en tunnel.
+import { posAt, deckAt, halfWidthAt, inTunnel, SPACING } from '../sim/track.js';
 import { MAX_SPEED } from '../sim/truck.js';
-import { groundHeight } from '../sim/terrain.js';
+import { closest, deckOver, groundHeight, roadHeight, roadY, TUNNEL_WALL } from '../sim/terrain.js';
+import { archHeight } from './tunnelmesh.js';
 
 const BACK = [11.5, 14], HEIGHT = [8.6, 6.3], LOOK = [9, 21], FOV = [56, 68]; // [står stille, full fart]
 const BOOST_FOV = 9, BOOST_BACK = 1.6;
 const MIN_HFOV = 60; // smale ruter (to spillere side om side) får større vertikalt synsfelt, så man ser ut til sidene
 const CLEAR = 2.3; // minste høyde over bakken
+const TUNNEL_AIR = 0.9; // luft mellom kameraet og taket eller veggen i en tunnel
 const DECK_UNDER = 1.1 + 0.9; // brodekkets tykkelse + luft til kameraet
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -18,15 +20,29 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 
 // Høyden på undersiden av broen over (x, z), eller Infinity. Bare for den som kjører under.
 export function bridgeCeiling(track, x, z) {
-  if (!track.bridge) return Infinity;
-  const { pts, count } = track, a = track.bridge.index;
-  for (let o = -26; o <= 26; o++) {
-    const p = pts[(a + o + count) % count];
-    const dx = x - p.x, dz = z - p.z;
-    if (Math.abs(dx * p.tx + dz * p.tz) > SPACING * 0.75 || Math.abs(dx * p.nx + dz * p.nz) > p.hw + 2.2) continue;
-    return groundHeight(x, z) + p.deck - DECK_UNDER;
+  const { pts, count } = track;
+  for (const { index, under } of track.bridges) {
+    if (under < 0) continue;
+    for (let o = -26; o <= 26; o++) {
+      const p = pts[(index + o + count) % count];
+      const dx = x - p.x, dz = z - p.z;
+      if (Math.abs(dx * p.tx + dz * p.tz) > SPACING * 0.75 || Math.abs(dx * p.nx + dz * p.nz) > p.hw + 2.2) continue;
+      return roadHeight(p.s) - DECK_UNDER;
+    }
   }
   return Infinity;
+}
+
+// Der (x, z) er i forhold til tunnelen t: banepunktet p, sideforskyvningen lat, og hvor mange meter utenfor åpningene det er (0 = inne).
+function inside(track, t, x, z) {
+  const p = track.pts[closest(track.pts, Math.floor(t.s0 / SPACING) - 12, Math.ceil(t.s1 / SPACING) + 12, x, z)], s = p.s + (x - p.x) * p.tx + (z - p.z) * p.tz;
+  return { p, s, lat: (x - p.x) * p.nx + (z - p.z) * p.nz, out: Math.max(0, t.s0 - s, s - t.s1) };
+}
+
+// Høyden på taket i tunnelen t over (x, z) med litt luft, eller Infinity utenfor.
+export function tunnelCeiling(track, t, x, z) {
+  const { p, s, lat, out } = inside(track, t, x, z);
+  return out > 0.5 ? Infinity : roadHeight(s) + archHeight(lat, p.hw) - TUNNEL_AIR;
 }
 
 export class ChaseCam {
@@ -47,10 +63,10 @@ export class ChaseCam {
 
   // Veihøyden (bakke + brodekke) `ahead` meter foran trucken langs kameraets retning, jevnet over en billengde.
   road(track, t, fx, fz, ahead) {
-    const deck = deckAt(track, t.s + ahead);
+    if (inTunnel(track, t.s + ahead, 40)) return roadHeight(t.s + ahead); // ved siden av veien er det fjell
     let h = 0;
-    for (const o of [-4, 0, 4]) h += groundHeight(t.x + fx * (ahead + o), t.z + fz * (ahead + o));
-    return h / 3 + deck;
+    for (const o of [-4, 0, 4]) h += roadY(track, t.s + ahead + o, t.x + fx * (ahead + o), t.z + fz * (ahead + o));
+    return h / 3;
   }
 
   // small: liten rute (3–5 spillere). intro: 1 → 0 mens nedtellingen går (kameraet svinger inn bak trucken).
@@ -76,7 +92,7 @@ export class ChaseCam {
     const fx = Math.cos(this.angle), fz = Math.sin(this.angle);
 
     this.boost += ((t.turbo > 0 || t.plane > 0 ? 1 : 0) - this.boost) * ease(t.turbo > 0 ? 5 : 2);
-    const here = groundHeight(t.x, t.z) + deckAt(track, t.s);
+    const here = roadY(track, t.s, t.x, t.z);
     this.ground += (this.road(track, t, fx, fz, 0) - this.ground) * ease(5);
     this.up += (Math.max(0, t.y - here) - this.up) * ease(t.y - here > this.up ? 3.2 : 5);
     // Landingsdupp: en kritisk dempet fjær som får et dytt nedover etter hvor hardt trucken lander.
@@ -92,16 +108,21 @@ export class ChaseCam {
     const far = lerp(...LOOK, f);
     // Bakken foran: i utforkjøringer løfter kameraet seg og ser ned over kanten, i motbakker ser det opp.
     const ahead = clamp(this.road(track, t, fx, fz, 18 + f * 14) - this.ground, -10, 10) * (1 - smooth(6, 20, Math.abs(t.lat) - 11));
-    const cx = t.x - fx * back, cz = t.z - fz * back;
+    let cx = t.x - fx * back, cz = t.z - fz * back;
+    const tunnel = track.tunnels.find((o) => t.s > o.s0 - 40 && t.s < o.s1 + 40);
+    if (tunnel) { // hold kameraet mellom veggene, også i svinger
+      const { p, lat, out } = inside(track, tunnel, cx, cz), edge = p.hw + TUNNEL_WALL - TUNNEL_AIR - 0.6 + out * 0.7, move = clamp(lat, -edge, edge) - lat;
+      if (out < 20) { cx += p.nx * move; cz += p.nz * move; }
+    }
     let want = this.ground + height + Math.max(0, -ahead) * 0.35;
-    const behind = Math.abs(t.lat) < halfWidthAt(track, t.s) + 1 ? deckAt(track, t.s - back) : 0; // veien bak trucken kan ligge på broen
-    const floor = Math.max(groundHeight(cx, cz) + behind + CLEAR, groundHeight((cx + t.x) / 2, (cz + t.z) / 2) + behind + CLEAR * 0.8);
+    const behind = Math.abs(t.lat) < halfWidthAt(track, t.s) + 1 ? deckOver(track, t.s - back, cx, cz) : 0; // veien bak trucken kan ligge på broen
+    const floor = Math.max(groundHeight(cx, cz) + behind + CLEAR, roadY(track, behind ? t.s - back / 2 : t.s, (cx + t.x) / 2, (cz + t.z) / 2) + CLEAR * 0.8);
     want = Math.max(want, floor);
-    // Under broen: dukk i god tid, og kom opp igjen etterpå.
+    // Under broer og i tunneler: dukk i god tid, og kom opp igjen etterpå.
     let ceiling = Infinity;
-    if (track.bridge && deckAt(track, t.s) < 1 && this.up < 3) {
+    if (tunnel || (track.crossings.length && deckAt(track, t.s) < 1 && this.up < 3)) {
       for (const o of [-6, -3, 0, 3, 7, 11, 15]) {
-        const c = bridgeCeiling(track, cx + fx * o, cz + fz * o);
+        const c = (tunnel ? tunnelCeiling : bridgeCeiling)(track, ...(tunnel ? [tunnel] : []), cx + fx * o, cz + fz * o);
         want = Math.min(want, c + Math.max(0, Math.abs(o) - 3) * 0.35);
         if (Math.abs(o) <= 3) ceiling = Math.min(ceiling, c);
       }

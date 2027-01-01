@@ -3,8 +3,8 @@
 // frame. Geometrien bygges i truckgeo.js og lakken i truckpaint.js. Alt er visning: fjæring, krenging og triks regnes ut fra
 // tilstanden og påvirker aldri simuleringen.
 import * as THREE from 'three';
-import { heightAt, SPACING } from '../sim/track.js';
-import { groundHeight, terrainBiome } from '../sim/terrain.js';
+import { SPACING } from '../sim/track.js';
+import { groundHeight, liftAt, terrainBiome } from '../sim/terrain.js';
 import { RESCUE_TIME, RESCUE_SWAP } from '../sim/truck.js';
 import {
   bodyGeometry, wheelGeometry, axleGeometry, shockGeometry, linkGeometry, planeGeometry, propGeometry, liveryTexture,
@@ -273,13 +273,14 @@ const ground = { pitch: 0, roll: 0, heave: 0, front: 0, right: 0, center: 0 };
 function sampleGround(m, t, track) {
   const c = Math.cos(t.theta), s = Math.sin(t.theta);
   const { pts, count } = track, p = pts[((Math.round(t.s / SPACING) % count) + count) % count];
-  const center = groundHeight(t.x, t.z) + heightAt(track, t.s, t.lat);
+  const center = groundHeight(t.x, t.z) + liftAt(track, t.s, t.lat, t.x, t.z);
   const base = t.air ? center : t.y;
   const h = m.contact;
   for (let k = 0; k < 4; k++) {
     const lx = WHEELS[k][0] * WHEEL_X, lz = WHEELS[k][1] * WHEEL_Z;
     const ox = c * lx - s * lz, oz = s * lx + c * lz;
-    h[k] = clamp(groundHeight(t.x + ox, t.z + oz) + heightAt(track, t.s + ox * p.tx + oz * p.tz, t.lat + ox * p.nx + oz * p.nz) - base, -1.4, 1.4);
+    const x = t.x + ox, z = t.z + oz;
+    h[k] = clamp(groundHeight(x, z) + liftAt(track, t.s + ox * p.tx + oz * p.tz, t.lat + ox * p.nx + oz * p.nz, x, z) - base, -1.4, 1.4);
   }
   // Et hjul som er forbi kanten (rampe, stup) henger i fjæringen: det drar ikke nesa ned.
   for (let k = 0; k < 2; k++) {

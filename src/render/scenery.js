@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { posAt } from '../sim/track.js';
 import { groundGrid, terrainLevels } from '../sim/terrain.js';
+import { buildTunnels, floorLimit } from './tunnelmesh.js';
 import {
   HORIZON, DETAIL_RANGE, mulberry, clamp01, tileNoise, dataTexture, canvasTex, mergeGeometries,
   instancedCells, softBlob, resetDetailCells, getDetailCells,
@@ -131,8 +132,8 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
     for (let ix = 0; ix <= n; ix++, k++) {
       const x = cx + xs[ix], d = away[k];
       // Litt under veien, så asfalten aldri stikkes gjennom. Grovere nett (lave nivåer) må dukke dypere og lenger ut.
-      const dip = d < reach ? 0.16 * coarse * (1 - clamp01((edge(x, z, d) - 0.5 * coarse ** 3) / 3)) : 0;
-      pos[k * 3] = x; pos[k * 3 + 1] = height[k] - dip; pos[k * 3 + 2] = z;
+      const dip = d < reach ? 0.18 * coarse * (1 - clamp01((edge(x, z, d) - 0.5 * coarse ** 3) / 3)) : 0;
+      pos[k * 3] = x; pos[k * 3 + 1] = d < 40 ? Math.min(height[k] - dip, floorLimit(track, x, z, 2 * inner / INNER_FRAC / n)) : height[k]; pos[k * 3 + 2] = z;
       uv[k * 2] = ix / n; uv[k * 2 + 1] = v;
     }
   }
@@ -232,7 +233,13 @@ function terrainMesh(track, cx, cz, inner, rand, visual, { terrainCells: n, grou
       group.add(mesh);
     }
   }
-  return group;
+  // Fargen bakken ville hatt i (x, z), for åsene over tunnelene.
+  const paint = (x, z, h, grade) => visual.groundColor({
+    ...at, x, z, h, grade, rel: h - road, cav: 0,
+    wob: Math.sin(x * 0.013 + tint[0].a) * Math.cos(z * 0.011 + tint[0].b) * 9 + Math.sin(x * 0.05 + tint[1].a) * Math.sin(z * 0.047) * 3,
+    patch: 0.5 + 0.5 * Math.sin(x * 0.021 + tint[2].a) * Math.cos(z * 0.019 + tint[2].b),
+  });
+  return { group, mat, paint };
 }
 
 // Bygger alle omgivelsene med utseendet `visual` og miljøkartet `env` (vannet speiler det). Returnerer en gruppe som legges i
@@ -249,8 +256,8 @@ export function buildScenery(track, visual, env, gfx) {
   const cx = (bb.x0 + bb.x1) / 2, cz = (bb.z0 + bb.z1) / 2;
   const inner = Math.max(bb.x1 - bb.x0, bb.z1 - bb.z0) / 2 + 380;
 
-  const ground = terrainMesh(track, cx, cz, inner, rand, visual, gfx);
-  group.add(ground);
+  const soil = terrainMesh(track, cx, cz, inner, rand, visual, gfx), ground = soil.group;
+  group.add(ground, buildTunnels(track, soil));
 
   // Vannet (fjorden): blank flate som speiler himmelen, med småkrusninger som driver sakte. Biomer uten vann har water: null.
   let normals = null;

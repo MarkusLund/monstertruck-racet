@@ -2,10 +2,11 @@
 // så det er skarpt på nært hold og rolig på avstand), pluss veiskulder, felt med annet underlag (track.surfaces), ramper og boost-pads.
 // Alle flatene følger groundHeight + brodekket både på langs og på tvers, akkurat som fysikken.
 import * as THREE from 'three';
-import { SPACING, posAt, deckAt, halfWidthAt, wrapS, rampHeight } from '../sim/track.js';
-import { groundHeight } from '../sim/terrain.js';
+import { SPACING, posAt, halfWidthAt, wrapS, rampHeight } from '../sim/track.js';
+import { groundHeight, roadY } from '../sim/terrain.js';
 import { DIRT } from '../sim/surfaces.js';
 import { PAD_LENGTH, PAD_HALF_WIDTH } from '../sim/pads.js';
+import { tunnelLight } from './tunnelmesh.js';
 import { tileNoise, mulberry, clamp01, mix, mergeGeometries } from './scenery-util.js';
 
 const COLS = 12; // delinger på tvers av asfalten
@@ -142,7 +143,7 @@ function racingLine(track) {
 function roadGeometry(track) {
   const { pts, count } = track;
   const open = curbOpenings(track), line = racingLine(track);
-  const C = CURB_PROFILE.length;
+  const C = CURB_PROFILE.length, light = pts.map((p) => tunnelLight(track, p.s));
   const cols = COLS + 1 + 2 * (C - 1);
   const g = grid(count + 1, cols, (i, k) => {
     const j = i % count, p = pts[j];
@@ -154,8 +155,8 @@ function roadGeometry(track) {
       h = op ? -0.12 : y; // åpning: kantsteinen forsvinner under jordveien
     } else lat = -p.hw + ((k - (C - 1)) / COLS) * 2 * p.hw;
     const x = p.x + p.nx * lat, z = p.z + p.nz * lat;
-    return { x, y: groundHeight(x, z) + p.deck + h, z, road: [lat, i * SPACING, p.hw, line[j]], open: [op] };
-  }, { road: 4, open: 1 });
+    return { x, y: roadY(track, p.s, x, z) + h, z, road: [lat, i * SPACING, p.hw, line[j]], open: [op, light[j].dark, light[j].warm] };
+  }, { road: 4, open: 3 });
   // Første og siste rad er samme sted: felles normaler, så det ikke synes noen skjøt ved start/mål.
   const n = g.attributes.normal, last = count * cols;
   for (let k = 0; k < cols; k++) {
@@ -198,9 +199,9 @@ function roadMaterial(track, look) {
       look: { value: new THREE.Vector4(look.dustAmount, look.wet, look.glow, start) }, len: { value: length },
       dash: { value: period(12) }, block: { value: period(8) },
     },
-    vertPars: 'attribute vec4 road; attribute float open; varying vec4 vRoad; varying float vOpen;',
+    vertPars: 'attribute vec4 road; attribute vec3 open; varying vec4 vRoad; varying vec3 vOpen;',
     vert: 'vRoad = road; vOpen = open;',
-    pars: `varying vec4 vRoad; varying float vOpen;
+    pars: `varying vec4 vRoad; varying vec3 vOpen; // vOpen: åpning i kantsteinen, mørke og lampelys i tunneler
       uniform vec3 asphalt, dust, lineCol, curbA, curbB; uniform vec4 look; uniform float len, dash, block;
       vec3 glowOut = vec3(0.0);
       float band(float x, float half_, float w) { return 1.0 - smoothstep(half_ - w, half_ + w, abs(x)); } // stripe med bløt kant (w = pikselbredden)
@@ -266,7 +267,9 @@ function roadMaterial(track, look) {
       float pool = look.y * smoothstep(0.52 - look.y * 0.25, 0.8 - look.y * 0.25, far.b * 0.6 + big * 0.5);
       col *= 1.0 - look.y * 0.28 - pool * 0.3;
       roughOut = mix(roughOut * (1.0 - look.y * 0.35), 0.2, pool * (1.0 - k));
-      if (vOpen > 0.02 && e > 0.0) discard;
+      if (vOpen.x > 0.02 && e > 0.0) discard;
+      glowOut = glowOut + col * vec3(1.0, 0.78, 0.5) * vOpen.z * 0.5;
+      col *= 1.0 - 0.72 * vOpen.y;
       diffuseColor.rgb = col;`,
     emissive: 'totalEmissiveRadiance += glowOut;',
   });
@@ -318,7 +321,7 @@ function surfaceGeometry(track) {
       const p = posAt(track, s, lat);
       // Inne på asfalten ligger feltet tett på veien, over kantsteinen og utenfor litt høyere (bakkenettet er grovere).
       const lift = ROAD_LIFT + 0.03 + 0.15 * clamp01((Math.abs(lat) - hw + 0.8) / 0.8);
-      return { x: p.x, y: groundHeight(p.x, p.z) + deckAt(track, s) * (Math.abs(lat) < hw + 1.5 ? 1 : 0) + lift, z: p.z, field: [s - f.s0, lat - f.lat0, f.s1 - f.s0, f.lat1 - f.lat0], kind: [f.kind, f.s0] };
+      return { x: p.x, y: (Math.abs(lat) < hw + 1.5 ? roadY(track, s, p.x, p.z) : groundHeight(p.x, p.z)) + lift, z: p.z, field: [s - f.s0, lat - f.lat0, f.s1 - f.s0, f.lat1 - f.lat0], kind: [f.kind, f.s0] };
     }, { field: 4, kind: 2 }));
   }
   return parts;
@@ -378,7 +381,7 @@ function rampGeometry(track) {
     const l0 = Math.max(-mid, j.lat0 ?? -mid), l1 = Math.min(mid, j.lat1 ?? mid), cols = Math.max(2, Math.ceil((l1 - l0) / 2));
     const at = (i, k) => {
       const s = j.s0 + (len * i) / rows, lat = l0 + ((l1 - l0) * k) / cols, p = posAt(track, s, lat);
-      const g = groundHeight(p.x, p.z) + deckAt(track, s);
+      const g = roadY(track, s, p.x, p.z);
       return { x: p.x, z: p.z, g, y: g + 0.05 + rampHeight(j, i / rows), s: s - j.s0, lat: lat - l0 };
     };
     const top = [];
@@ -447,7 +450,7 @@ function padGeometry(track, n = 4) {
       for (let k = 0; k <= n; k++) {
         const u = k / n, v = i / n, s = pad.s + (v - 0.5) * PAD_LENGTH;
         const p = posAt(track, s, pad.lat + (u - 0.5) * PAD_HALF_WIDTH * 2);
-        pos.push(p.x, groundHeight(p.x, p.z) + deckAt(track, s) + 0.1, p.z);
+        pos.push(p.x, roadY(track, s, p.x, p.z) + 0.1, p.z);
         uv.push(u, v);
         if (i < n && k < n) {
           const a = first + i * (n + 1) + k, b = a + n + 1;

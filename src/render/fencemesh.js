@@ -1,7 +1,7 @@
 // Tegning av veiutstyret: autovern og skigard der fences.js har satt opp gjerder, og kantstolper langs hele veien.
 import * as THREE from 'three';
-import { WALL_MARGIN, SPACING } from '../sim/track.js';
-import { groundHeight } from '../sim/terrain.js';
+import { WALL_MARGIN, SPACING, inTunnel } from '../sim/track.js';
+import { groundHeight, roadHeight, roadY, FUNNEL } from '../sim/terrain.js';
 import { FENCE_BAND, GUARDRAIL, SKIGARD } from '../sim/fences.js';
 import { DIRT } from '../sim/surfaces.js';
 import { mergeGeometries } from './scenery-util.js';
@@ -110,7 +110,7 @@ export function buildFences(track) {
   const postGeo = mergeGeometries([body, top, refl]);
   const spots = [];
   for (let i = 6; i < count - 6; i += POST_EVERY) {
-    if (pts[i].deck > 0.3) continue; // på broen står rekkverket
+    if (pts[i].deck > 0.3 || inTunnel(track, pts[i].s, FUNNEL)) continue; // der står det rekkverk eller murer
     for (const side of [0, 1]) {
       const lat = (side ? 1 : -1) * (pts[i].hw + 2.2);
       const cut = (track.surfaces ?? []).some((f) => f.kind === DIRT && pts[i].s > f.s0 - 3 && pts[i].s < f.s1 + 3 && lat > f.lat0 - 1 && lat < f.lat1 + 1);
@@ -139,7 +139,7 @@ function sweep(track, i0, i1, loop) {
     for (const f of loop) {
       const [lat, h] = f(p);
       const x = p.x + p.nx * lat, z = p.z + p.nz * lat;
-      pos.push(x, groundHeight(x, z) + p.deck + h, z);
+      pos.push(x, roadY(track, p.s, x, z) + h, z);
     }
   }
   for (let k = 0; k < i1 - i0; k++) {
@@ -155,65 +155,61 @@ function sweep(track, i0, i1, loop) {
   return g;
 }
 
-// Broen: brodekke (betongbjelke under veien), rekkverk på begge sider og pilarer i oppkjørslene.
-// Ved kryssingen står det ingen pilarer, så veien under er helt åpen.
+// Broene: brodekke (betongbjelke under veien), rekkverk på begge sider og pilarer ned i dalen. Veien som går under, er helt åpen.
 function buildBridge(track) {
   const group = new THREE.Group();
-  if (!track.bridge) return group;
-  const { pts, count, bridge } = track;
-  const i0 = Math.ceil(bridge.s0 / SPACING), i1 = Math.floor(bridge.s1 / SPACING);
-  let a = i0, b = i1;
-  while (a < b && pts[a % count].deck < 0.15) a++;
-  while (b > a && pts[b % count].deck < 0.15) b--;
   const concrete = new THREE.MeshStandardMaterial({ color: 0xaeaba2, roughness: 0.85, metalness: 0, flatShading: true });
-  const W = 1.5, T = 1.1; // dekket stikker W utenfor asfalten og er T tykt
-  // Veien følger bakken også på tvers, så dekket deles like fint på tvers som asfalten og ligger godt under den hele veien.
-  const across = Array.from({ length: DECK_COLS + 1 }, (_, k) => (k / DECK_COLS) * 2 - 1);
-  const parts = [sweep(track, a, b, [
-    ...across.map((u) => (p) => [u * (p.hw + W), -DECK_DROP]),
-    ...across.map((u) => (p) => [-u * (p.hw + W), -T]),
-  ])];
-  // Rekkverk av betong med skrå fot, og et stålrør på toppen.
-  for (const sd of [-1, 1]) {
-    const loop = [[1, -0.2], [1.02, 0.2], [1.14, 0.45], [1.2, 0.95], [W, 0.95], [W + 0.04, -T]].map(([e, h]) => (p) => [sd * (p.hw + e), h]);
-    parts.push(sweep(track, a, b, sd > 0 ? loop : loop.reverse()));
-  }
+  const parts = [], steel = [], spots = [];
+  for (const bridge of track.bridges) addBridge(track, bridge, parts, steel, spots);
+  if (!parts.length) return group;
   const body = new THREE.Mesh(mergeGeometries(parts), concrete);
   body.name = 'bro';
+  const rail = new THREE.Mesh(mergeGeometries(steel), new THREE.MeshStandardMaterial({ color: 0xc9ced3, metalness: 0.7, roughness: 0.35 }));
+  for (const m of [body, rail]) { m.castShadow = m.receiveShadow = true; group.add(m); }
+  if (!spots.length) return group;
+  const geo = new THREE.BoxGeometry(1.6, 1, 1.6);
+  geo.translate(0, 0.5, 0);
+  const im = new THREE.InstancedMesh(geo, concrete, spots.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  spots.forEach((o, k) => im.setMatrixAt(k, m4.compose(v.set(o.x, o.y - 0.6, o.z), q.setFromAxisAngle(up, -Math.atan2(o.p.tz, o.p.tx)), sc.set(1, o.h + 0.6, 1))));
+  im.castShadow = true;
+  im.computeBoundingSphere();
+  group.add(im);
+  return group;
+}
+
+const RAIL_W = 1.5, DECK_T = 1.1; // dekket stikker RAIL_W utenfor asfalten og er DECK_T tykt
+function addBridge(track, bridge, parts, steel, spots) {
+  const { pts, count } = track;
+  let a = Math.ceil(bridge.s0 / SPACING), b = Math.floor(bridge.s1 / SPACING);
+  while (a < b && pts[a % count].deck < 0.15) a++;
+  while (b > a && pts[b % count].deck < 0.15) b--;
+  // Dekket deles like fint på tvers som asfalten og ligger godt under den hele veien.
+  const across = Array.from({ length: DECK_COLS + 1 }, (_, k) => (k / DECK_COLS) * 2 - 1);
+  parts.push(sweep(track, a, b, [
+    ...across.map((u) => (p) => [u * (p.hw + RAIL_W), -DECK_DROP]),
+    ...across.map((u) => (p) => [-u * (p.hw + RAIL_W), -DECK_T]),
+  ]));
+  // Rekkverk av betong med skrå fot, og et stålrør på toppen.
   const pipe = Array.from({ length: 6 }, (_, k) => [1.36 - Math.cos((k / 6) * Math.PI * 2) * 0.07, 1.25 + Math.sin((k / 6) * Math.PI * 2) * 0.07]);
-  const steel = [];
   for (const sd of [-1, 1]) {
+    const wall = [[1, -0.2], [1.02, 0.2], [1.14, 0.45], [1.2, 0.95], [RAIL_W, 0.95], [RAIL_W + 0.04, -DECK_T]].map(([e, h]) => (p) => [sd * (p.hw + e), h]);
+    parts.push(sweep(track, a, b, sd > 0 ? wall : wall.reverse()));
     const loop = pipe.map(([e, h]) => (p) => [sd * (p.hw + e), h]);
     steel.push(sweep(track, a, b, sd > 0 ? loop : loop.reverse()));
     for (let i = a; i <= b; i += 2) {
       const p = pts[i % count], lat = sd * (p.hw + 1.36), x = p.x + p.nx * lat, z = p.z + p.nz * lat;
-      steel.push(new THREE.BoxGeometry(0.08, 0.35, 0.08).deleteAttribute('uv').translate(x, groundHeight(x, z) + p.deck + 1.08, z));
+      steel.push(new THREE.BoxGeometry(0.08, 0.35, 0.08).deleteAttribute('uv').translate(x, roadY(track, p.s, x, z) + 1.08, z));
     }
   }
-  const rail = new THREE.Mesh(mergeGeometries(steel), new THREE.MeshStandardMaterial({ color: 0xc9ced3, metalness: 0.7, roughness: 0.35 }));
-  for (const m of [body, rail]) { m.castShadow = m.receiveShadow = true; group.add(m); }
-  // Pilarer hver 16. meter langs oppkjørslene.
-  const spots = [];
-  for (let i = a; i <= b; i += 8) {
-    const p = pts[i % count];
-    if (p.deck < 1.5 || cyc(i, bridge.index, count) < 24) continue;
-    for (const sd of [-1, 1]) {
-      const lat = sd * (p.hw - 1.2), x = p.x + p.nx * lat, z = p.z + p.nz * lat;
-      spots.push({ p, x, z, y: groundHeight(x, z), h: p.deck - T + 0.1 });
-    }
+  // Et par pilarer hver 20. meter med en bjelke mellom, men aldri i veien under.
+  const mid = Math.round((a + b) / 2), low = bridge.under < 0 ? [] : Array.from({ length: 81 }, (_, k) => pts[(bridge.under - 40 + k + count) % count]);
+  for (let i = mid - 10 * Math.floor((mid - a) / 10) - (bridge.under < 0 ? 5 : 0); i <= b; i += 10) {
+    if (i < a || pts[i % count].deck < 2.2) continue;
+    const p = pts[i % count], deck = roadHeight(p.s) - DECK_T;
+    const feet = [-1, 1].map((sd) => { const lat = sd * (p.hw - 1.6), x = p.x + p.nx * lat, z = p.z + p.nz * lat; return { p, x, z, y: groundHeight(x, z) }; });
+    if (feet.some((f) => low.some((q) => (q.x - f.x) ** 2 + (q.z - f.z) ** 2 < (q.hw + 4.5) ** 2))) continue;
+    for (const f of feet) spots.push({ ...f, h: deck - f.y + 0.1 });
+    parts.push(new THREE.BoxGeometry(1.8, 0.9, p.hw * 2 + 0.6).deleteAttribute('uv').rotateY(-Math.atan2(p.tz, p.tx)).translate(p.x, deck - 0.35, p.z));
   }
-  if (spots.length) {
-    const geo = new THREE.BoxGeometry(1.4, 1, 1.4);
-    geo.translate(0, 0.5, 0);
-    const im = new THREE.InstancedMesh(geo, concrete, spots.length);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
-    spots.forEach((o, k) => im.setMatrixAt(k, m4.compose(v.set(o.x, o.y - 0.3, o.z), q.setFromAxisAngle(up, -Math.atan2(o.p.tz, o.p.tx)), sc.set(1, o.h + 0.3, 1))));
-    im.castShadow = true;
-    im.computeBoundingSphere();
-    group.add(im);
-  }
-  return group;
 }
-
-const cyc = (a, b, n) => { const d = Math.abs(a - b); return Math.min(d, n - d); };

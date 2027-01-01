@@ -1,7 +1,7 @@
-import { buildTrack, placeCoins, placeItemBoxes, posAt, wrapS, halfWidthAt, clearOfZones } from './track.js';
+import { SPACING, buildTrack, placeCoins, placeItemBoxes, posAt, wrapS, halfWidthAt, clearOfZones } from './track.js';
 import { clearance, deckOver, groundHeight, setTerrain, useTerrain, terrainBiome } from './terrain.js';
 import { placePads, onPad, PAD_TURBO } from './pads.js';
-import { placeFences } from './fences.js';
+import { fenceAt, fenceLat, placeFences } from './fences.js';
 import { placeSurfaces } from './surfaces.js';
 import { placeWrecks, WRECK_HALF_LENGTH, WRECK_HALF_WIDTH, WRECK_HEIGHT } from './wrecks.js';
 import { Truck, TURBO_TIME, SHIELD_TIME, PLANE_TIME, SPIN_TIME, IMMUNE_TIME } from './truck.js';
@@ -19,8 +19,28 @@ const ROCKET_SPEED = 60;
 const ROCKET_NEAR = 40; // er raketten nærmere enn dette, starter ikke hopptrykk triks (man vil bare unna)
 export const ROCKET_HIT_HEIGHT = 0.9; // er trucken høyere oppe enn dette, flyr raketten under
 const BARRICADE_AHEAD = 60;
+const BARRICADE_ROOM = 4; // så bred må omveien i gresset være på begge sider
 const BARRICADE_LIFE = 14;
 const BARRICADE_CRACK = 2.8; // sekunder til en sperre som er kjørt på gir etter, så ingen blir stående fast lenge
+// Første sted fra s og framover der en sperre kan stå: utenom ramper og soner, og med plass til å kjøre rundt den på begge
+// sider. I tunneler og på broer går gjerdet helt inntil asfalten, og der ville den stengt hele veien.
+function barricadeSpot(track, s) {
+  const open = (at) => {
+    if (clearOfZones(track, at, 6) !== at || track.jumps.some((j) => at > j.s0 - 6 && at < j.s1 + 12)) return false;
+    const mid = Math.round(at / SPACING), needed = barricadeHalfWidth(track, at) + 1.4 + BARRICADE_ROOM;
+    for (let d = -5; d <= 5; d++) {
+      const i = (mid + d + track.count) % track.count;
+      for (const side of [-1, 1]) {
+        const kind = fenceAt(track, i, side);
+        if (kind && fenceLat(track, i, kind) < needed) return false;
+      }
+    }
+    return true;
+  };
+  for (let d = 0; d < track.length; d += SPACING) if (open(wrapS(track, s + d))) return wrapS(track, s + d);
+  return wrapS(track, s);
+}
+
 export const barricadeHalfWidth = (track, s) => halfWidthAt(track, s) + 0.4; // dekker hele asfalten: den som ligger foran må kjøre omveien i gresset
 export const MAX_PLAYERS = 5;
 // Rakettstart: gassen må trykkes inn i løpet av de siste så mange sekundene før GO (og holdes).
@@ -390,14 +410,9 @@ export class Game {
       this.projectiles.push({ x: t.x, z: t.z, deck: deckOver(this.track, t.s, t.x, t.z), owner: t.id, target: ahead.id, age: 0, dir: t.theta });
       t.say('Rakett!');
     } else {
-      let s = leader.s + BARRICADE_AHEAD;
-      for (const j of this.track.jumps) {
-        const w = ((s % this.track.length) + this.track.length) % this.track.length;
-        if (w > j.s0 - 6 && w < j.s1 + 12) s = j.s1 + 14;
-      }
-      s = clearOfZones(this.track, s, 6);
+      const s = barricadeSpot(this.track, leader.s + BARRICADE_AHEAD);
       const p = posAt(this.track, s, 0);
-      this.barricades.push({ s: wrapS(this.track, s), x: p.x, z: p.z, theta: p.theta, lat: 0, halfWidth: barricadeHalfWidth(this.track, s), life: BARRICADE_LIFE, hit: false });
+      this.barricades.push({ s, x: p.x, z: p.z, theta: p.theta, lat: 0, halfWidth: barricadeHalfWidth(this.track, s), life: BARRICADE_LIFE, hit: false });
       t.say('Veisperre lagt ut!');
       leader.say('Veisperre foran!', 2.4);
     }

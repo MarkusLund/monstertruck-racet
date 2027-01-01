@@ -1,7 +1,7 @@
 // Utstyret ved veien som ikke er gjerder: startportalen med banenavnet, retningsskilt i krappe svinger og varselskilt foran felt
 // med annet underlag. Skiltene ligger i én mesh med et felles teksturatlas, og portalen er én mesh pluss banneret.
 import * as THREE from 'three';
-import { SPACING, posAt, wrapS } from '../sim/track.js';
+import { SPACING, posAt, wrapS, inTunnel } from '../sim/track.js';
 import { groundHeight } from '../sim/terrain.js';
 import { MUD, ICE, GRAVEL, DIRT } from '../sim/surfaces.js';
 import { canvasTex, mergeGeometries } from './scenery-util.js';
@@ -111,8 +111,8 @@ function sharpTurns(track) {
 function signs(track) {
   const { pts, count } = track;
   const parts = [], m = new THREE.Matrix4(), e = new THREE.Euler();
-  // Fritt for andre deler av banen (og ikke på broen)?
-  const free = (x, z, i) => pts[i].deck < 0.05 && pts.every((p, j) => {
+  // Fritt for andre deler av banen (og ikke på en bro eller i en tunnel)?
+  const free = (x, z, i) => pts[i].deck < 0.05 && !inTunnel(track, pts[i].s, 26) && pts.every((p, j) => {
     const d = Math.min(Math.abs(i - j), count - Math.abs(i - j));
     return d < 14 || (p.x - x) ** 2 + (p.z - z) ** 2 > (p.hw + 3) ** 2;
   });

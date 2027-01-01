@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MAX_SPEED, driftTier } from '../sim/truck.js';
 import { deckAt } from '../sim/track.js';
-import { groundHeight, groundSlope, clearance, terrainBiome } from '../sim/terrain.js';
+import { groundHeight, groundSlope, roadY, terrainBiome } from '../sim/terrain.js';
 import { MUD, ICE, GRAVEL, DIRT } from '../sim/surfaces.js';
 import { FLAMES, colorOf, rgb } from '../sim/looks.js';
 import { WRECK_COLORS } from './wreckmesh.js';
@@ -335,7 +335,8 @@ export class Fx {
   // Partikler som lages fra nå av hører til trucken t: står den på en bru, skal de lande på brodekket.
   standOn(t, track) {
     const deck = deckAt(track, t.s);
-    this.deck = deck > 0.5 && t.y - groundHeight(t.x, t.z) > deck - 1 ? groundHeight(t.x, t.z) + deck : -Infinity;
+    const y = deck > 0.5 ? roadY(track, t.s, t.x, t.z) : -Infinity;
+    this.deck = t.y > y - 1 ? y : -Infinity;
   }
 
   // Gnister: streker som skyter utover og faller ned (gule, blå for skjold, eller i drift-fargen).
@@ -539,7 +540,7 @@ export class Fx {
     m.vf = vf;
     this.standOn(t, track);
     this.updateTrail(t, m, dt);
-    const rolling = !(t.air || t.plane > 0 || t.noWheels > 0 || t.rescue > 0) && clearance(t) < 9;
+    const rolling = !(t.air || t.plane > 0 || t.noWheels > 0 || t.rescue > 0);
     const spinning = t.stun > 0 || t.spin > 0;
     // Hvor mye dekkene sklir (0..1): sidelengs, ved hard brems, hjulspinn i starten, eller mens driften lades.
     const slide = clamp((Math.abs(vs) - 2.5) / 8, 0, 1), braking = m.acc < -26 && vf > 4 ? 0.7 : 0;

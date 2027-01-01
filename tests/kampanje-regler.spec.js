@@ -10,7 +10,7 @@ import { createAssist } from '../src/sim/assist.js';
 import { createBoss } from '../src/sim/boss.js';
 import {
   CHAPTERS, BOSSES, FIGURES, PRICES, TYPE_NAMES, eventById, goalsFor, starsFor, isOpen, isCleared, chapterOpen, worldMap, strengthFor, planRace, nearMiss, settle, settleMate, teamResult,
-  shop, buy, wear, balance, ownsTruck, unlockedTrucks, unseenPrizes, seePrize, missionGoals, finaleDue, seeFinale,
+  shop, buy, wear, balance, ownsTruck, unlockedTrucks, unseenPrizes, seePrize, missionGoals, finaleDue, seeFinale, TRACKS,
 } from '../src/sim/campaign.js';
 import { SKINS } from '../src/sim/looks.js';
 import { FREE_TRUCKS, TRUCKS } from '../src/sim/trucks.js';
@@ -34,38 +34,38 @@ test.describe('Løpene', () => {
       return [id, type, biome, trackName(seed, biome, track.style), track.style, Math.round(track.length), laps];
     });
     expect(tracks).toEqual([
-      ['fjord-1', 'race', 'fjord', 'Geitostrundkjøringa', 'rundbane', 1278, 2],
-      ['fjord-2', 'coins', 'fjord', 'Fjordsløyfa', 'atter', 1476, 2],
+      ['fjord-1', 'race', 'fjord', 'Ferjekaisvingen', 'rundbane', 1238, 2],
+      ['fjord-2', 'coins', 'fjord', 'Fjordbrua', 'atter', 1424, 2],
       ['fjord-3', 'race', 'fjord', 'Fjordraketten', 'fart', 1500, 2],
-      ['fjord-4', 'boss', 'fjord', 'Laksbrua', 'atter', 1748, 2],
-      ['host-1', 'race', 'host', 'Gresskarrundkjøringa', 'rundbane', 1308, 2],
-      ['host-2', 'wrecks', 'host', 'Gummistøvelhoppeslottet', 'motocross', 1608, 2],
-      ['host-3', 'race', 'host', 'Løvhauglynet', 'fart', 1842, 2],
-      ['host-4', 'boss', 'host', 'Elgtrampolina', 'motocross', 1776, 2],
-      ['strand-1', 'race', 'strand', 'Solkremringen', 'rundbane', 1240, 3],
+      ['fjord-4', 'boss', 'fjord', 'Lakssløyfa', 'atter', 1698, 2],
+      ['host-1', 'race', 'host', 'Løvhauglassoen', 'sloyfe', 1436, 2],
+      ['host-2', 'wrecks', 'host', 'Gummistøveltrampolina', 'motocross', 1608, 2],
+      ['host-3', 'race', 'host', 'Kantarellstripa', 'fart', 1722, 2],
+      ['host-4', 'boss', 'host', 'Elgdumpa', 'motocross', 1704, 2],
+      ['strand-1', 'race', 'strand', 'Måkeringen', 'rundbane', 1308, 3],
       ['strand-2', 'time', 'strand', 'Krabbelynet', 'fart', 1680, 2],
-      ['strand-3', 'race', 'strand', 'Badeballbrua', 'atter', 1368, 3],
-      ['strand-4', 'boss', 'strand', 'Krabberingen', 'rundbane', 1670, 3],
-      ['orken-1', 'race', 'orken', 'Sandkasseringen', 'rundbane', 1436, 3],
-      ['orken-2', 'style', 'orken', 'Solstikkgyngestolen', 'motocross', 1620, 2],
-      ['orken-3', 'race', 'orken', 'Kamelekspressen', 'fart', 1666, 3],
+      ['strand-3', 'race', 'strand', 'Badeballsløyfa', 'atter', 1406, 3],
+      ['strand-4', 'boss', 'strand', 'Krabbespiralen', 'sloyfe', 1712, 3],
+      ['orken-1', 'race', 'orken', 'Sandkassesnurren', 'sloyfe', 1496, 3],
+      ['orken-2', 'style', 'orken', 'Kamelhumpa', 'motocross', 1570, 2],
+      ['orken-3', 'race', 'orken', 'Solstikktoppen', 'fjellpass', 1780, 3],
       ['orken-4', 'boss', 'orken', 'Skorpionkrøllen', 'teknisk', 1354, 3],
-      ['vinter-1', 'race', 'sno', 'Skiførebrua', 'atter', 1320, 3],
-      ['vinter-2', 'coins', 'sno', 'Skiførelabyrinten', 'teknisk', 1352, 2],
+      ['vinter-1', 'race', 'sno', 'Brunostkringla', 'atter', 1362, 3],
+      ['vinter-2', 'coins', 'sno', 'Skiførespagettien', 'teknisk', 1438, 2],
       ['vinter-3', 'race', 'sno', 'Israketten', 'fart', 1888, 3],
-      ['vinter-4', 'boss', 'sno', 'Isbjørnkneika', 'fjellpass', 1826, 3],
-      ['by-1', 'race', 'by', 'Rushtidkarusellen', 'rundbane', 1264, 3],
-      ['by-2', 'wrecks', 'by', 'Rushtidhoppeslottet', 'motocross', 1504, 2],
-      ['by-3', 'race', 'by', 'Lyskryssåttetallet', 'atter', 1372, 3],
-      ['by-4', 'boss', 'by', 'Asfaltknuten', 'teknisk', 1344, 3],
-      ['vulkan-1', 'race', 'vulkan', 'Dragekarusellen', 'rundbane', 1392, 3],
+      ['vinter-4', 'boss', 'sno', 'Isbjørntoppen', 'fjellpass', 2016, 3],
+      ['by-1', 'race', 'by', 'Rushtidspiralen', 'sloyfe', 1468, 3],
+      ['by-2', 'wrecks', 'by', 'Pølsebodhoppeslottet', 'motocross', 1524, 2],
+      ['by-3', 'race', 'by', 'Neonkløveret', 'knute', 1998, 2],
+      ['by-4', 'boss', 'by', 'Asfaltknuten', 'teknisk', 1454, 3],
+      ['vulkan-1', 'race', 'vulkan', 'Askekarusellen', 'rundbane', 1424, 3],
       ['vulkan-2', 'time', 'vulkan', 'Chililynet', 'fart', 1538, 2],
-      ['vulkan-3', 'race', 'vulkan', 'Grillmathoppeslottet', 'motocross', 1410, 3],
+      ['vulkan-3', 'race', 'vulkan', 'Glohumpa', 'motocross', 1452, 3],
       ['vulkan-4', 'boss', 'vulkan', 'Dragesløyfa', 'atter', 1576, 3],
-      ['mane-1', 'race', 'mane', 'Romskipkarusellen', 'rundbane', 1422, 3],
-      ['mane-2', 'style', 'mane', 'Marsboerhoppeslottet', 'motocross', 1562, 2],
+      ['mane-1', 'race', 'mane', 'Romskipspiralen', 'sloyfe', 1420, 3],
+      ['mane-2', 'style', 'mane', 'Marsboerdumpa', 'motocross', 1574, 2],
       ['mane-3', 'race', 'mane', 'Kraterflyet', 'fart', 2072, 3],
-      ['mane-4', 'boss', 'mane', 'Månetoppen', 'fjellpass', 1918, 3],
+      ['mane-4', 'boss', 'mane', 'Månevirvaret', 'knute', 2076, 3],
     ]);
   });
 
@@ -305,9 +305,9 @@ test.describe('Åpning og styrke', () => {
 
   test('planen har riktige motstandere for hver løpstype', () => {
     const { truck } = BOSSES.makrell;
-    expect(planRace(RACE, { lvl: 0 })).toMatchObject({ seed: 407, laps: 2, boss: null });
+    expect(planRace(RACE, { lvl: 0 })).toMatchObject({ seed: 71, laps: 2, boss: null });
     expect(planRace(RACE, { lvl: 0 }).ais.map((a) => a.model)).toEqual([undefined, undefined, undefined]);
-    expect(planRace(COINS, { lvl: 2, record: { stars: 1, tries: 3 } })).toEqual({ seed: 55, laps: 2, ais: [], boss: null, softer: false });
+    expect(planRace(COINS, { lvl: 2, record: { stars: 1, tries: 3 } })).toEqual({ seed: 2079, laps: 2, ais: [], boss: null, softer: false });
     const guest = planRace(GUEST, { lvl: 0 });
     expect([guest.boss, guest.ais.length, guest.ais[0].model, guest.ais[0].boss, guest.ais[0].style]).toEqual([null, 3, truck, undefined, null]);
     const boss = planRace(BOSS, { lvl: 0 });
@@ -548,7 +548,7 @@ test.describe('Garasjen', () => {
 
 test.describe('Kjørehjelpen', () => {
   const IDLE = Object.freeze({ throttle: 0, steer: 0, brake: 0, jump: false });
-  function alone(help, seed = 263) {
+  function alone(help, seed = 1903) {
     const game = new Game(mulberry(1), 1), assist = createAssist(1, 0, help);
     game.start(1, seed, { laps: 1 });
     game.boxes = [];
@@ -601,7 +601,7 @@ test.describe('Kjørehjelpen', () => {
     let out = 0;
     while (game.time < 15) { step({ ...IDLE, steer: 1 }); out = Math.max(out, t.offTime); }
     expect(out).toBeLessThan(1);
-    expect(t.dist).toBeGreaterThan(300);
+    expect(t.dist).toBeGreaterThan(200); // rattet holdt helt over koster fart, særlig i bakkene
   });
 
   test('står bilen feil vei eller fast, kommer den i gang igjen av seg selv', () => {
@@ -783,7 +783,7 @@ test.describe('Lagringen', () => {
       get now() { return JSON.parse(data.get(KEY)); },
     };
   }
-  const profile = (over = {}) => ({ id: 'k3f9', figure: 'rev', lvl: 1, help: 1, earned: 100, events: { 'fjord-1': { stars: 2, tries: 2, best: 80 } }, owned: [], look: { truck: 'troll' }, ...over });
+  const profile = (over = {}) => ({ id: 'k3f9', figure: 'rev', lvl: 1, help: 1, earned: 100, tracks: TRACKS, events: { 'fjord-1': { stars: 2, tries: 2, best: 80 } }, owned: [], look: { truck: 'troll' }, ...over });
   const stored = (over, rest = {}) => JSON.stringify({ v: 1, active: 'k3f9', profiles: [profile(over)], ...rest });
   const won = (p, id, result) => settle(p, eventById(id), 0, done(result)).profile;
 
@@ -888,7 +888,18 @@ test.describe('Lagringen', () => {
 
   // Slik ser lagringen ut på en enhet der bygg 2 (kampanjens første utgave) er brukt: én figur uten tegning.
   const BUILD2 = '{"v":1,"active":"1q9x2k7","profiles":[{"id":"1q9x2k7","figure":null,"lvl":1,"help":0,"earned":643,"spent":0,"events":{"fjord-1":{"stars":3,"tries":2,"best":66.31666666666575},"fjord-2":{"stars":2,"tries":1},"fjord-3":{"stars":2,"tries":3},"fjord-4":{"stars":3,"tries":2,"best":89.4499999999961}},"owned":[],"look":{"truck":"glefs","color":null,"skin":null,"flame":null}}]}';
-  const EVENTS2 = JSON.parse(BUILD2).profiles[0].events;
+  // Det som er igjen av den: banene er nye, så de gamle tidene er borte.
+  const EVENTS2 = { 'fjord-1': { stars: 3, tries: 2 }, 'fjord-2': { stars: 2, tries: 1 }, 'fjord-3': { stars: 2, tries: 3 }, 'fjord-4': { stars: 3, tries: 2 } };
+
+  test('tider og avstander fra eldre baner tas bort, og stjernene blir', () => {
+    const events = { 'fjord-1': { stars: 2, tries: 4, best: 61.2, top: 0.8 } }, old = memory({ [KEY]: stored({ events, tracks: TRACKS - 1 }) });
+    expect(createProgress(memory({ [KEY]: stored({ events }) })).profile.events).toEqual(events);
+    const p = createProgress(old);
+    expect(p.profile).toMatchObject({ tracks: TRACKS, earned: 100 });
+    expect(p.profile.events).toEqual({ 'fjord-1': { stars: 2, tries: 4 } });
+    p.save(won(p.profile, 'fjord-1', { time: 75 })); // tregere enn den gamle tiden, men den beste på den nye banen
+    expect(createProgress(old).profile.events['fjord-1']).toMatchObject({ stars: 3, best: 75 });
+  });
 
   test('fremgangen fra bygg 2 får tegningen barnet velger, og ingenting går tapt', () => {
     const storage = memory({ [KEY]: BUILD2 }), copies = [], p = createProgress(storage, { onSave: (text) => copies.push(text) });
@@ -989,7 +1000,7 @@ test.describe('Lagringen', () => {
     const storage = memory(), copies = [], onSave = (text) => copies.push(text), p = createProgress(storage, { backup: BUILD2, onSave });
     expect(p.profile).toMatchObject({ id: '1q9x2k7', earned: 643, events: EVENTS2 });
     const old = JSON.parse(BUILD2);
-    expect(storage.now).toEqual({ ...old, profiles: [{ ...old.profiles[0], seen: [] }] });
+    expect(storage.now).toEqual({ ...old, profiles: [{ ...old.profiles[0], events: EVENTS2, tracks: TRACKS, seen: [] }] });
     copies.length = 0;
     p.save(won(p.profile, 'fjord-2', { score: 30 }));
     expect(copies).toEqual([storage.data.get(KEY)]);

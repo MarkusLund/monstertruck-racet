@@ -1,6 +1,7 @@
 // Felles byggeklosser for biomene med svart himmel og lysende detaljer (månen og neonbyen): malte geometrideler med egen glød,
 // additive glorier samlet i én tegning, himmelkuppel, stjerner, lysbånd langs veien og valg av plasser som ikke skjuler veien.
 import * as THREE from 'three';
+import { inTunnel } from '../../sim/track.js';
 import { groundHeight, roadDistance } from '../../sim/terrain.js';
 import { mergeGeometries, clamp01 } from '../scenery-util.js';
 
@@ -184,7 +185,7 @@ export function roadRibbon(track, lat0, lat1, lift, steps, color) {
       const p = pts[i % count];
       const a = at(lat0, p), b = at(lat1, p);
       const ex = p.x + p.nx * side * b, ez = p.z + p.nz * side * b;
-      const deck = track.zones.some((z) => p.s > z.s0 && p.s < z.s1); // ikke ved broen og undergangen
+      const deck = p.deck > 0.05 || inTunnel(track, p.s, 26) || track.zones.some((z) => p.s > z.s0 && p.s < z.s1); // ikke på broer, under dem eller i tunneler
       if (deck || roadDistance(ex, ez) < b - 2) { prev = -1; continue; }
       const base = pos.length / 3;
       for (let k = 0; k <= steps; k++) {
@@ -215,6 +216,7 @@ export function alongRoad(track, step, lat, offset = 0) {
   const every = Math.max(1, Math.round(step / 2)), start = Math.round(offset / 2);
   for (let i = start; i < track.count; i += every) {
     const p = track.pts[i];
+    if (p.deck > 0.05 || inTunnel(track, p.s, 26)) continue;
     for (const side of [-1, 1]) {
       const l = Math.max(p.hw - track.halfWidth + lat, track.wallLat + 2.6); // følger veibredden
       const x = p.x + p.nx * side * l, z = p.z + p.nz * side * l;

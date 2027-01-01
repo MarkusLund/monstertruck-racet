@@ -136,30 +136,30 @@ test.describe('Rekorder', () => {
     await open(page);
     await finishRace(page);
     await expect(page.locator('#record-text')).toHaveText('NY REKORD!');
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('monstertruck.records.v1')));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('monstertruck.records.v2')));
     expect(saved.best).toBeGreaterThan(0);
     expect(Object.keys(saved.seeds).length).toBe(1);
     await expect(page.locator('#best-time')).toContainText('Rekord:');
 
     // Et nytt løp med ny bane og en umulig rask tidligere rekord: ingen ny rekord.
-    await page.evaluate(() => localStorage.setItem('monstertruck.records.v1', JSON.stringify({ best: 0.1, seeds: {} })));
+    await page.evaluate(() => localStorage.setItem('monstertruck.records.v2', JSON.stringify({ best: 0.1, seeds: {} })));
     await page.keyboard.press('Escape');
     await advance(page, 0.1);
     await finishRace(page);
     await expect(page.locator('#record-text')).toBeHidden();
-    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('monstertruck.records.v1')));
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('monstertruck.records.v2')));
     expect(after.best).toBe(0.1);
   });
 
   test('lagret rekord vises på resultatskjermen', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('monstertruck.records.v1', JSON.stringify({ best: 0.1, seeds: {} })));
+    await page.addInitScript(() => localStorage.setItem('monstertruck.records.v2', JSON.stringify({ best: 0.1, seeds: {} })));
     await open(page);
     await finishRace(page);
     await expect(page.locator('#best-time')).toHaveText('Rekord: 0:00.1');
   });
 
   test('ødelagt JSON i localStorage gir ingen feil', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('monstertruck.records.v1', '{not json'));
+    await page.addInitScript(() => localStorage.setItem('monstertruck.records.v2', '{not json'));
     await open(page);
     await finishRace(page);
     await expect(page.locator('#record-text')).toHaveText('NY REKORD!');

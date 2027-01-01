@@ -144,52 +144,52 @@ export const BOSSES = {
 // samme type (time i sekunder). skin: mønsteret man vinner med nok stjerner i kapitlet.
 export const CHAPTERS = [
   { id: 'fjord', name: 'Fjorden', skin: 'bolger', strength: [-0.8, 0, 1.2], events: [
-    { id: 'fjord-1', type: 'race', seed: 407, laps: 2 },
-    { id: 'fjord-2', type: 'coins', seed: 55, laps: 2, coins: [[15, 30], [25, 45], [35, 60]] },
+    { id: 'fjord-1', type: 'race', seed: 71, laps: 2 },
+    { id: 'fjord-2', type: 'coins', seed: 2079, laps: 2, coins: [[15, 30], [25, 45], [35, 60]] },
     { id: 'fjord-3', type: 'race', seed: 183, laps: 2, guest: 'makrell' },
-    { id: 'fjord-4', type: 'boss', seed: 263, laps: 2, boss: 'makrell' },
+    { id: 'fjord-4', type: 'boss', seed: 1903, laps: 2, boss: 'makrell' },
   ] },
   { id: 'host', name: 'Høstskogen', skin: 'lovfall', strength: [-0.7, 0.15, 1.3], events: [
-    { id: 'host-1', type: 'race', seed: 4, laps: 2 },
-    { id: 'host-2', type: 'wrecks', seed: 188, laps: 2, wrecks: [[3, 6], [5, 9], [7, 12]] },
-    { id: 'host-3', type: 'race', seed: 452, laps: 2, guest: 'elgar' },
-    { id: 'host-4', type: 'boss', seed: 204, laps: 2, boss: 'elgar' },
+    { id: 'host-1', type: 'race', seed: 1108, laps: 2 },
+    { id: 'host-2', type: 'wrecks', seed: 2812, laps: 2, wrecks: [[3, 6], [5, 9], [7, 12]] },
+    { id: 'host-3', type: 'race', seed: 1020, laps: 2, guest: 'elgar' },
+    { id: 'host-4', type: 'boss', seed: 476, laps: 2, boss: 'elgar' },
   ] },
   { id: 'strand', name: 'Stranda', skin: 'palmer', strength: [-0.6, 0.3, 1.4], events: [
-    { id: 'strand-1', type: 'race', seed: 354, laps: 3 },
+    { id: 'strand-1', type: 'race', seed: 3746, laps: 3 },
     { id: 'strand-2', type: 'time', seed: 146, laps: 2, time: [[108, 91], [87, 77], [77, 72]] },
-    { id: 'strand-3', type: 'race', seed: 58, laps: 3, guest: 'klara' },
-    { id: 'strand-4', type: 'boss', seed: 210, laps: 3, boss: 'klara' },
+    { id: 'strand-3', type: 'race', seed: 1042, laps: 3, guest: 'klara' },
+    { id: 'strand-4', type: 'boss', seed: 1306, laps: 3, boss: 'klara' },
   ] },
   { id: 'orken', name: 'Ørkenen', skin: 'sanddyner', strength: [-0.5, 0.45, 1.5], events: [
     { id: 'orken-1', type: 'race', seed: 232, laps: 3 },
-    { id: 'orken-2', type: 'style', seed: 376, laps: 2, style: [[300, 700], [600, 1400], [1200, 2600]] },
-    { id: 'orken-3', type: 'race', seed: 8, laps: 3, guest: 'gro' },
+    { id: 'orken-2', type: 'style', seed: 2912, laps: 2, style: [[300, 700], [600, 1400], [1200, 2600]] },
+    { id: 'orken-3', type: 'race', seed: 1120, laps: 3, guest: 'gro' },
     { id: 'orken-4', type: 'boss', seed: 216, laps: 3, boss: 'gro' },
   ] },
   { id: 'vinter', name: 'Vinterfjellet', skin: 'snokrystaller', strength: [-0.4, 0.6, 1.6], events: [
-    { id: 'vinter-1', type: 'race', seed: 33, laps: 3 },
-    { id: 'vinter-2', type: 'coins', seed: 161, laps: 2, coins: [[20, 35], [30, 50], [40, 65]] },
+    { id: 'vinter-1', type: 'race', seed: 401, laps: 3 },
+    { id: 'vinter-2', type: 'coins', seed: 1777, laps: 2, coins: [[20, 35], [30, 50], [40, 65]] },
     { id: 'vinter-3', type: 'race', seed: 65, laps: 3, guest: 'frida' },
-    { id: 'vinter-4', type: 'boss', seed: 185, laps: 3, boss: 'frida' },
+    { id: 'vinter-4', type: 'boss', seed: 2617, laps: 3, boss: 'frida' },
   ] },
   { id: 'by', name: 'Byen', skin: 'neon', strength: [-0.3, 0.75, 1.7], events: [
     { id: 'by-1', type: 'race', seed: 470, laps: 3 },
-    { id: 'by-2', type: 'wrecks', seed: 62, laps: 2, wrecks: [[3, 6], [5, 9], [7, 12]] },
-    { id: 'by-3', type: 'race', seed: 190, laps: 3, guest: 'berit' },
+    { id: 'by-2', type: 'wrecks', seed: 1126, laps: 2, wrecks: [[3, 6], [5, 9], [7, 12]] },
+    { id: 'by-3', type: 'race', seed: 398, laps: 2, guest: 'berit' },
     { id: 'by-4', type: 'boss', seed: 350, laps: 3, boss: 'berit' },
   ] },
   { id: 'vulkan', name: 'Vulkanen', skin: 'lavasprekker', strength: [-0.2, 0.9, 1.85], events: [
-    { id: 'vulkan-1', type: 'race', seed: 323, laps: 3 },
+    { id: 'vulkan-1', type: 'race', seed: 2171, laps: 3 },
     { id: 'vulkan-2', type: 'time', seed: 51, laps: 2, time: [[98, 83], [80, 71], [71, 67]] },
-    { id: 'vulkan-3', type: 'race', seed: 3, laps: 3, guest: 'dag' },
+    { id: 'vulkan-3', type: 'race', seed: 139, laps: 3, guest: 'dag' },
     { id: 'vulkan-4', type: 'boss', seed: 155, laps: 3, boss: 'dag' },
   ] },
   { id: 'mane', name: 'Månen', skin: 'stjernehimmel', strength: [-0.1, 1, 2], events: [
     { id: 'mane-1', type: 'race', seed: 109, laps: 3 },
-    { id: 'mane-2', type: 'style', seed: 221, laps: 2, style: [[300, 700], [700, 1800], [1500, 3500]] },
+    { id: 'mane-2', type: 'style', seed: 381, laps: 2, style: [[300, 700], [700, 1800], [1500, 3500]] },
     { id: 'mane-3', type: 'race', seed: 101, laps: 3, guest: 'komet' },
-    { id: 'mane-4', type: 'boss', seed: 125, laps: 3, boss: 'komet' },
+    { id: 'mane-4', type: 'boss', seed: 1117, laps: 3, boss: 'komet' },
   ] },
 ];
 
@@ -214,6 +214,9 @@ const limitsOf = (event, lvl) => event[event.type][cleanLevel(lvl)];
 export const missionGoals = (event, lvl) => (MISSIONS[event.type] ? limitsOf(event, lvl) : null);
 
 export const cleanLevel = (lvl) => count(lvl, HARD);
+
+// Utgaven av kampanjebanene. Økes når de endres (et nytt frø, eller banebyggingen), for da kan ikke gamle tider sammenlignes med nye (cleanProfile i progress.js).
+export const TRACKS = 2;
 
 // Det som er lagret om ett løp: { stars, tries, best?, top?, … }. top er det lengste man har kommet (se reachOf). Felt fra senere utgaver blir med videre.
 export function cleanRecord(record) {

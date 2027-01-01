@@ -21,7 +21,7 @@ test('fire kontrollere gir fem spillere der tastaturet er spiller 5', async ({ p
     const n = track.count, step = Math.round(250 / 2);
     let best = 0, bestTurn = Infinity;
     for (let i = 20; i < n - step - 20; i++) {
-      if (track.bridge && i * 2 > track.bridge.s0 - 40 && i * 2 < track.bridge.s1 + 40) continue;
+      if ([...track.bridges, ...track.tunnels].some((b) => i * 2 > b.s0 - 250 && i * 2 < b.s1 + 40)) continue;
       const a = track.pts[i], b = track.pts[i + step];
       const turn = Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz));
       let maxTurn = turn;

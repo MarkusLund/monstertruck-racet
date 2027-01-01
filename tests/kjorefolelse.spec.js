@@ -20,7 +20,7 @@ const DEG = 180 / Math.PI;
 function flatTrack(over = {}) {
   const count = 3000;
   const pts = Array.from({ length: count }, (_, i) => ({ x: i * 2, z: 0, tx: 1, tz: 0, nx: 0, nz: 1, s: i * 2, hw: 4000, deck: 0 }));
-  return { pts, count, length: count * 2, jumps: [], zones: [], surfaces: [], bridge: null, ...over };
+  return { pts, count, length: count * 2, jumps: [], zones: [], surfaces: [], bridges: [], crossings: [], tunnels: [], gorges: [], ...over };
 }
 
 function flat(speed = 0, track = flatTrack()) {

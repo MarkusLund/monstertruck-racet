@@ -5,7 +5,7 @@ import { open, advance, state, mockGamepads, driveAll } from './helpers.js';
 const findBridgeSeed = (page) => page.evaluate(async () => {
   const { buildTrack } = await import('/src/sim/track.js');
   const { mulberry } = await import('/src/sim/game.js');
-  for (let seed = 1; seed < 400; seed++) if (buildTrack(mulberry(seed)).bridge) return seed;
+  for (let seed = 1; seed < 400; seed++) if (buildTrack(mulberry(seed)).crossings.length === 1) return seed;
   return null;
 });
 
@@ -90,21 +90,23 @@ test('banene varierer, er gyldige og helt deterministiske fra frøet', async ({ 
     const tracks = [];
     for (let seed = 1; seed <= 60; seed++) {
       const t = buildTrack(mulberry(seed));
-      tracks.push({ length: t.length, bridge: !!t.bridge, first: [t.pts[7].x, t.pts[7].z], zones: t.zones.length });
+      tracks.push({ length: t.length, crossings: t.crossings.length, tunnels: t.tunnels.length, gorges: t.gorges.length, first: [t.pts[7].x, t.pts[7].z], zones: t.zones.length });
     }
     const again = buildTrack(mulberry(5));
-    return { tracks, sameFirst: [again.pts[7].x, again.pts[7].z], sameBridge: !!again.bridge };
+    return { tracks, sameFirst: [again.pts[7].x, again.pts[7].z], sameBridge: again.crossings.length };
   });
   for (const t of r.tracks) {
     expect(t.length).toBeGreaterThan(1090);
-    expect(t.length).toBeLessThan(2310);
-    expect(t.zones).toBe(t.bridge ? 2 : 0);
+    expect(t.length).toBeLessThan(2500);
+    expect(t.zones).toBe(t.crossings * 2);
   }
-  expect(r.tracks.filter((t) => t.bridge).length).toBeGreaterThanOrEqual(10); // mange baner krysser seg selv
-  expect(r.tracks.filter((t) => !t.bridge).length).toBeGreaterThanOrEqual(10);
+  expect(r.tracks.filter((t) => t.crossings).length).toBeGreaterThanOrEqual(10); // mange baner krysser seg selv
+  expect(r.tracks.filter((t) => !t.crossings).length).toBeGreaterThanOrEqual(10);
+  expect(r.tracks.filter((t) => t.tunnels).length).toBeGreaterThanOrEqual(15);
+  expect(r.tracks.filter((t) => t.gorges).length).toBeGreaterThanOrEqual(10);
   expect(new Set(r.tracks.map((t) => Math.round(t.length / 50))).size).toBeGreaterThan(8); // ulike lengder
   expect(r.sameFirst).toEqual(r.tracks[4].first);
-  expect(r.sameBridge).toBe(r.tracks[4].bridge);
+  expect(r.sameBridge).toBe(r.tracks[4].crossings);
 });
 
 test('bro: banen krysser seg selv med dekket høyt over undergangen', async ({ page }) => {
@@ -112,11 +114,11 @@ test('bro: banen krysser seg selv med dekket høyt over undergangen', async ({ p
   const seed = await findBridgeSeed(page);
   expect(seed).not.toBeNull();
   const r = await page.evaluate(async (seed) => {
-    const T = await import('/src/sim/track.js');
+    const T = await import('/src/sim/track.js'), { liftAt, roadHeight } = await import('/src/sim/terrain.js');
     const g = window.__game.game;
     g.start(2, seed);
     const { track } = g;
-    const { bridge } = track;
+    const bridge = track.bridges.find((b) => b.under >= 0);
     const pb = track.pts[bridge.index], pu = track.pts[bridge.under];
     let maxStep = 0;
     for (let i = 0; i < track.count; i++) maxStep = Math.max(maxStep, Math.abs(track.pts[(i + 1) % track.count].deck - track.pts[i].deck));
@@ -126,8 +128,8 @@ test('bro: banen krysser seg selv med dekket høyt over undergangen', async ({ p
       cross: Math.abs(pb.tx * pu.tz - pb.tz * pu.tx),
       apart: Math.min(Math.abs(bridge.index - bridge.under), track.count - Math.abs(bridge.index - bridge.under)),
       deckBridge: T.deckAt(track, pb.s), deckUnder: T.deckAt(track, pu.s), deckStart: T.deckAt(track, 0),
-      heightBridge: T.heightAt(track, pb.s, 0), heightUnder: T.heightAt(track, pu.s, 0), H: T.BRIDGE_H,
-      sideBridge: T.heightAt(track, pb.s, track.pts[bridge.index].hw + 6),
+      liftBridge: liftAt(track, pb.s, 0, pb.x, pb.z), liftUnder: liftAt(track, pu.s, 0, pu.x, pu.z), over: roadHeight(pb.s) - roadHeight(pu.s),
+      sideBridge: liftAt(track, pb.s, pb.hw + 6, pb.x + pb.nx * (pb.hw + 6), pb.z + pb.nz * (pb.hw + 6)),
       maxStep,
       pickupsInZones: [...g.coins, ...g.boxes, ...track.pads].filter((c) => inZone(c.s)).length,
       jumpsInZones: track.jumps.filter((j) => inZone(j.s0) || inZone(j.s1)).length,
@@ -138,13 +140,14 @@ test('bro: banen krysser seg selv med dekket høyt over undergangen', async ({ p
   expect(r.gap).toBeLessThan(5); // midtlinjene krysser
   expect(r.cross).toBeGreaterThan(0.7); // tydelig skrått (minst 45 grader)
   expect(r.apart).toBeGreaterThan(100); // delene ligger langt fra hverandre langs banen
-  expect(r.deckBridge).toBeCloseTo(r.H, 5);
+  expect(r.over).toBeGreaterThan(8.3); // plass til kamera og hopp under broen
+  expect(Math.abs(r.deckBridge - r.over)).toBeLessThan(1);
   expect(r.deckUnder).toBe(0);
   expect(r.deckStart).toBe(0);
-  expect(r.heightBridge).toBeCloseTo(r.H, 5);
-  expect(r.heightUnder).toBe(0);
+  expect(Math.abs(r.liftBridge - r.over)).toBeLessThan(1);
+  expect(r.liftUnder).toBe(0);
   expect(r.sideBridge).toBe(0); // utenfor dekket er det bare luft
-  expect(r.maxStep).toBeLessThan(0.3); // jevn oppkjørsel
+  expect(r.maxStep).toBeLessThan(2.1); // dalen under har skrå sider, ikke stup
   expect(r.pickupsInZones).toBe(0);
   expect(r.jumpsInZones).toBe(0);
   expect(r.railOnBridge).toBe(true);
@@ -155,7 +158,7 @@ test('bro: truckene over og under kolliderer ikke og holder hver sin s', async (
   await open(page);
   await startOnBridge(page);
   const { sb, su } = await page.evaluate(() => {
-    const { bridge } = window.__game.game.track;
+    const bridge = window.__game.game.track.bridges.find((b) => b.under >= 0);
     return { sb: bridge.index * 2, su: bridge.under * 2 };
   });
   // Begge midt i kryssingen, rett over hverandre, og de blir stående uten å skyve hverandre bort.
@@ -188,7 +191,7 @@ test('bro: truckene over og under kolliderer ikke og holder hver sin s', async (
 test('bro: rekkverket holder trucken på dekket', async ({ page }) => {
   await open(page);
   await startOnBridge(page);
-  const sb = await page.evaluate(() => window.__game.game.track.bridge.index * 2);
+  const sb = await page.evaluate(() => window.__game.game.track.bridges.find((b) => b.under >= 0).index * 2);
   await page.evaluate((sb) => {
     window.__game.teleport(0, sb - 30, 6);
     window.__game.game.trucks[0].theta += 0.5; // skrått ut mot rekkverket
@@ -215,7 +218,7 @@ test('bro: autopilot kjører tre runder over og under broen med riktig rundetell
   const r = await page.evaluate(() => {
     const g = window.__game, { track } = g.game;
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-    const bridgeIdx = track.bridge.index, underIdx = track.bridge.under;
+    const { index: bridgeIdx, under: underIdx } = track.bridges.find((b) => b.under >= 0);
     const seen = { bridge: [0, 0], under: [0, 0] }; // antall steg per truck som er midt på broen / midt i undergangen
     const near = (t, idx) => Math.min(Math.abs(t.nearest.index - idx), track.count - Math.abs(t.nearest.index - idx)) < 10;
     let rescues = 0;
